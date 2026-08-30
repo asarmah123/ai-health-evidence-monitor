@@ -1801,8 +1801,9 @@ def log_history(items, terms, token=None, health=None, o=None):
 # feed-log.jsonl is the DURABLE, item-level monitor dataset — not a rolling view. Each published item
 # is retained once with its full CONTEMPORANEOUS classification and provenance. The classifier's verdict
 # at first detection is frozen; a genuine later reclassification appends a dated snapshot, so history is
-# reconstructable and never silently overwritten. Every field is a classification label, not a
-# determination.
+# reconstructable and never silently overwritten. The monitor records only "this document was detected and
+# classified as X" — a contemporaneous subject/classification claim, never a verified market-access
+# conclusion (verification is out of scope for this repo).
 SCHEMA_VERSION = 3
 
 
@@ -1812,7 +1813,7 @@ SCHEMA_VERSION = 3
 # `technology_id` asserts only "this observation APPEARS to concern Technology X in Market Y"; it is
 # never a verified market-access finding. Deterministic (device names / FDA·CPT·UDI·MTG identifiers /
 # aliases), explicitly `unresolved` when uncertain, never guessed. The registry is the monitor's OWN
-# reference data (like feeds.yaml).
+# reference data (like feeds.yaml) — a subject reference, not a verified conclusion.
 MARKET_CODES = {
     "United States": "us", "United Kingdom": "uk", "Germany": "de", "France": "fr", "Japan": "jp",
     "Canada": "ca", "Australia": "au", "Netherlands": "nl", "Italy": "it", "Spain": "es",
@@ -1833,7 +1834,7 @@ _OBS_TYPE = {"regulation": "regulatory_observation", "access": "reimbursement_ob
 
 
 def observation_type_of(item):
-    """Coarse observation class — a deliberately coarse subject label."""
+    """Coarse observation class — a deliberately coarse subject label, not a verified closed vocabulary."""
     return _OBS_TYPE.get(item.get("layer", ""), "other_observation")
 
 
@@ -1852,7 +1853,7 @@ def _norm_registry(raw):
 
 
 def load_reference_list(token=None):
-    """The monitor's OWN technology reference (like feeds.yaml). Fetched from the
+    """The monitor's OWN technology reference (like feeds.yaml) — a subject reference. Fetched from the
     private data repo (local `data/` or root fallback); graceful [] if unavailable, so resolution simply
     returns `unresolved` and the build never breaks."""
     text = None

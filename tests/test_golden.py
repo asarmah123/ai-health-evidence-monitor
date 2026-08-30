@@ -551,17 +551,17 @@ def test_no_silent_overwrite_append_only():
     assert rec3["classification_history"][1]["stage"] == "regulation" and rec3["classification_history"][1]["rank_score"] == 10
 
 
-def test_ab_bridge_discovery_input():
-    """Integration: source item → the monitor → persistent record.
-    The record must expose everything B's discovery layer needs to stage a candidate (identity,
-    canonical link, publication date, detection date, content hash, and the monitor classification),
-    while carrying NO verified-event conclusion — B still runs its own primary-source verification."""
+def test_persistent_record_is_valid_discovery_input():
+    """Integration: source item → the monitor → persistent record exposing everything a downstream
+    discovery/verification layer would need to stage a candidate (identity, canonical link, publication
+    date, detection date, content hash, and the classification), while carrying NO verified-event
+    conclusion — verification is out of scope and done elsewhere."""
     out, _, _ = build.build_detection_records("", [_corpus_item()], "2026-08-21", "2026-08-21T09:00:00Z")
     rec = _json.loads(out.strip())
     for field in ("id", "canonical_url", "date", "first_detected", "content_hash", "first_classification"):
         assert rec.get(field) is not None, f"record missing {field}"
     assert rec["first_classification"]["stage"] and rec["first_classification"]["topics"]
-    # detection + classification only
+    # boundary held: detection + classification only, not a verified event
     assert "verified_event_type" not in rec and "series_state" not in rec
 
 
