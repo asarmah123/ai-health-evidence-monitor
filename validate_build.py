@@ -621,9 +621,20 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         for label, slug in _SPECIALTY_TOPIC.items():
             a, b = scan.get(label, 0), tcounts.get(slug, 0)
             if abs(a - b) >= 2:
+                # Self-diagnosing: name the items each counter sees that the other doesn't, so the gap is
+                # actionable (decide per item whether the follow-topic under-tags or the specialty-scan
+                # over-matches) instead of an opaque "13 vs 10".
+                scan_ids = {id(i) for i in items if label in B.clinical_area_of(i)}
+                topic_ids = {id(i) for i in items if slug in (i.get("topics") or [])}
+                only_scan = [i for i in items if id(i) in (scan_ids - topic_ids)]
+                only_topic = [i for i in items if id(i) in (topic_ids - scan_ids)]
+                detail = f"specialty-scan={a} vs follow-topic={b}"
+                if only_scan:
+                    detail += " · scan-only: " + "; ".join(x.get("title", "?")[:38] for x in only_scan[:4])
+                if only_topic:
+                    detail += " · topic-only: " + "; ".join(x.get("title", "?")[:38] for x in only_topic[:4])
                 R.warn("Analysis", "A08_specialty_divergence",
-                       f"'{label}' disagrees between the specialty tally and the {slug} follow-topic",
-                       f"specialty-scan={a} vs follow-topic={b}")
+                       f"'{label}' disagrees between the specialty tally and the {slug} follow-topic", detail)
         cov_expected = [i for i in items if i.get("layer") == "access"
                         and any(k in i.get("source", "") for k in ("CMS", "NICE", "Federal"))
                         and not B._LITIGATION_RE.search(_lower(i))]
