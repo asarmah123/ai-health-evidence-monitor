@@ -2,12 +2,11 @@
   "ok": false,
   "email_trigger": false,
   "n_errors": 0,
-  "n_warnings": 3,
-  "generated_at": "2026-11-28T20:44:01Z",
+  "n_warnings": 1,
+  "generated_at": "2026-11-29T21:08:35Z",
   "taxonomy_version": "2.59",
   "codes": [
-    "A08_specialty_divergence",
-    "E12_gnews_prevalence"
+    "A08_specialty_divergence"
   ],
   "layers_skipped": []
 }
