@@ -216,6 +216,8 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       Also (A-13) a Google-News item whose redirect resolved to the publisher counts as a primary-source
 #       link in featured selection and in H04; (A-17) the specialty follow-topics share clinical_area_of with
 #       the specialty scan, which now also counts a preprint server's subject category (never a query name).
+#       (A-16) general-AI-vendor / AI-newsletter sources form an 'AI-vendor / horizon' subclass: listed and
+#       filterable (follow-topic + exported `subclass`), never counted as market access nor featured.
 TAXONOMY_VERSION = "2.60"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
@@ -490,6 +492,20 @@ _AI_NATIVE_SOURCES = {"arXiv", "NEJM AI",
 # so a general consumer/product post ("ChatGPT for Teens") with no biomedical bearing is dropped. Their
 # direct feeds aren't gnews, so the standard health-gate (which only fires on gnews) would miss them.
 _LAB_BLOG_SOURCES = {"OpenAI News", "Google DeepMind Blog"}
+
+# A-16 (scope decision 2026-12-01: KEEP, but subclass). General-AI-vendor and AI-newsletter sources — frontier
+# labs' own blogs and AI newsletters — are an upstream capability / horizon signal, not a market-access event.
+# Their items stay listed and filterable (the 'ai-vendor-horizon' follow-topic + an exported `subclass`), but
+# are excluded from every market-access figure (regulatory/coverage actions, authorisation + coverage gates,
+# reimbursement-pathway tally) and from the featured slot. The stage partition (layer counts) is unchanged.
+# Keyed on the curated SOURCE (a trade-press article ABOUT a vendor is ordinary industry news, not this).
+_AI_VENDOR_SOURCES = frozenset({"OpenAI News", "Google DeepMind Blog", "TLDR AI", "Interconnects", "Ahead of AI"})
+AI_VENDOR_SUBCLASS = "AI-vendor / horizon"
+
+
+def is_ai_vendor(i):
+    """True for an item from a general-AI-vendor / AI-newsletter source (the 'AI-vendor / horizon' subclass)."""
+    return i.get("source", "") in _AI_VENDOR_SOURCES
 
 
 def _ai_native(i):
@@ -3173,11 +3189,13 @@ def active_orgs(items):
 def overview_stats(items):
     """Everything the Overview tab needs, derived from today's items with a
     market-access lens. No LLM — all rules, all auditable."""
-    reg = [i for i in items if i["layer"] in ("regulation", "access")]
-    clears = [i for i in items if i["source"].startswith("FDA — AI device")]
+    # A-16: AI-vendor / horizon items are listed but never counted as market access (see is_ai_vendor).
+    ma = [i for i in items if not is_ai_vendor(i)]
+    reg = [i for i in ma if i["layer"] in ("regulation", "access")]
+    clears = [i for i in ma if i["source"].startswith("FDA — AI device")]
     # Authorisation gate: any genuine device authorisation, whether from the openFDA API or reported via
     # news — so a visible FDA De Novo is not undercounted as 0.
-    authorisations = [i for i in items if _is_device_authorisation(i)]
+    authorisations = [i for i in ma if _is_device_authorisation(i)]
     # Only CLINICAL-stage trials belong in the "N AI trials … economic endpoint" denominator; a trial
     # reclassified to HEOR (an economic/cost-effectiveness study) is value evidence, not a pending trial,
     # and is counted under HTA & value evidence instead — otherwise the denominator contradicts itself.
@@ -3187,11 +3205,11 @@ def overview_stats(items):
 
     # evidence vs access balance
     research = sum(1 for i in items if i["layer"] in ("research", "clinical", "heor"))
-    access = sum(1 for i in items if i["layer"] in ("regulation", "access", "industry"))
+    access = sum(1 for i in ma if i["layer"] in ("regulation", "access", "industry"))
 
     # reimbursement-pathway chatter — which access route is in the news (shared per-item lexicon)
     pcount = {}
-    for i in items:
+    for i in ma:
         for label in reimbursement_pathway_of(i):
             pcount[label] = pcount.get(label, 0) + 1
     pathways = [(label, pcount[label]) for label, _ in REIMB_PATHWAYS if pcount.get(label)]
@@ -3199,7 +3217,7 @@ def overview_stats(items):
 
     layers = {k: sum(1 for i in items if i["layer"] == k) for k in LAYERS}
     # the two market-access gates, as concrete decisions — litigation about coverage is not a decision
-    coverage_actions = [i for i in items if i["layer"] == "access"
+    coverage_actions = [i for i in ma if i["layer"] == "access"
                         and any(k in i["source"] for k in ("CMS", "NICE", "Federal"))
                         and not _LITIGATION_RE.search((i.get("title", "") + " " + i.get("summary", "")).lower())]
 
@@ -3228,7 +3246,7 @@ def _digest(o):
 
     def add(items, why):
         for i in items:
-            if i["id"] in seen:
+            if i["id"] in seen or is_ai_vendor(i):   # A-16: horizon items never lead / feature
                 continue
             seen.add(i["id"])
             picks.append((why, i))
@@ -4498,11 +4516,15 @@ TOPICS = [
      "pred": lambda i: "Mental health" in clinical_area_of(i)},
     {"slug": "digital-therapeutics", "pillar": "Clinical area", "label": "Digital therapeutics",
      "pred": lambda i: any(w in _topic_text(i) for w in ("digital therapeutic", "dtx", "diga"))},
+    # A-16: general-AI-vendor / newsletter items stay listed and filterable here (own RSS feed), but are
+    # excluded from market-access figures and the featured slot.
+    {"slug": "ai-vendor-horizon", "pillar": "Horizon", "label": "AI-vendor / horizon",
+     "pred": is_ai_vendor},
 ]
 TOPIC_BY_SLUG = {t["slug"]: t for t in TOPICS}
 POPULAR_TOPICS = ["fda-ai-authorisations", "cms-coverage", "nice-evaluations",
                   "economic-endpoint-trials", "oncology-ai", "digital-therapeutics"]
-TOPIC_PILLARS = ["Evidence", "Authorisation", "Coverage", "Clinical area"]
+TOPIC_PILLARS = ["Evidence", "Authorisation", "Coverage", "Clinical area", "Horizon"]
 
 
 def tag_topics(items):
@@ -4657,7 +4679,7 @@ def write_export(items):
     data_dir.mkdir(parents=True, exist_ok=True)
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
-            "decision_type", "payer_type", "region", "country", "date", "score", "topics"]
+            "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass"]
 
     def row_of(i):
         _et, _str = (i.get("etype"), i.get("strength"))
@@ -4686,6 +4708,8 @@ def write_export(items):
             "date": i.get("date", ""),           # "" = date unknown (never guessed)
             "score": i.get("score", 0),
             "topics": ";".join(i.get("topics", [])),
+            # A-16: 'AI-vendor / horizon' for general-AI-vendor / newsletter items (listed, never market access)
+            "subclass": AI_VENDOR_SUBCLASS if is_ai_vendor(i) else "",
         }
 
     rows = [row_of(i) for i in items]

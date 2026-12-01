@@ -159,7 +159,8 @@ def test_export_schema():
     from pathlib import Path
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
-            "decision_type", "payer_type", "region", "country", "date", "score", "topics"]
+            "decision_type", "payer_type", "region", "country", "date", "score", "topics",
+            "subclass"]   # 2026-12-01 (A-16): additive, appended last — existing columns/positions unchanged
     items = [
         {"id": "e1", "title": "FDA cleared AI", "url": "https://accessdata.fda.gov/K1",
          "source": "FDA — AI device authorisations", "layer": "regulation", "date": "2026-07-20",
@@ -3016,6 +3017,57 @@ def test_specialty_follow_topics_share_the_specialty_matcher():
         areas = build.clinical_area_of(it)
         for label, slug in validate_build._SPECIALTY_TOPIC.items():
             assert (label in areas) == (slug in tags), (title, label, slug)
+
+
+# --- AI-vendor / horizon subclass (A-16; decision 2026-12-01: keep, subclass, exclude from market access) ---
+def _vendor_items():
+    import datetime as _dt
+    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    v1 = _vmk(30, title="More ways to move care forward with ChatGPT for Healthcare: coverage and reimbursement",
+              layer="industry", source="OpenAI News", url="https://openai.com/index/x", date=today)
+    v2 = _vmk(31, title="FDA authorization pathway for AI agents explained", layer="regulation",
+              source="TLDR AI", url="https://tldr.tech/ai/x", date=today)
+    trade = _vmk(32, title="'Prof Oak' is now lending his expertise to Anthropic", layer="industry",
+                 source="Endpoints News", url="https://endpoints.news/x", date=today)
+    reg = _vmk(33, title="MHRA clarifies regulatory status of AI scribes", layer="regulation",
+               url="https://www.gov.uk/government/news/x", source="MHRA — GOV.UK (primary)", date=today)
+    return v1, v2, trade, reg
+
+
+def test_ai_vendor_items_subclassed_listed_and_filterable():
+    v1, v2, trade, reg = _vendor_items()
+    assert build.is_ai_vendor(v1) and build.is_ai_vendor(v2)
+    assert not build.is_ai_vendor(trade) and not build.is_ai_vendor(reg)   # trade press ABOUT a vendor is not
+    tagged = build.tag_topics([dict(v1), dict(trade)])
+    assert "ai-vendor-horizon" in tagged[0]["topics"] and "ai-vendor-horizon" not in tagged[1]["topics"]
+    assert "Horizon" in build.TOPIC_PILLARS
+    # still listed: the subclass is exported, the item is not dropped
+    import tempfile, json as _j
+    tmp = Path(tempfile.mkdtemp()); orig = build.DOCS
+    try:
+        build.DOCS = tmp
+        build.write_export([dict(v1), dict(reg)])
+        rows = _j.loads((tmp / "data" / "feed-latest.json").read_text(encoding="utf-8"))["items"]
+    finally:
+        build.DOCS = orig
+    assert [r["subclass"] for r in rows] == [build.AI_VENDOR_SUBCLASS, ""]
+
+
+def test_mut_ai_vendor_excluded_from_market_access_and_featured():
+    v1, v2, trade, reg = _vendor_items()
+    items = [v1, v2, trade, reg]
+    o = build.overview_stats(items)
+    assert v2 not in o["reg"] and v1 not in o["reg"]
+    assert all(not build.is_ai_vendor(i) for i in o["authorisations"] + o["coverage_actions"])
+    assert dict(o["pathways"]).get("Reimbursement (general)", 0) == 0   # v1's 'reimbursement' doesn't count
+    assert o["layers"]["regulation"] == 2 and sum(o["layers"].values()) == 4   # stage partition unchanged
+    assert all(not build.is_ai_vendor(it) for _w, it in build._digest(o))
+    feat = build.select_featured(o)
+    assert feat is not None and feat[1]["id"] == reg["id"]
+    # mutation: if the vendor item were NOT subclassed it would compete for the featured slot
+    v2b = dict(v2, source="Some regulator feed")
+    o2 = build.overview_stats([v2b, trade])
+    assert any(it["id"] == v2b["id"] for _w, it in build._digest(o2))
 
 
 if __name__ == "__main__":
