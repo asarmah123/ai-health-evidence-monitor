@@ -29,9 +29,12 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Build stratified review template from the latest published build
+        # A NEW dated file: never overwrite review_template.json, whose human verdicts feed the
+        # "Current accuracy (fresh sample)" headline that run_precision.py pools below.
         run: |
+          echo "TEMPLATE=review_template_$(date -u +%Y-%m-%d).json" >> "$GITHUB_ENV"
           python sample_for_review.py --in docs/data/feed-latest.json \
-            --per-stratum 2 --out review_template.json
+            --per-stratum 2 --out "review_template_$(date -u +%Y-%m-%d).json"
 
       - name: Grade precision (frozen + rolling) — read-only, uses committed history as baseline
         run: python run_precision.py --out precision_report.md || true
@@ -45,11 +48,11 @@ jobs:
             echo "Full steps: see **EVALUATION.md → Weekly evaluation review (the runbook)**."
             echo ""
             echo "**Checklist**"
-            echo "1. Open the attached \`review_template.json\` (stratified sample + boundary items)."
+            echo "1. Open the attached \`${TEMPLATE}\` (stratified sample + boundary items)."
             echo "2. Skim this week's daily build emails' **Human review queue** sections."
             echo "3. Label each row: \`verdict\` = ok | wrong | ambiguous; confirm/correct \`expect_*\`;"
             echo "   set \`promote_to_frozen: true\` on representative edge cases."
-            echo "4. \`python promote_reviews.py --template review_template.json\`  → rolling (all) + frozen (edge cases)."
+            echo "4. \`python promote_reviews.py --template ${TEMPLATE}\`  → rolling (all) + frozen (edge cases)."
             echo "5. \`python run_precision.py\`  → read per-facet / per-class + the week-over-week delta."
             echo "6. Watch the boundary-queue hit-rate in \`review_metrics.jsonl\` (~5% noisy · 40–60% useful triage)."
             echo "7. Add any missed known events to \`evals/known_events.yaml\`; note thin recall strata."
@@ -59,7 +62,7 @@ jobs:
             echo ""
             cat precision_report.md 2>/dev/null || echo "_(precision report unavailable this run)_"
           } > review_reminder.md
-          echo "SAMPLED=$(python -c "import json;print(json.load(open('review_template.json'))['sampled'])")" >> "$GITHUB_ENV"
+          echo "SAMPLED=$(python -c "import json;print(json.load(open('${TEMPLATE}'))['sampled'])")" >> "$GITHUB_ENV"
 
       - name: Upload artifacts (also downloadable from the run)
         if: always()
@@ -67,7 +70,7 @@ jobs:
         with:
           name: weekly-review
           path: |
-            review_template.json
+            review_template_*.json
             precision_report.md
             review_reminder.md
 
@@ -86,4 +89,4 @@ jobs:
           subject: "AI-HEOR weekly eval review due — ${{ env.SAMPLED }} items to label"
           html_body: file://review_reminder.md
           convert_markdown: true
-          attachments: review_template.json
+          attachments: ${{ env.TEMPLATE }}

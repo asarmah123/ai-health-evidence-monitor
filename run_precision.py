@@ -24,6 +24,91 @@ SPARSE = {"region", "decision_type", "payer_type"}          # graded only where 
 PER_CLASS = ["stage", "source_type"]                        # facets we break down by class
 
 
+def wilson(k, n, z=1.96):
+    """Wilson score interval for k successes in n trials (95% by default). Returns (lo, hi) in [0, 1], or
+    None when n == 0. Used for the fresh-sample headline: small weekly samples need an honest interval."""
+    if not n:
+        return None
+    p = k / n
+    den = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / den
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+# A template is MACHINE-drafted (never counted as a human verdict) if it carries one of these top-level keys
+# or a reviewer name containing one of these tokens.
+_MACHINE_KEYS = ("_draft", "_suggestions_by")
+_MACHINE_REVIEWER = ("machine-draft", "draft", "assistant", "first-pass")
+
+
+def human_verdicts(template_paths, rolling_items=()):
+    """Pool every HUMAN-reviewed fresh-sample row: rolling-gold rows that kept their `verdict` (promoted with
+    promote_reviews.py >= 2026-12-01) plus human-filled, not-yet-promoted review templates. De-duplicated by
+    url (a promoted row and its template row count once). Machine-drafted templates/rows are excluded.
+    Returns (rows, per_source): rows = [(url, verdict)]; per_source = {name: {"n": Counter(verdict),
+    "reviewed": sorted review dates}} — the date comes from the row's `reviewed_on`, else the template's
+    `generated`, else the matching rolling-gold row's `reviewed_on`, so a stale sample can't pass as current."""
+    seen, rows, per_source = set(), [], {}
+    gold_date = {r.get("url"): r.get("reviewed_on") for r in rolling_items if r.get("url")}
+
+    def _take(name, url, verdict, reviewer, date):
+        v = (verdict or "").strip().lower()
+        if v not in ("ok", "wrong", "ambiguous"):
+            return
+        if any(t in (reviewer or "").lower() for t in _MACHINE_REVIEWER):
+            return
+        key = url or f"{name}#{len(rows)}"
+        if key in seen:
+            return
+        seen.add(key); rows.append((key, v))
+        src = per_source.setdefault(name, {"n": Counter(), "reviewed": set()})
+        src["n"][v] += 1
+        if date or gold_date.get(url):
+            src["reviewed"].add(str(date or gold_date.get(url))[:10])
+
+    for r in rolling_items:
+        _take("rolling gold (promoted)", r.get("url"), r.get("verdict"), r.get("reviewer"), r.get("reviewed_on"))
+    for p in sorted(template_paths):
+        try:
+            t = json.load(open(p, encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if any(k in t for k in _MACHINE_KEYS):
+            continue
+        for r in t.get("items", []):
+            _take(p, r.get("url"), r.get("verdict"), r.get("reviewer"), r.get("reviewed_on") or t.get("generated"))
+    for src in per_source.values():
+        src["reviewed"] = sorted(src["reviewed"])
+    return rows, per_source
+
+
+def render_fresh(rows, per_source):
+    """The HEADLINE block: current accuracy on fresh production samples, with n and a Wilson 95% CI.
+    Correct = verdict `ok`; `wrong` and `ambiguous` both count as not-correct (conservative)."""
+    n = len(rows); k = sum(1 for _u, v in rows if v == "ok")
+    L = ["## Current accuracy (fresh sample)", ""]
+    if not n:
+        L += ["**n/a** — no human-reviewed fresh sample yet. Run `sample_for_review.py`, fill the verdicts, "
+              "and re-run this report.", ""]
+        return L
+    lo, hi = wilson(k, n)
+    L.append(f"**{100*k/n:.0f}%** of items classified correctly ({k}/{n}; 95% CI {100*lo:.0f}–{100*hi:.0f}%, "
+             f"Wilson). Pooled over every human-reviewed weekly sample; an item is correct only if the reviewer "
+             f"marked it `ok` (`wrong` and `ambiguous` count against).")
+    dates = sorted(d for s in per_source.values() for d in s["reviewed"])
+    if dates:
+        L.append(f"Most recent reviewed sample: **{dates[-1]}**. Rule changes made after that date are not "
+                 f"reflected until a newer sample is reviewed.")
+    L.append("")
+    for name, s in per_source.items():
+        c = s["n"]
+        when = ", ".join(s["reviewed"]) or "undated"
+        L.append(f"- {name} (reviewed {when}): ok {c['ok']} · wrong {c['wrong']} · ambiguous {c['ambiguous']}")
+    L.append("")
+    return L
+
+
 def _load(path):
     try:
         return json.load(open(path, encoding="utf-8")).get("items", [])
@@ -98,7 +183,11 @@ def main():
     ap.add_argument("--rolling", default="classification_gold_rolling.json")
     ap.add_argument("--history", default="precision_history.jsonl")
     ap.add_argument("--out", default="precision_report.md")
+    ap.add_argument("--templates", default="review_template*.json",
+                    help="glob of review templates whose HUMAN verdicts feed the fresh-sample headline")
     a = ap.parse_args()
+    import glob
+    fresh_rows, fresh_src = human_verdicts(glob.glob(a.templates), _load(a.rolling) or [])
 
     sets = {}
     for name, path in (("frozen-regression", a.frozen), ("rolling-live", a.rolling)):
@@ -110,6 +199,10 @@ def main():
 
     today = dt.date.today().isoformat()
     L = [f"# Classification precision — {today}", ""]
+    # HEADLINE = current accuracy on fresh human-reviewed samples (A-09). The gold numbers below are shown
+    # separately and labelled as regression stability, so the two can't be mistaken for each other.
+    L += render_fresh(fresh_rows, fresh_src)
+    L += ["## Regression stability (gold)", ""]
     # Honesty caveat (do not remove): these numbers are REGRESSION STABILITY against the classifier's own
     # human-corrected gold, not accuracy on fresh content. A high number means the classifier still reproduces
     # labels it was tuned to — NOT that it classifies new items correctly. The real current-accuracy signal is
@@ -124,7 +217,8 @@ def main():
 
     # history: append one snapshot per run (NEVER overwrite — the point is week-over-week drift)
     snap = {"date": today, "sets": {n: {"n": r["n"],
-             "accuracy": {f: r["accuracy"][f] for f in FACETS}} for n, r in sets.items()}}
+             "accuracy": {f: r["accuracy"][f] for f in FACETS}} for n, r in sets.items()},
+            "fresh_sample": {"n": len(fresh_rows), "ok": sum(1 for _u, v in fresh_rows if v == "ok")}}
     prev = None
     try:
         lines = [l for l in open(a.history, encoding="utf-8") if l.strip()]

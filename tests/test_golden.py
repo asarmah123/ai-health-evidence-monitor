@@ -2806,5 +2806,71 @@ def test_daily_workflow_offhour_cron_with_idempotent_fallback():
     assert "origin/main:docs/build.json" in wf          # the gate reads today's published build, not the stale checkout
 
 
+# --- weekly review sampler (A-08 / C3) ----------------------------------------------------------------
+def test_sampler_carries_declared_layer_and_gnews():
+    """The public export names the curated feed (`feed`), the final `stage` and `via_gnews` — not `layer` /
+    `gnews`. The sampler read the latter, so EVERY template row had declared_layer "" and gnews False and the
+    promoted gold re-classified from an empty starting stage. Fixed: declared layer from the feed's configured
+    layer (private feeds.yaml) when available, else the final stage, recorded in `declared_layer_source`."""
+    import importlib
+    sfr = importlib.import_module("sample_for_review")
+    lm = sfr.declared_layer_map({"rss": [{"name": "STAT", "layer": "industry"}],
+                                 "gnews": [{"name": "Q-access", "layer": "access"}], "hubs": [{"slug": "x"}]})
+    row = sfr.template_row("stratum", {"title": "t", "feed": "Q-access", "stage": "regulation", "via_gnews": "yes"}, lm)
+    assert (row["declared_layer"], row["declared_layer_source"], row["gnews"]) == ("access", "feeds", True)
+    row = sfr.template_row("stratum", {"title": "t", "feed": "Unknown", "stage": "regulation", "via_gnews": ""}, lm)
+    assert (row["declared_layer"], row["declared_layer_source"], row["gnews"]) == ("regulation", "final-stage", False)
+    assert row["verdict"] == "" and row["reviewer"] == ""          # never pre-filled: a human fills these
+
+
+# --- fresh-sample headline (A-09) ------------------------------------------------------------------------
+def test_wilson_interval_arithmetic():
+    import importlib
+    rp = importlib.import_module("run_precision")
+    lo, hi = rp.wilson(18, 25)                       # the 2026-10-06 fresh sample: 18/25 = 72%
+    assert round(lo, 3) == 0.524 and round(hi, 3) == 0.857
+    lo, hi = rp.wilson(25, 25)
+    assert hi == 1.0 and round(lo, 3) == 0.867       # perfect score still has a lower bound < 100%
+    assert rp.wilson(0, 0) is None
+
+
+def test_fresh_sample_pools_human_verdicts_only():
+    import importlib, tempfile, json as _j
+    rp = importlib.import_module("run_precision")
+    d = Path(tempfile.mkdtemp())
+    human = {"items": [{"url": "u1", "verdict": "ok"}, {"url": "u2", "verdict": "wrong"},
+                       {"url": "u3", "verdict": "ambiguous"}, {"url": "u4", "verdict": ""}]}
+    draft = {"_draft": "assistant", "items": [{"url": "u9", "verdict": "ok"}]}
+    sugg = {"_suggestions_by": "x", "items": [{"url": "u8", "verdict": "ok"}]}
+    rowbot = {"items": [{"url": "u7", "verdict": "ok", "reviewer": "machine-draft"}]}
+    for n, t in (("h", human), ("d", draft), ("s", sugg), ("r", rowbot)):
+        (d / f"review_template_{n}.json").write_text(_j.dumps(t), encoding="utf-8")
+    rolling = [{"url": "u1", "verdict": "ok"}, {"url": "u5", "verdict": "ok"}, {"url": "u6"}]   # u1 promoted once
+    rows, src = rp.human_verdicts([str(p) for p in d.glob("review_template_*.json")], rolling)
+    assert sorted(rows) == [("u1", "ok"), ("u2", "wrong"), ("u3", "ambiguous"), ("u5", "ok")]
+    block = "\n".join(rp.render_fresh(rows, src))
+    assert block.startswith("## Current accuracy (fresh sample)") and "**50%**" in block and "(2/4;" in block
+    # the sample's review date is always shown, so an old sample can't pass as current accuracy
+    rows, src = rp.human_verdicts([], [{"url": "a", "verdict": "ok", "reviewed_on": "2026-09-14"}])
+    assert "Most recent reviewed sample: **2026-09-14**" in "\n".join(rp.render_fresh(rows, src))
+
+
+def test_promote_refuses_machine_drafted_templates():
+    import importlib, tempfile, json as _j, sys as _s
+    pr = importlib.import_module("promote_reviews")
+    d = Path(tempfile.mkdtemp())
+    for name, t in (("draft.json", {"_draft": "x", "items": [{"url": "a", "verdict": "ok"}]}),
+                    ("bot.json", {"items": [{"url": "a", "verdict": "ok", "reviewer": "machine-draft"}]})):
+        (d / name).write_text(_j.dumps(t), encoding="utf-8")
+        argv = _s.argv
+        _s.argv = ["promote_reviews.py", "--template", str(d / name), "--rolling", str(d / "roll.json"),
+                   "--frozen", str(d / "frozen.json"), "--metrics", str(d / "m.jsonl")]
+        try:
+            assert pr.main() == 2
+        finally:
+            _s.argv = argv
+        assert not (d / "roll.json").exists() and not (d / "m.jsonl").exists()   # nothing written
+
+
 if __name__ == "__main__":
     sys.exit(_run())

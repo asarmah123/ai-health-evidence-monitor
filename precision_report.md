@@ -1,5 +1,14 @@
 # Classification precision — 2026-12-01
 
+## Current accuracy (fresh sample)
+
+**72%** of items classified correctly (18/25; 95% CI 52–86%, Wilson). Pooled over every human-reviewed weekly sample; an item is correct only if the reviewer marked it `ok` (`wrong` and `ambiguous` count against).
+Most recent reviewed sample: **2026-09-14**. Rule changes made after that date are not reflected until a newer sample is reviewed.
+
+- review_template.json (reviewed 2026-09-14): ok 18 · wrong 7 · ambiguous 0
+
+## Regression stability (gold)
+
 > **Read this as regression stability, not current accuracy.** It measures whether the classifier
 > still reproduces its own human-corrected gold (frozen + rolling) — high = *stable*, not *accurate
 > on new content*. Current accuracy comes from the weekly fresh-sample review; promote it to keep the
@@ -62,6 +71,6 @@
 - `Regulator` — P 100% / R 100% · n=2
 - `Trial registry` — P 100% / R 100% · n=3
 
-### Change vs previous run (2026-09-29)
+### Change vs previous run (2026-12-01)
 - **frozen-regression**: no change ≥0.5pt
 - **rolling-live**: no change ≥0.5pt
