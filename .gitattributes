@@ -1,0 +1,17 @@
+# Normalize all text files to LF in the repository (A-22: stop CRLF/LF churn
+# between Windows working copies and the Linux CI build).
+* text=auto eol=lf
+
+# Binary types: never convert, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.zip binary
+*.gz binary
