@@ -40,6 +40,69 @@ _STALE_DAYS = 45              # a dated item materially older than this (vs buil
 _STALE_MAX = 6               # warn only if MORE than this many items are stale (a few slow native feeds are fine)
 _IMPLAUSIBLE_YEAR = 2015     # a published date before this is almost certainly a parse error, not a real date
 _REVIEW_QUEUE_MAX = 15       # cap the human-review queue so the report/email stays scannable
+_EVAL_MAX_AGE_DAYS = 14      # public eval reports / an unpromoted review older than this → WARN (A-08, A-21)
+_REPORT_DATE_RE = re.compile(r"\A\s*#[^\n]*?(\d{4}-\d{2}-\d{2})")   # the TITLE line only
+
+
+def _iso(s):
+    try:
+        return datetime.strptime(str(s)[:10], "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+
+
+def eval_freshness_issues(root, today, max_age=_EVAL_MAX_AGE_DAYS):
+    """The eval loop must not go silently stale (it did: reports from Sep, a review template from Oct 6 never
+    promoted). Pure + file-based so it runs every build and is unit-testable. Returns [(code, title, detail)].
+      Q01_eval_report_stale — precision_report.md / recall_report.md title date older than `max_age` days
+                              (or no date at all).
+      Q02_review_unpromoted — the newest review template (its `generated` date) is older than `max_age` and no
+                              promote (review_metrics.jsonl) is dated on/after it. Legacy templates carry no
+                              date; with none dated, the last promote itself must be within `max_age`."""
+    import os, glob
+    out = []
+    for name in ("precision_report.md", "recall_report.md"):
+        p = os.path.join(root, name)
+        if not os.path.exists(p):
+            continue
+        m = _REPORT_DATE_RE.search(open(p, encoding="utf-8").read(4000))
+        d = _iso(m.group(1)) if m else None
+        if d is None or (today - d).days > max_age:
+            age = "undated" if d is None else f"dated {d}, {(today - d).days} days old"
+            out.append(("Q01_eval_report_stale", f"{name} is stale ({age})",
+                        f"Public eval report older than {max_age} days. Re-run "
+                        + ("run_precision.py" if name.startswith("precision") else "evals/run_recall.py")
+                        + " and commit the refreshed report."))
+    promotes = []
+    p = os.path.join(root, "review_metrics.jsonl")
+    if os.path.exists(p):
+        for line in open(p, encoding="utf-8"):
+            try:
+                d = _iso(json.loads(line).get("date"))
+            except ValueError:
+                d = None
+            if d:
+                promotes.append(d)
+    last_promote = max(promotes) if promotes else None
+    gen = []
+    for t in glob.glob(os.path.join(root, "review_template*.json")):
+        try:
+            d = _iso((json.load(open(t, encoding="utf-8")) or {}).get("generated"))
+        except (ValueError, OSError):
+            d = None
+        if d:
+            gen.append((d, os.path.basename(t)))
+    if gen:
+        newest, name = max(gen)
+        if (today - newest).days > max_age and (last_promote is None or last_promote < newest):
+            out.append(("Q02_review_unpromoted",
+                        f"Review template {name} ({newest}) unpromoted for {(today - newest).days} days",
+                        "Fill the verdicts and run promote_reviews.py (human step), or the precision trend freezes."))
+    elif last_promote is None or (today - last_promote).days > max_age:
+        since = "never" if last_promote is None else f"last on {last_promote}, {(today - last_promote).days} days ago"
+        out.append(("Q02_review_unpromoted", f"No review promoted in {max_age}+ days ({since})",
+                    "The weekly review loop has stalled: sample, review and promote (EVALUATION.md runbook)."))
+    return out
 
 # Item-integrity ERROR codes — if any of these fire, the aggregate layers (H/A/R/Z/X) are skipped.
 _INTEGRITY_CODES = {"E01_missing_field", "E02_bad_url", "E03_duplicate_id", "E04_duplicate_url",
@@ -872,10 +935,18 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         R.review_queue.sort(key=lambda r: len(r["reasons"]), reverse=True)
         R.review_queue = R.review_queue[:_REVIEW_QUEUE_MAX]
 
+    def check_eval_freshness():
+        """Q01/Q02 — the public eval reports and the human review loop must not go silently stale."""
+        import os
+        root = meta.get("eval_root") or os.path.dirname(os.path.abspath(__file__))
+        for code, title, detail in eval_freshness_issues(root, build_date):
+            R.warn("Evaluation", code, title, detail)
+
     # ---- layered execution with dependency short-circuit ----
     integrity = (check_fields, check_routes)
     scope_facets = (check_scope, check_facets, check_provenance, check_dates,
-                    check_duplicates, check_classification_precision, check_boundary_queue)
+                    check_duplicates, check_classification_precision, check_boundary_queue,
+                    check_eval_freshness)
     aggregates = (check_home, check_analysis, check_coherence, check_render, check_empty_states, check_topic_tags)
 
     for fn in integrity + scope_facets:
