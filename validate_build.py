@@ -659,8 +659,9 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 R.warn("Analysis", "A14_source_all_undated",
                        f"Every item from '{src}' is undated (systematic date gap)", f"{len(group)} items")
         gate_ids = {id(x) for x in o.get("authorisations", [])}
+        _vendor = getattr(B, "is_ai_vendor", lambda _i: False)   # A-16: horizon items are never market access
         for i in items:
-            if B._is_device_authorisation(i) and id(i) not in gate_ids:
+            if B._is_device_authorisation(i) and id(i) not in gate_ids and not _vendor(i):
                 R.err("Analysis", "A04_authorisation_undercount",
                       "A genuine device authorisation is missing from the Authorisation gate", i.get("title", "")[:90])
         fda_expected = sum(1 for i in items if B._is_fda_authorisation(i))
