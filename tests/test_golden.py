@@ -2661,8 +2661,58 @@ def test_standalone_runner_sees_every_test():
     (44 of 165 were, until 2026-12-01)."""
     import re as _re
     src = Path(__file__).read_text(encoding="utf-8")
-    guard = src.index('if __name__ == "__main__":')
+    guard = _re.search(r'^if __name__ == "__main__":', src, _re.M).start()   # line-anchored: not this literal
     assert not _re.search(r"^def test_", src[guard:], _re.M), "test defined after the __main__ guard"
+
+
+# --- private store: files over 1 MB (feed-log truncation, 2026-11-14) --------------------------------
+# The GitHub Contents API returns an EMPTY `content` (encoding "none") for files > 1 MiB. private_get decoded
+# that as "", so log_detections rebuilt the append-only corpus from scratch and overwrote 587 records with
+# 115 (2026-11-14). These pin the fix: fetch the raw body for large files, and never hand back ("", sha) —
+# an empty text WITH a sha is exactly what lets the caller overwrite the remote file.
+class _Resp:
+    def __init__(self, status=200, js=None, text=""):
+        self.status_code, self._js, self.text = status, js, text
+        self.content = text.encode("utf-8")
+    def json(self):
+        return self._js
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+def _with_fake_get(fake, fn):
+    old_get = getattr(build.requests, "get", None); old_sleep = build.time.sleep
+    old_repo = build.PRIVATE_REPO
+    build.requests.get = fake; build.time.sleep = lambda s: None; build.PRIVATE_REPO = "o/r"
+    try:
+        return fn()
+    finally:
+        build.time.sleep = old_sleep; build.PRIVATE_REPO = old_repo
+        if old_get is None:
+            del build.requests.get
+        else:
+            build.requests.get = old_get
+
+
+def test_private_get_large_file_reads_raw_body():
+    body = '{"id": "a"}\n' * 3
+    def fake(url, headers=None, timeout=None):
+        if "raw" in headers.get("Accept", ""):
+            return _Resp(200, text=body)
+        return _Resp(200, js={"content": "", "encoding": "none", "size": 1_090_355, "sha": "abc"})
+    text, sha = _with_fake_get(fake, lambda: build.private_get("feed-log.jsonl", "tok"))
+    assert (text, sha) == (body, "abc")
+
+
+def test_mut_private_get_large_file_raw_failure_never_returns_empty_with_sha():
+    """If the raw body can't be fetched, return (None, None): a sha-less PUT is then rejected by GitHub
+    instead of silently replacing the remote corpus."""
+    def fake(url, headers=None, timeout=None):
+        if "raw" in headers.get("Accept", ""):
+            raise ConnectionError("boom")
+        return _Resp(200, js={"content": "", "encoding": "none", "size": 1_090_355, "sha": "abc"})
+    assert _with_fake_get(fake, lambda: build.private_get("feed-log.jsonl", "tok")) == (None, None)
 
 
 if __name__ == "__main__":
