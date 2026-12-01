@@ -206,7 +206,14 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       frozen promotion path + boundary-queue hit-rate metric). (d) native_url_pct in build.json.
 #       (e) EVALUATION.md documents the system, boundaries and the weekly loop. Internal trace keys are
 #       stripped before export/embedding.
-TAXONOMY_VERSION = "2.59"
+# 2.60: error-family fixes from the 2026-09-14 fresh sample, generalised from the item-level 09-29 patches
+#       (A-10/A-11): (1) a regulator authorisation event is never 'access' unless the headline carries a
+#       payment/coverage DECISION; (2) lightweight review formats (quick/brief/mini/short review, primer) are
+#       excluded; (3) an LLM evaluated on a non-clinical meta task (exam questions, references/citations,
+#       medical writing, coding) is research; (4) FDA-Sentinel phenotype/case-definition algorithms are
+#       excluded; (5) every MACRO country is recognised by name in titles (word-bounded) and the region table
+#       covers the full country list (+ CT.gov 'Czechia' fix). Frozen + rolling gold unchanged (100%).
+TAXONOMY_VERSION = "2.60"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -638,6 +645,28 @@ _INDUSTRY_SIGNAL_RE = re.compile(r"partner|launch|\braise[sd]?\b|\bround\b|acqui
                                  r"|worldwide licen[sc]e|equity (stake|investment)")
 
 
+# A-10 family 1: a regulator AUTHORISATION event (FDA clearance / 510(k) / De Novo / approval / breakthrough
+# designation) is regulatory, never market access — even when the headline also mentions payment hopes
+# ("…; Medicare payment expected", "eyes reimbursement"). It stays access only when the headline carries an
+# actual payment/coverage DECISION (NTAP granted, coverage determination, CPT code, "approved for Medicare…"),
+# in which case "FDA-cleared" is just an adjective on the device (the Bayesian-NTAP case).
+_CLEARANCE_EVENT_RE = re.compile(
+    r"\b(fda|health canada|mhra|tga|pmda|nmpa|cdsco)\b.{0,60}?\b(clearance|clears?|cleared|510\(k\)|de novo"
+    r"|approval|approves|approved|authori[sz]ation|authori[sz]es|authori[sz]ed|breakthrough device)"
+    r"|\b(clearance|510\(k\)|de novo|authori[sz]ation|approval)\b.{0,40}?\bfrom (the )?(fda|health canada|mhra|tga)\b")
+_ACCESS_DECISION_RE = re.compile(
+    r"\bntap\b|new technology add.?on|add.?on payment|coverage (decision|determination|polic)|\bncd\b|\blcd\b"
+    r"|\bcpt\b|\bhcpcs\b|\bdrg\b|\bapc\b|fee schedule|formulary|will (cover|reimburse|pay)|prior authori"
+    r"|(approved|granted|recommended|listed) for (medicare|medicaid|reimbursement|coverage|payment|nhs)"
+    r"|reimbursement (approv|decision|granted|code|rate|status)|payment (rate|determination|model)"
+    r"|\bdiga\b|early value assessment|\bnice (recommend|guidance)")
+
+
+def _clearance_not_access(text):
+    """True when the text's substantive event is a regulator authorisation with no payment decision."""
+    return bool(_CLEARANCE_EVENT_RE.search(text)) and not _ACCESS_DECISION_RE.search(text)
+
+
 def refine_access_layer(items):
     """Keep only genuine reimbursement/coverage items in the 'access' stream; reclassify the rest.
     Company news → industry, everything else (licences, governance) → regulation. Layer-only move,
@@ -646,6 +675,9 @@ def refine_access_layer(items):
         if i.get("layer") != "access":
             continue
         text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
+        if _clearance_not_access(text):
+            i["layer"] = "regulation"        # an authorisation event, not a coverage decision (A-10)
+            continue
         if _INSURER_RE.search(text) and not _STRONG_PAYER_RE.search(text):
             i["layer"] = "industry"          # private-insurer AI adoption, not a coverage decision
         elif _PAY_RE.search(text) or _MARKET_ACCESS_RE.search(text):
@@ -784,7 +816,23 @@ def refine_method_papers(items):
         ti_clin = _INFRA_HOSPITAL_RE.sub(" ", ti)
         if _METHOD_DEV_RE.search(ti) and not _CLINICAL_VALID_RE.search(ti_clin):
             i["layer"] = "research"
+        elif (_LLM_TOKEN_RE.search(ti) and _LLM_META_TASK_RE.search(ti)
+              and not _CLINICAL_VALID_RE.search(ti_clin)):
+            i["layer"] = "research"          # LLM evaluated on a non-clinical / meta task (A-10 family 3)
     return items
+
+
+# A-10 family 3: an LLM / chatbot evaluated on a NON-CLINICAL, meta task (exam questions, citing references,
+# hallucinated citations, medical writing, coding) is a capability / methods paper → research. The literal
+# "coding agent" / "citation reliab…" in _METHOD_DEV_RE only caught the two original items; plural and
+# paraphrased forms ("coding agents", "hallucinated references", "USMLE-style questions") stayed clinical.
+# An LLM evaluated ON a clinical task, or with a patient/trial signal, stays clinical (guarded above).
+_LLM_TOKEN_RE = re.compile(r"large language models?|\bllms?\b|\bgpt.?\d|chatgpt|chatbots?|generative ai"
+                           r"|\bgemini\b|\bclaude\b|language models?")
+_LLM_META_TASK_RE = re.compile(r"usmle|board.?(exam|certification|style)|licens\w+ exam|exam(ination)? questions"
+                               r"|\breferences\b|reference (accuracy|list|fabricat)|\bciting\b|\bcitations?\b"
+                               r"|hallucinat\w* (reference|citation)|medical writing|scientific writing"
+                               r"|coding agents?|code generation|programming")
 
 
 # 'hospital data / information system / IT' — a data-engineering context, distinct from a clinical
@@ -832,9 +880,15 @@ def refine_regulation_layer(items):
 # Out-of-scope / non-primary exclusions: items that reach an evidence/access stage but are NOT
 # device-attributed primary evidence. Dropped entirely (→ '(excluded)') without disturbing their
 # pre-refiner evidence-type facets. Each pattern is narrow and verified against the frozen set.
-_SENTINEL_ALGO_RE = re.compile(r"algorithm defined in", re.I)   # FDA-Sentinel computable phenotype
+# FDA-Sentinel computable phenotypes / case definitions / claims algorithms (A-10 family 4: was only the
+# literal "algorithm defined in"; "…Algorithm Validated…", "Phenotype Algorithm…", "Case Definition…" leaked
+# into HEOR via Sentinel's always-HEOR source).
+_SENTINEL_ALGO_RE = re.compile(r"algorithm|case definition|phenotyp|computable|(claims|code).based (definition|algorithm)", re.I)
 _PR_WIRE_SRC_RE = re.compile(r"pr newswire|business ?wire|globe ?newswire|prweb|accesswire|einnews|newswire\.com", re.I)
-_QUICK_REVIEW_RE = re.compile(r"\bquick review\b", re.I)        # lightweight non-substantive review format
+# Lightweight, non-substantive review FORMATS (A-10 family 2: was only "quick review"). Deliberately NOT
+# narrative / scoping / systematic / rapid reviews — those are evidence synthesis kept by design; whether
+# narrative/scoping reviews should also be excluded is a pending scope decision (see fix-run report).
+_QUICK_REVIEW_RE = re.compile(r"\b(quick|brief|mini|short)[ -]?review\b|\ba primer\b", re.I)
 
 
 def _is_out_of_scope(i):
@@ -1005,8 +1059,8 @@ def refine_industry_to_access(items):
         if i.get("layer") != "industry":
             continue
         text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
-        if _ACCESS_OVERRIDE_RE.search(text):
-            i["layer"] = "access"
+        if _ACCESS_OVERRIDE_RE.search(text) and not _clearance_not_access(text):
+            i["layer"] = "access"            # never promote a clearance story into access (A-10)
     return items
 
 
@@ -2210,7 +2264,46 @@ MACRO = {
     "Kenya": "Middle East & Africa", "Qatar": "Middle East & Africa", "Ghana": "Middle East & Africa",
     "Brazil": "Latin America", "Mexico": "Latin America", "Argentina": "Latin America",
     "Colombia": "Latin America", "Chile": "Latin America",
+    # A-11 (2026-12-01 country audit): every country the feed/log named, plus the rest of the world list, so a
+    # newly named country can never fall out of 'By region' (A13). Ambiguous English words (Georgia, Jordan,
+    # Chad, Niger, Guinea, Mali) are deliberately absent — they would false-match people/places/words.
+    "Afghanistan": "Asia-Pacific", "Cambodia": "Asia-Pacific", "Kazakhstan": "Asia-Pacific", "Laos": "Asia-Pacific",
+    "Mongolia": "Asia-Pacific", "Myanmar": "Asia-Pacific", "Nepal": "Asia-Pacific", "Uzbekistan": "Asia-Pacific",
+    "Albania": "Europe", "Armenia": "Europe", "Azerbaijan": "Europe", "Belarus": "Europe", "Bosnia": "Europe",
+    "Croatia": "Europe", "Cyprus": "Europe", "Estonia": "Europe", "Iceland": "Europe", "Latvia": "Europe",
+    "Lithuania": "Europe", "Luxembourg": "Europe", "Malta": "Europe", "Moldova": "Europe", "North Macedonia": "Europe",
+    "Russia": "Europe", "Serbia": "Europe", "Slovakia": "Europe", "Slovenia": "Europe", "Ukraine": "Europe",
+    "Algeria": "Middle East & Africa", "Angola": "Middle East & Africa", "Bahrain": "Middle East & Africa",
+    "Botswana": "Middle East & Africa", "Cameroon": "Middle East & Africa", "Ethiopia": "Middle East & Africa",
+    "Iran": "Middle East & Africa", "Iraq": "Middle East & Africa", "Ivory Coast": "Middle East & Africa",
+    "Kuwait": "Middle East & Africa", "Lebanon": "Middle East & Africa", "Libya": "Middle East & Africa",
+    "Malawi": "Middle East & Africa", "Morocco": "Middle East & Africa", "Mozambique": "Middle East & Africa",
+    "Namibia": "Middle East & Africa", "Oman": "Middle East & Africa", "Rwanda": "Middle East & Africa",
+    "Senegal": "Middle East & Africa", "Sudan": "Middle East & Africa", "Syria": "Middle East & Africa",
+    "Tanzania": "Middle East & Africa", "Tunisia": "Middle East & Africa", "Uganda": "Middle East & Africa",
+    "Yemen": "Middle East & Africa", "Zambia": "Middle East & Africa", "Zimbabwe": "Middle East & Africa",
+    "Bolivia": "Latin America", "Costa Rica": "Latin America", "Cuba": "Latin America",
+    "Dominican Republic": "Latin America", "Ecuador": "Latin America", "El Salvador": "Latin America",
+    "Guatemala": "Latin America", "Honduras": "Latin America", "Jamaica": "Latin America",
+    "Nicaragua": "Latin America", "Panama": "Latin America", "Paraguay": "Latin America", "Peru": "Latin America",
+    "Uruguay": "Latin America", "Venezuela": "Latin America",
 }
+
+# A-11 wiring: country NAMES the title matcher recognises for every MACRO country (word-bounded, so "oman" ⊄
+# "woman" and "india" ⊄ "indiana"). Before this, ~15 MACRO countries (Pakistan, Hong Kong, Taiwan, Nigeria,
+# Kenya, Sri Lanka, even France / United States by name) had no title token, so 'Pakistan and China …' placed
+# only China. Aliases where the plain name is not how headlines write it; "England"/"UK" are deliberately NOT
+# aliases ("New England Journal", "UK" as substring) — UK keeps its institutional tokens (NHS/NICE/MHRA).
+_COUNTRY_NAME_ALIASES = {
+    "United States": ("united states",), "United Kingdom": ("united kingdom", "britain"),
+    "South Korea": ("south korea",), "Turkey": ("turkey", "türkiye"), "Vietnam": ("vietnam", "viet nam"),
+    "Ivory Coast": ("ivory coast", "côte d'ivoire", "cote d'ivoire"), "Czechia": ("czechia", "czech republic"),
+    "United Arab Emirates": ("united arab emirates",), "Bosnia": ("bosnia",),
+}
+_COUNTRY_NAME_RES = [
+    (label, re.compile(r"\b(" + "|".join(re.escape(a) for a in _COUNTRY_NAME_ALIASES.get(label, (label.lower(),)))
+                       + r")\b"))
+    for label in MACRO if label != "European Union"]
 
 # Superlative-credibility guard. The feed is curated (not a census), so "led / most active / top"
 # claims on a thin or tied base ('Asia-Pacific led with 2', 'ANVISA most active regulator (1)') read as
@@ -2766,7 +2859,8 @@ def evidence_maturity(i):
 _CTGOV_GEO = {"Korea, Republic of": "South Korea", "Iran, Islamic Republic of": "Iran",
               "Russian Federation": "Russia", "Viet Nam": "Vietnam", "Türkiye": "Turkey",
               "Turkey (Türkiye)": "Turkey", "Türkiye (Turkey)": "Turkey",
-              "Czechia": "Czech Republic", "Taiwan": "Taiwan", "Hong Kong": "Hong Kong"}
+              # was "Czech Republic" — not a MACRO key, so every Czech trial lost its region (A-11 audit)
+              "Czechia": "Czechia", "Taiwan": "Taiwan", "Hong Kong": "Hong Kong"}
 
 
 def country_of(i, find_all=False):
@@ -2834,15 +2928,25 @@ def country_of(i, find_all=False):
         ("United Kingdom", ["nice ", " nhs", "mhra", "ukca", "early value assessment"]),
         ("European Union", ["ema ", "ce mark", "ce-mark", "eudamed", "european commission", "eu ai act", "joint clinical assessment"]),
     ]
+    def _names(text):
+        """(position, label) for every MACRO country NAMED in text (word-bounded; A-11 wiring)."""
+        out = []
+        for label, rx in _COUNTRY_NAME_RES:
+            m = rx.search(text)
+            if m:
+                out.append((m.start(), label))
+        return out
+
     def _match(text):
         for label, keys in checks:
             if any(k in text for k in keys):
                 return label
-        return None
+        named = _names(text)                   # no institutional/explicit token → first country NAMED
+        return min(named)[1] if named else None
     if find_all:
         # every country whose key appears IN THE TITLE, ordered by first appearance; distinct labels.
         title = (i.get("title", "") or "").lower()
-        hits = []
+        hits = list(_names(title))
         for label, keys in checks:
             positions = [title.find(k) for k in keys if k in title]
             if positions:

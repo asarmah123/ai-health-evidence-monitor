@@ -2872,5 +2872,84 @@ def test_promote_refuses_machine_drafted_templates():
         assert not (d / "roll.json").exists() and not (d / "m.jsonl").exists()   # nothing written
 
 
+# --- classification error families (A-10 / A-11; fresh-sample misses 2026-09-14) -------------------------
+# The 7 misses were fixed item-by-item on 2026-09-29 (rolling gold, 100%), but paraphrases of each family
+# still misclassified. These pin the PATTERN, with counter-cases that must NOT move.
+def _cls(title, source, declared, gnews=False):
+    return build.classify_for_eval({"title": title, "source": source, "url": "https://t/" + title[:40],
+                                    "declared_layer": declared, "gnews": gnews})
+
+
+def test_family_fda_clearance_is_never_access():
+    for t, s in (("HeartFlow receives FDA De Novo authorization for plaque analysis; Medicare payment expected",
+                  "Healthcare IT News"),
+                 ("Viz.ai secures FDA 510(k) clearance for AI stroke software; reimbursement push next", "Fierce Healthcare"),
+                 ("FDA clears Aidoc AI triage algorithm, company eyes reimbursement", "MedTech Dive")):
+        for declared in ("access", "industry"):
+            got = _cls(t, s, declared, gnews=True)["stage"]
+            assert got != "access", (t, declared, got)
+    # counter-cases: the EVENT is a payment/coverage decision about an FDA-cleared device → stays access
+    assert _cls("CMS grants NTAP to FDA-cleared AI stroke software", "Healthcare IT News", "access", True)["stage"] == "access"
+    assert _cls("Bayesian Health's FDA-Cleared Continuous AI Sepsis Monitor Approved for Medicare New Technology "
+                "Add-on Payment", "Healthcare IT News", "access", True)["stage"] == "access"
+
+
+def test_family_lightweight_review_formats_excluded():
+    for t in ("Artificial intelligence in pediatric radiology: a brief review.",
+              "Telemedicine for chronic disease: a mini-review.", "AI scribes: a short review",
+              "Machine learning for clinicians: a primer."):
+        assert _cls(t, "PubMed — AI × HTA/HEOR", "clinical")["stage"] == "(excluded)", t
+    # substantive evidence synthesis is NOT excluded (narrative/scoping scope is a pending human decision)
+    for t in ("Deep learning for diabetic retinopathy screening: a systematic review and meta-analysis.",
+              "AI-Assisted Interpretation of Prostate MRI: A Narrative Review."):
+        assert _cls(t, "PubMed — AI × HTA/HEOR", "clinical")["stage"] == "clinical", t
+
+
+def test_family_llm_meta_evaluation_is_research():
+    for t in ("Evaluating the accuracy of GPT-5 on USMLE-style questions",
+              "Hallucinated references in LLM-generated medical literature reviews",
+              "Reference accuracy of AI chatbots in citing medical literature",
+              "Large language models as coding agents for clinical data pipelines"):
+        assert _cls(t, "medRxiv — Health Informatics", "clinical")["stage"] == "research", t
+    # an LLM evaluated ON a clinical task / with clinical validation stays clinical
+    for t in ("Accuracy of ChatGPT-4o and Gemini-1.5-Pro in AI-assisted videolaryngological assessment.",
+              "Benchmarking Clinical Safety and Diagnostic Accuracy of Large Language Models in Otorhinolaryngology",
+              "LLM-drafted replies to patient portal messages: a randomized trial",
+              # word-bounded: 'elicitation' must not read as 'citation' (log replay found this one)
+              "Generative AI as a bounded elicitation and evidence-synthesis layer for pain assessment in older "
+              "adults with cognitive impairment."):
+        assert _cls(t, "medRxiv — Health Informatics", "clinical")["stage"] == "clinical", t
+
+
+def test_family_sentinel_phenotype_algorithms_excluded():
+    for t in ("Heart Failure Algorithm Validated in the Sentinel Distributed Database",
+              "Atrial Fibrillation Phenotype Algorithm Development Using Claims Data",
+              "Validation of a Myocarditis Case Definition in Sentinel"):
+        assert _cls(t, "FDA Sentinel (real-world evidence)", "heor")["stage"] == "(excluded)", t
+
+
+def test_family_region_wiring_every_named_country():
+    R = lambda t, g=True: build.region_of({"title": t, "source": "Some Outlet", "url": "https://n/x", "gnews": g})
+    assert R("Pakistan and China Advance AI Hospital Partnership") == "Asia-Pacific"
+    assert build.country_of({"title": "Pakistan and China Advance AI Hospital Partnership"}, find_all=True) == ["Pakistan", "China"]
+    assert R("Kenya and India sign AI diagnostics pact") == "Middle East & Africa; Asia-Pacific"
+    assert R("Nigeria and the United Kingdom partner on AI triage") == "Middle East & Africa; Europe"
+    assert R("Indonesia boosts telemedicine funding") == "Asia-Pacific"
+    assert R("Hong Kong hospitals deploy AI radiology") == "Asia-Pacific"
+    assert R("Oman launches national AI health strategy") == "Middle East & Africa"
+    assert R("Woman-led AI startup raises seed round") == ""          # word-bounded: 'oman' ⊄ 'woman'
+    assert R("New England Journal study of AI sepsis alerts") == ""    # no false UK from 'New England'
+
+
+def test_every_detectable_country_has_a_region():
+    """The audit invariant: any country label country_of can emit maps to a macro-region (A13 never fires
+    for a country we can name)."""
+    labels = set(build.MACRO)
+    for name in list(build._COUNTRY_NAME_ALIASES) + [k for k in build.MACRO]:
+        assert name in labels, name
+    for t in ("Cambodia", "Ethiopia", "Kazakhstan", "Nepal", "Uganda", "Oman", "Sri Lanka", "Taiwan"):
+        assert build.MACRO.get(t), t
+
+
 if __name__ == "__main__":
     sys.exit(_run())
