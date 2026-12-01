@@ -25,13 +25,61 @@ def load_items(path):
     return d.get("items", d if isinstance(d, list) else [])
 
 
+def declared_layer_map(cfg):
+    """feed name → its configured (pre-refiner) layer, from a parsed feeds config. The build stamps every item
+    with its source's `layer`; that is the starting stage classify_for_eval needs to re-derive the final one."""
+    out = {}
+    for grp in (cfg or {}).values():
+        if isinstance(grp, list):
+            for s in grp:
+                if isinstance(s, dict) and s.get("name") and s.get("layer"):
+                    out[s["name"]] = s["layer"]
+    return out
+
+
+def template_row(why, i, layer_map=None):
+    """One review row from an EXPORTED item (public field names: feed / stage / via_gnews)."""
+    feed = i.get("feed") or i.get("source", "")
+    if i.get("_declared_layer") or i.get("layer"):          # an internal (unexported) item
+        declared, src = i.get("_declared_layer") or i.get("layer"), "item"
+    elif layer_map and feed in layer_map:
+        declared, src = layer_map[feed], "feeds"
+    else:
+        declared, src = i.get("stage", ""), "final-stage"   # best available without the private config
+    return {
+        "why_sampled": why,
+        "boundary": why.startswith("boundary:"),          # was this flagged by the low-confidence queue?
+        "verdict": "",                                     # reviewer fills: ok | wrong | ambiguous
+        "title": i.get("title", ""), "source": i.get("source", ""), "url": i.get("url", ""),
+        # The two inputs the classifier needs to re-derive stage faithfully at promote/precision time.
+        "declared_layer": declared, "declared_layer_source": src,
+        "gnews": bool(i.get("gnews") or str(i.get("via_gnews", "")).lower() in ("yes", "true", "1")),
+        "current": {f: i.get(f if f != "source_type" else "source_type", i.get("evidence_strength") if f == "strength" else "")
+                    for f in FACETS},
+        **{f"expect_{f}": i.get(f, "") for f in ("stage", "source_type", "region")},
+        "expect_evidence_type": i.get("evidence_type", ""),
+        "expect_strength": i.get("evidence_strength", ""),
+        "expect_decision_type": i.get("decision_type", ""),
+        "expect_payer_type": i.get("payer_type", ""),
+        "reviewed_on": "", "reviewer": "", "note": "",
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="inp", default="docs/data/feed-latest.json")
     ap.add_argument("--per-stratum", type=int, default=2, help="items sampled per stage×source_type cell")
     ap.add_argument("--out", default="review_template.json")
+    ap.add_argument("--feeds", default="feeds.yaml",
+                    help="private feeds config (optional) → each row's declared (pre-refiner) layer")
     a = ap.parse_args()
     items = load_items(a.inp)
+    layer_map = {}
+    try:
+        import yaml
+        layer_map = declared_layer_map(yaml.safe_load(open(a.feeds, encoding="utf-8")))
+    except (OSError, ImportError, AttributeError):
+        print(f"(no {a.feeds}: declared_layer falls back to the final stage — noted per row)")
 
     # bucket by (stage, source_type); take up to N newest per cell (input is already importance-sorted)
     strata = defaultdict(list)
@@ -63,26 +111,7 @@ def main():
                 "generated": dt.date.today().isoformat(),
                 "sampled": len(picked), "of_total": len(items), "items": []}
     for why, i in picked:
-        template["items"].append({
-            "why_sampled": why,
-            "boundary": why.startswith("boundary:"),          # was this flagged by the low-confidence queue?
-            "verdict": "",                                     # reviewer fills: ok | wrong | ambiguous
-            "title": i.get("title", ""), "source": i.get("source", ""), "url": i.get("url", ""),
-            # Carry the two fields the classifier NEEDS to re-derive stage faithfully at promote/precision
-            # time. Without them the promoted gold row re-classifies with an empty declared_layer and its
-            # `stage` collapses (a scoring artifact, not a real regression). `_declared_layer` is the feed's
-            # pre-refiner stage (best); fall back to the final `layer` if the export stripped the underscore key.
-            "declared_layer": i.get("_declared_layer", i.get("layer", "")),
-            "gnews": bool(i.get("gnews")),
-            "current": {f: i.get(f if f != "source_type" else "source_type", i.get("evidence_strength") if f == "strength" else "")
-                        for f in FACETS},
-            **{f"expect_{f}": i.get(f, "") for f in ("stage", "source_type", "region")},
-            "expect_evidence_type": i.get("evidence_type", ""),
-            "expect_strength": i.get("evidence_strength", ""),
-            "expect_decision_type": i.get("decision_type", ""),
-            "expect_payer_type": i.get("payer_type", ""),
-            "reviewed_on": "", "reviewer": "", "note": "",
-        })
+        template["items"].append(template_row(why, i, layer_map))
     json.dump(template, open(a.out, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     print(f"wrote {a.out}: {len(picked)} items sampled across {len(strata)} strata (of {len(items)} total)")
     return 0

@@ -40,6 +40,8 @@ def _gold_row(r, reviewer, today):
            "declared_layer": r.get("declared_layer", ""), "gnews": bool(r.get("gnews")),
            "stratum_stage": r.get("expect_stage", ""), "stratum_source_type": r.get("expect_source_type", ""),
            "reviewed_on": r.get("reviewed_on") or today, "reviewer": r.get("reviewer") or reviewer,
+           # kept so run_precision can pool the fresh-sample accuracy headline from promoted rows too
+           "verdict": (r.get("verdict") or "").strip().lower(),
            "note": r.get("note", "")}
     for k in EXPECT:
         row[k] = r.get(k, "")
@@ -57,7 +59,17 @@ def main():
     today = dt.date.today().isoformat()
 
     tmpl = json.load(open(a.template, encoding="utf-8"))
+    # Never promote machine suggestions: only verdicts a HUMAN filled may enter the gold (guardrail).
+    if any(k in tmpl for k in ("_draft", "_suggestions_by")):
+        print(f"refusing: {a.template} is a machine-drafted template (_draft/_suggestions_by) — copy the verdicts "
+              "you confirm into a human-reviewed template first")
+        return 2
     reviewed = [r for r in tmpl.get("items", []) if (r.get("verdict") or "").strip()]
+    machine = [r for r in reviewed if any(t in (r.get("reviewer") or "").lower()
+                                         for t in ("claude", "draft", "assistant", "first-pass"))]
+    if machine:
+        print(f"refusing: {len(machine)} row(s) carry a machine reviewer name — only human verdicts are promoted")
+        return 2
     if not reviewed:
         print("no reviewed rows (fill in 'verdict' on the template first) — nothing to promote")
         return 0
@@ -88,7 +100,10 @@ def main():
     flagged = [r for r in bq if (r.get("verdict") or "").strip().lower() in ("wrong", "ambiguous")]
     hit_rate = (len(flagged) / len(bq)) if bq else None
     with open(a.metrics, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"date": today, "reviewed": len(reviewed), "boundary_reviewed": len(bq),
+        _v = [(r.get("verdict") or "").strip().lower() for r in reviewed]
+        fh.write(json.dumps({"date": today, "template": a.template, "reviewed": len(reviewed),
+                             "ok": _v.count("ok"), "wrong": _v.count("wrong"), "ambiguous": _v.count("ambiguous"),
+                             "boundary_reviewed": len(bq),
                              "boundary_wrong_or_ambiguous": len(flagged),
                              "boundary_hit_rate": hit_rate}) + "\n")
 
