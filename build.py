@@ -284,6 +284,15 @@ def private_get(path, token):
                 return None, None
             r.raise_for_status()
             meta = r.json()
+            if meta.get("encoding") == "none" or (not meta.get("content") and meta.get("size")):
+                # Files > 1 MiB: the Contents API returns an EMPTY `content`. Decoding that as "" made
+                # log_detections rebuild the append-only feed-log from scratch and overwrite the remote
+                # (587 → 115 records, 2026-11-14). Fetch the raw body instead; on failure the retry loop
+                # below ends in (None, None) — never ("", sha), which would let a caller overwrite.
+                rr = requests.get(f"https://api.github.com/repos/{PRIVATE_REPO}/contents/{path}",
+                                  headers=_gh_headers(token, raw=True), timeout=60)
+                rr.raise_for_status()
+                return rr.content.decode("utf-8"), meta["sha"]
             return base64.b64decode(meta["content"]).decode("utf-8"), meta["sha"]
         except Exception as e:   # noqa: BLE001 — network layer raises many types (SSLError, ConnectionError…)
             last = e
