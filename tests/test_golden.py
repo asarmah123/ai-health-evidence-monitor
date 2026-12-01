@@ -2951,5 +2951,72 @@ def test_every_detectable_country_has_a_region():
         assert build.MACRO.get(t), t
 
 
+# --- featured link + specialty reconcile (A-13 / A-17) -----------------------------------------------------
+def test_featured_prefers_resolvable_primary_link():
+    """A Google-News item whose redirect resolved to the publisher article IS a primary-source link: it must
+    outrank an unresolved Google-News redirect in every tier, and the featured href is the resolved URL."""
+    import datetime as _dt
+    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    unresolved = {"id": "gn", "layer": "regulation", "summary": "", "date": today, "gnews": True,
+                  "url": "https://news.google.com/rss/articles/CBMa", "resolved_url": None,
+                  "title": "FDA clears AI aneurysm detection software"}
+    resolved = {"id": "res", "layer": "regulation", "summary": "", "date": today, "gnews": True,
+                "url": "https://news.google.com/rss/articles/CBMb",
+                "resolved_url": "https://www.prnewswire.com/news-releases/uptunity.html",
+                "title": "Bracco and Avicenna.AI announce FDA clearance for UPTUNITY"}
+    feat = build.select_featured({"clears": [unresolved, resolved], "econ": [], "reg": []})
+    assert feat is not None and feat[1]["id"] == "res"
+    assert build.link_url(feat[1]) == "https://www.prnewswire.com/news-releases/uptunity.html"
+
+
+def test_mut_h04_judges_the_link_actually_rendered():
+    """H04 must judge the href the page renders (link_url), not the raw redirect: a featured item whose
+    Google-News redirect resolved to the publisher is not a Google-News link. Unresolved → still warns."""
+    import validate_build, datetime as _dt
+    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    gn = _vmk(10, title="Bracco and Avicenna.AI announce FDA clearance for UPTUNITY", layer="regulation",
+              url="https://news.google.com/rss/articles/CBMb", source="PR Newswire", date=today)
+    gn["gnews"] = True
+    prim = _vmk(11, title="MHRA clarifies regulatory status of AI scribes", layer="regulation",
+                url="https://www.gov.uk/x", source="MHRA — GOV.UK (primary)", date="2026-01-02")   # stale primary
+    items = [gn, prim]
+
+    def codes(resolved):
+        gn["resolved_url"] = resolved
+        o = build.overview_stats(items)
+        o["clears"], o["reg"], o["econ"] = [gn], [prim], []
+        return {i.code for i in validate_build.run_validation(
+            items, o, {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False}, build).issues}
+    assert "H04_featured_gnews" in codes(None)
+    assert "H04_featured_gnews" not in codes("https://www.prnewswire.com/news-releases/uptunity.html")
+
+
+def test_specialty_follow_topics_share_the_specialty_matcher():
+    """A-17: the specialty follow-topics and the Analysis specialty scan are ONE matcher (clinical_area_of:
+    title + summary, SPECIALTIES vocabulary). Before, the topics also read the SOURCE name (so every item
+    from a 'Radiology & Imaging' feed or specialty-named query was tagged) and had a narrower vocabulary
+    (no 'carcinoma'/'malignan'/'cbt'), so A08 warned on most builds."""
+    import validate_build
+    cases = [("Deep learning detects hepatocellular carcinoma on contrast CT", "PubMed — AI clinical validation"),
+             ("AI triage for sepsis in the emergency department", "medRxiv — Radiology & Imaging"),
+             ("Chatbot-delivered CBT for adolescents: pilot study", "medRxiv — Health Informatics"),
+             ("Echocardiography AI for heart failure screening", "NEJM AI"),
+             ("CB-COMIL: interpretable prediction of melanoma immunotherapy response", "medRxiv — Oncology"),
+             ("Big tech bets on AI assistants", "Oncology AI — news query")]
+    # a preprint server's SUBJECT CATEGORY is content classification (counts); a search-query name is not
+    onc = {"id": "y", "title": "CB-COMIL: interpretable prediction of melanoma immunotherapy response",
+           "source": "medRxiv — Oncology", "summary": "", "layer": "clinical", "url": "https://u/y"}
+    assert "Oncology" in build.clinical_area_of(onc)
+    q = {"id": "z", "title": "Big tech bets on AI assistants", "source": "Oncology AI — news query",
+         "summary": "", "layer": "industry", "url": "https://news.google.com/rss/articles/z", "gnews": True}
+    assert build.clinical_area_of(q) == []
+    for title, src in cases:
+        it = {"id": "x", "title": title, "source": src, "summary": "", "layer": "clinical", "url": "https://u/x"}
+        tags = build.tag_topics([it])[0]["topics"]
+        areas = build.clinical_area_of(it)
+        for label, slug in validate_build._SPECIALTY_TOPIC.items():
+            assert (label in areas) == (slug in tags), (title, label, slug)
+
+
 if __name__ == "__main__":
     sys.exit(_run())

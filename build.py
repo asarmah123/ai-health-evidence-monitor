@@ -213,6 +213,9 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       medical writing, coding) is research; (4) FDA-Sentinel phenotype/case-definition algorithms are
 #       excluded; (5) every MACRO country is recognised by name in titles (word-bounded) and the region table
 #       covers the full country list (+ CT.gov 'Czechia' fix). Frozen + rolling gold unchanged (100%).
+#       Also (A-13) a Google-News item whose redirect resolved to the publisher counts as a primary-source
+#       link in featured selection and in H04; (A-17) the specialty follow-topics share clinical_area_of with
+#       the specialty scan, which now also counts a preprint server's subject category (never a query name).
 TAXONOMY_VERSION = "2.60"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
@@ -3094,9 +3097,17 @@ REIMB_PATHWAYS = [
 def clinical_area_of(item):
     """The clinical specialty label(s) one item matches (SPECIALTIES keywords over title+summary).
     Multi-label — a paper can touch several specialties. Single source of truth for the per-item
-    prospective-dataset field AND the clinical_focus aggregate, so the two can never diverge."""
+    prospective-dataset field AND the clinical_focus aggregate, so the two can never diverge.
+    Also the follow-topics' matcher (A-17). A preprint server's SUBJECT CATEGORY ('medRxiv — Oncology') is
+    content classification and counts; a curated search-query name never does (query ≠ content)."""
     blob = (item.get("title", "") + " " + item.get("summary", "")).lower()
+    src = item.get("source", "") or ""
+    if _SUBJECT_CATEGORY_SRC_RE.match(src) and not (item.get("gnews") or "news.google.com" in item.get("url", "")):
+        blob += " " + src.lower()
     return [label for label, keys in SPECIALTIES if any(k in blob for k in keys)]
+
+
+_SUBJECT_CATEGORY_SRC_RE = re.compile(r"^(medrxiv|biorxiv)\s+—\s+", re.I)   # server-assigned subject category
 
 
 def reimbursement_pathway_of(item):
@@ -3255,7 +3266,10 @@ def select_featured(o):
         return d is not None and (_today - d).days <= 10
 
     def _primary(it):
-        return "news.google.com" not in it.get("url", "")
+        # A-13: a Google-News item whose redirect resolved to the publisher article is a primary-source
+        # link too — judge the href the card renders (link_url), so in every tier a resolvable primary
+        # link outranks an unresolved Google-News redirect, and the featured href is that article.
+        return "news.google.com" not in link_url(it)
 
     def _open(it):     # not paywalled — a marquee click shouldn't land on a paywall
         return not _PAYWALL_RE.search(it.get("title", ""))
@@ -4470,15 +4484,18 @@ TOPICS = [
      "pred": lambda i: "diga" in _topic_text(i)},
     {"slug": "reimbursement-coverage", "pillar": "Coverage", "label": "All reimbursement & coverage",
      "pred": lambda i: i["layer"] == "access"},
+    # A-17: the specialty follow-topics share ONE matcher with the Analysis specialty scan
+    # (clinical_area_of: title + summary, SPECIALTIES vocabulary). They used to read the SOURCE name too —
+    # tagging every item from a 'Radiology & Imaging' feed or a specialty-named query (query ≠ content, as
+    # for geography, E9) — with a narrower vocabulary, so the two counts diverged (A08) on most builds.
     {"slug": "oncology-ai", "pillar": "Clinical area", "label": "Oncology AI",
-     "pred": lambda i: any(w in _topic_text(i) for w in ("oncolog", "cancer", "tumour", "tumor"))},
+     "pred": lambda i: "Oncology" in clinical_area_of(i)},
     {"slug": "cardiology-ai", "pillar": "Clinical area", "label": "Cardiology AI",
-     "pred": lambda i: any(w in _topic_text(i) for w in
-                          ("cardio", "cardiac", "heart", "coronary", "ecg", "echocardiog", "arrhythmia"))},
+     "pred": lambda i: "Cardiology" in clinical_area_of(i)},
     {"slug": "radiology-imaging-ai", "pillar": "Clinical area", "label": "Radiology & imaging AI",
-     "pred": lambda i: any(w in _topic_text(i) for w in ("radiolog", "imaging", "mammogra", "ct scan", "mri", "x-ray", "radiograph"))},
+     "pred": lambda i: "Radiology & imaging" in clinical_area_of(i)},
     {"slug": "mental-health-ai", "pillar": "Clinical area", "label": "Mental-health AI",
-     "pred": lambda i: any(w in _topic_text(i) for w in ("mental health", "psychiat", "depression", "anxiety"))},
+     "pred": lambda i: "Mental health" in clinical_area_of(i)},
     {"slug": "digital-therapeutics", "pillar": "Clinical area", "label": "Digital therapeutics",
      "pred": lambda i: any(w in _topic_text(i) for w in ("digital therapeutic", "dtx", "diga"))},
 ]
