@@ -207,6 +207,9 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       (e) EVALUATION.md documents the system, boundaries and the weekly loop. Internal trace keys are
 #       stripped before export/embedding.
 TAXONOMY_VERSION = "2.59"
+# Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
+# classification of titles + metadata, never a judgement of evidence quality.
+CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
 _QA_STATS = {}   # populated by validate_or_abort, read by the build manifest
 _REACHABLE_SOURCES = set()   # native feeds that fetched OK with >=1 entry (even if all relevance-filtered)
 STAGE_COLOR = {"research": "#6a4c93", "clinical": "#9c2c44", "regulation": "#2f6f9f",
@@ -3636,6 +3639,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
 </div>
 <div class="jstrip-h">Today’s evidence journey <span class="jstrip-sep">·</span> <span class="lnk" data-goto="analysis">See Analysis →</span></div>
 {journey_strip}
+<div class="dnote cnote">{CLASSIFICATION_NOTE}</div>
 {top_updates}
 {trending}
 {popular}
@@ -3643,6 +3647,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
 <div class="homecta">{cta}</div>'''
     analysis = f'''<div class="sec nomt">Current evidence landscape</div>
 <div class="seccap">Where activity concentrates in the current build — by lifecycle stage, region, regulator, specialty and coverage route.</div>
+<div class="dnote cnote">{CLASSIFICATION_NOTE}</div>
 {journey_html}
 <div class="panels" style="margin-top:10px">{geo_panel}{regulators_panel}</div>
 <div class="panels" style="margin-top:8px">{payers_panel}{clinfocus}</div>
@@ -4922,7 +4927,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     {active_strip}
     {topic_library}
     <div class="sec">Browse by stage</div>
-    <div class="dnote" style="margin-bottom:16px">Browse by lifecycle stage. Counts show the current build.</div>
+    <div class="dnote" style="margin-bottom:16px">Browse by lifecycle stage. Counts show the current build. {CLASSIFICATION_NOTE}</div>
     {directory_html}
     <div style="margin-top:6px"><span class="seeall" data-showall="1">View all {len(items)} updates →</span></div>
     <div class="dnote" style="margin-top:16px;font-size:12.5px">Download this build —
