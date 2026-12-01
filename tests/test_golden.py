@@ -1871,7 +1871,7 @@ def test_export_uses_publisher_as_source():
     try:
         build.DOCS = tmp
         build.write_export([it])
-        row = json.loads((tmp / "data" / "feed-latest.json").read_text())["items"][0]
+        row = json.loads((tmp / "data" / "feed-latest.json").read_text(encoding="utf-8"))["items"][0]
         assert row["source"] == "El Universal"                       # publisher shown
         assert row["feed"] == "LATAM — device authorisation (ANVISA)"  # curation context preserved
     finally:
@@ -1959,8 +1959,6 @@ def _run():
     return 1 if failed else 0
 
 
-if __name__ == "__main__":
-    sys.exit(_run())
 
 
 # --- observation matching (schema 3) -----------------------------------------
@@ -2654,3 +2652,18 @@ def test_technology_resolution_gold():
     for blob in negatives:
         r = build.resolve_technology({"title": blob}, registry)
         assert r["technology_match_status"] == "unresolved", (blob, r)
+
+
+# --- harness integrity ----------------------------------------------------------
+def test_standalone_runner_sees_every_test():
+    """CI runs `python tests/test_golden.py` (the standalone runner), not pytest. The `__main__` guard
+    must be the LAST statement, or every test defined after it is silently skipped by the CI gate
+    (44 of 165 were, until 2026-12-01)."""
+    import re as _re
+    src = Path(__file__).read_text(encoding="utf-8")
+    guard = src.index('if __name__ == "__main__":')
+    assert not _re.search(r"^def test_", src[guard:], _re.M), "test defined after the __main__ guard"
+
+
+if __name__ == "__main__":
+    sys.exit(_run())
