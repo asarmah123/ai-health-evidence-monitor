@@ -604,8 +604,10 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                       "Featured story is a reference-guide chapter, not a regulator action", hi.get("title", "")[:90])
             if B._DRUG_APPROVAL_RE.search(blob) and not B._AI_DEVICE_SCOPE_RE.search(blob):
                 R.err("Home", "H03_featured_drug", "Featured story is a drug approval", hi.get("title", "")[:90])
-            if "news.google.com" in hi.get("url", "") and any(
-                    "news.google.com" not in it.get("url", "") for _, it in B._digest(o)):
+            # judge the href the page actually renders (link_url: the resolved publisher article when the
+            # Google-News redirect was decoded), not the raw redirect — A-13
+            if "news.google.com" in B.link_url(hi) and any(
+                    "news.google.com" not in B.link_url(it) for _, it in B._digest(o)):
                 R.warn("Home", "H04_featured_gnews",
                        "Featured story uses a Google-News link while a primary source was available",
                        hi.get("title", "")[:90])
