@@ -3070,5 +3070,43 @@ def test_mut_ai_vendor_excluded_from_market_access_and_featured():
     assert any(it["id"] == v2b["id"] for _w, it in build._digest(o2))
 
 
+# --- refinement-cascade stability (A-15) --------------------------------------------------------------------
+def _double_hop_item():
+    # the dominant real chain (58 of 1,081 log items): access → regulation (refine_access_layer's default)
+    # → industry (refine_regulation_layer: a Google-News item with no regulatory signal)
+    return {"id": "dh", "title": "Times Network India Health Summit 2026 Key Takeaways: AI, Fertility, Ageing",
+            "source": "India — digital health & ABDM", "url": "https://news.google.com/rss/articles/dh",
+            "summary": "", "layer": "access", "gnews": True}
+
+
+def test_refine_hops_recorded_and_multi_hop_flagged():
+    it = build.apply_classification_refiners([_double_hop_item()], trace=True)[0]
+    assert it["layer"] == "industry" and it["_refine_hops"] == 2
+    assert [t[0] for t in it["_refine_trail"]] == ["refine_access_layer", "refine_regulation_layer"]
+    reasons = build.boundary_reasons(it)
+    assert any(r.startswith("multi-hop reclassification (2 hops") for r in reasons), reasons
+    one = build.apply_classification_refiners([dict(_double_hop_item(), title="Hospital deploys AI triage",
+                                                    layer="industry")], trace=True)[0]
+    assert one.get("_refine_hops", 0) < 2 and not any(r.startswith("multi-hop") for r in build.boundary_reasons(one))
+
+
+def test_mut_multi_hop_items_always_reach_the_review_queue():
+    """The queue is capped (_REVIEW_QUEUE_MAX); a ≥2-hop item must never be cut by the cap even when many
+    single-hop items carry more reasons."""
+    import validate_build
+    many = []
+    for n in range(validate_build._REVIEW_QUEUE_MAX + 5):
+        it = _vmk(100 + n, title=f"Ghana and China partner on AI hospital deal {n}", layer="industry")
+        it["_refine_trail"] = [("refine_x", "access", "industry")]
+        many.append(it)
+    dh = build.apply_classification_refiners([_double_hop_item()], trace=True)[0]
+    dh.update({"id": "dh", "etype": "Industry news", "strength": "Market signal", "stype": "Other"})
+    items = many + [dh]
+    r = validate_build.run_validation(items, build.overview_stats(items),
+                                      {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False}, build)
+    assert len(r.review_queue) == validate_build._REVIEW_QUEUE_MAX
+    assert any(q["title"].startswith("Times Network India") for q in r.review_queue)
+
+
 if __name__ == "__main__":
     sys.exit(_run())

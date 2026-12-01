@@ -934,8 +934,10 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 "url": i.get("url", ""),
                 "reasons": reasons,
             })
-        # keep the queue focused: newest / highest-signal first, capped so the email stays scannable
-        R.review_queue.sort(key=lambda r: len(r["reasons"]), reverse=True)
+        # keep the queue focused: newest / highest-signal first, capped so the email stays scannable.
+        # A-15: multi-hop (>= 2 refiner reclassifications) items rank first so the cap can never drop them.
+        R.review_queue.sort(key=lambda r: (any(x.startswith("multi-hop") for x in r["reasons"]),
+                                           len(r["reasons"])), reverse=True)
         R.review_queue = R.review_queue[:_REVIEW_QUEUE_MAX]
 
     def check_eval_freshness():

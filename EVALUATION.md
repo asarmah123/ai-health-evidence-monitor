@@ -73,7 +73,7 @@ back into the tests."*
 ## PRE-PUBLISH — run before anything is published; a failure withholds the build
 
 ### Golden regression tests — *Did known behaviour change?*
-- **In place:** `tests/test_golden.py` (169 tests — all of them run by the CI standalone runner); CI step "Golden regression tests" in
+- **In place:** `tests/test_golden.py` (191 tests — all of them run by the CI standalone runner); CI step "Golden regression tests" in
   `.github/workflows/daily.yml`, run **before** `build.py`.
 - **How it works:** runs the real ranking, dedup, classification and history functions over a fixed
   fixture set and asserts byte-for-byte on the results. Any change to a ranking weight, topic rule or
@@ -83,7 +83,7 @@ back into the tests."*
   baseline and bumping `TAXONOMY_VERSION`.
 
 ### Mutation tests — *Do the validators actually fire?*
-- **In place:** 23 `test_mut_*` / sensitivity tests inside `tests/test_golden.py`.
+- **In place:** 28 `test_mut_*` / sensitivity tests inside `tests/test_golden.py`.
 - **How it works:** each injects a synthetic defect (duplicate URL, future date, a paywalled featured
   item, a stale-date cluster, a residual duplicate, a mislabeled gold row…) and asserts the corresponding
   check raises its code. This proves the alarm wiring works — a validator that never fires is worthless.
@@ -159,7 +159,9 @@ is the stable regression *contract*; the rolling set is the evolving measurement
   stripped before export/embedding.
 - **How it works:** flags only genuine uncertainty — stage reclassified during refinement (with the exact
   refiner hops), ambiguous geography (2+ country tokens), competing stage signals, a news-type
-  evidence-type sitting in an evidence stage. It deliberately does **not** flag routine gnews→`Other`
+  evidence-type sitting in an evidence stage. An item reclassified **two or more times** (refiners
+  disagreeing — e.g. access→regulation→industry) gets an explicit `multi-hop reclassification` reason and
+  is ranked first, so the queue cap never drops it. It deliberately does **not** flag routine gnews→`Other`
   provenance (expected, tracked by E12 + native-URL %) — that noise is what makes a queue distrusted.
 - **Its own precision matters:** the promotion step records a **boundary-queue hit-rate** — of boundary
   rows reviewed, the fraction judged wrong/ambiguous. ~5% ⇒ noisy (tighten `boundary_reasons`);
