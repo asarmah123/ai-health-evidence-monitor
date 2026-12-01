@@ -2,7 +2,12 @@ name: Build feed
 
 on:
   schedule:
-    - cron: "0 13 * * *"   # 06:00 America/Los_Angeles (13:00 UTC). Adjust to taste.
+    # A-21: the old "0 13 * * *" (top of the hour = GitHub's busiest slot) started a median 5 h late, up to
+    # 10-12 h; twice (11-23, 11-30) so late it crossed midnight UTC and that calendar day had no build.
+    # Off-the-hour primary + a later fallback. The `gate` job below makes the fallback (and a primary that
+    # runs after it) a no-op when today's build (UTC) is already on main, so at most one build lands per day.
+    - cron: "23 11 * * *"   # primary  (11:23 UTC)
+    - cron: "47 17 * * *"   # fallback (17:47 UTC) — builds only if today's build is missing
   workflow_dispatch:        # lets you trigger a build by hand from the Actions tab
     inputs:
       reset_history:
@@ -22,8 +27,34 @@ on:
 permissions:
   contents: write
 
+# Never two builds at once (a late primary + the fallback): the second waits, then its gate sees today's build.
+concurrency:
+  group: build-feed
+  cancel-in-progress: false
+
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: g
+        name: Skip a scheduled run if today's build already exists
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git fetch --depth=1 origin main
+          built=$(git show origin/main:docs/build.json | jq -r '.generated_at // "" | .[0:10]' || true)
+          today=$(date -u +%Y-%m-%d)
+          if [ "$built" = "$today" ]; then
+            echo "today's build ($built) is already on main — nothing to do"; echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "last build: ${built:-none} — building for $today";   echo "run=true"  >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

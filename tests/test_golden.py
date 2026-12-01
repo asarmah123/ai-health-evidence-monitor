@@ -2736,5 +2736,75 @@ def test_classification_scope_note_on_every_count_view():
     assert page.count(build.CLASSIFICATION_NOTE) == 3      # home + analysis + browse-by-stage
 
 
+# --- eval-loop freshness (A-08 prevention / A-21) ----------------------------------------------------
+def _eval_root(report_date, template_generated=None, promote_dates=()):
+    import tempfile, json as _j
+    root = Path(tempfile.mkdtemp())
+    (root / "precision_report.md").write_text(f"# Classification precision — {report_date}\n", encoding="utf-8")
+    (root / "recall_report.md").write_text(f"# Monitor recall / timeliness — {report_date}\n", encoding="utf-8")
+    (root / "review_template.json").write_text(_j.dumps({"items": []}), encoding="utf-8")   # legacy: undated
+    if template_generated:
+        (root / f"review_template_{template_generated}.json").write_text(
+            _j.dumps({"generated": template_generated, "items": []}), encoding="utf-8")
+    (root / "review_metrics.jsonl").write_text(
+        "".join(_j.dumps({"date": d}) + "\n" for d in promote_dates), encoding="utf-8")
+    return str(root)
+
+
+def test_eval_freshness_quiet_when_current():
+    import validate_build, datetime as _dt
+    today = _dt.date(2026, 12, 1)
+    root = _eval_root("2026-11-30", template_generated="2026-11-25", promote_dates=("2026-11-26",))
+    assert validate_build.eval_freshness_issues(root, today) == []
+
+
+def test_mut_eval_freshness_fires_on_stale_report():
+    import validate_build, datetime as _dt
+    today = _dt.date(2026, 12, 1)
+    root = _eval_root("2026-09-29", template_generated="2026-11-25", promote_dates=("2026-11-26",))
+    codes = [c for c, _t, _d in validate_build.eval_freshness_issues(root, today)]
+    assert codes == ["Q01_eval_report_stale", "Q01_eval_report_stale"]      # precision + recall
+    # boundary: exactly 14 days is still fresh, 15 is stale
+    assert validate_build.eval_freshness_issues(_eval_root("2026-11-17", "2026-11-25", ("2026-11-26",)), today) == []
+    assert len(validate_build.eval_freshness_issues(_eval_root("2026-11-16", "2026-11-25", ("2026-11-26",)), today)) == 2
+
+
+def test_mut_eval_freshness_fires_on_unpromoted_template():
+    import validate_build, datetime as _dt
+    today = _dt.date(2026, 12, 1)
+    stale = _eval_root("2026-11-30", template_generated="2026-11-10", promote_dates=("2026-09-29",))
+    assert [c for c, *_ in validate_build.eval_freshness_issues(stale, today)] == ["Q02_review_unpromoted"]
+    promoted = _eval_root("2026-11-30", template_generated="2026-11-10", promote_dates=("2026-11-12",))
+    assert validate_build.eval_freshness_issues(promoted, today) == []
+    # legacy (no dated template): the last promote itself must be recent — today's real repo state
+    legacy = _eval_root("2026-11-30", template_generated=None, promote_dates=("2026-09-29",))
+    assert [c for c, *_ in validate_build.eval_freshness_issues(legacy, today)] == ["Q02_review_unpromoted"]
+
+
+def test_eval_freshness_wired_into_run_validation():
+    import validate_build, datetime as _dt
+    items = [dict(i) for i in FIXTURES]
+    o = build.overview_stats(items)
+    meta = {"build_ts": _dt.datetime(2026, 12, 1, tzinfo=_dt.timezone.utc), "check_links": False,
+            "eval_root": _eval_root("2026-09-29", promote_dates=("2026-09-29",))}
+    codes = {i.code for i in validate_build.run_validation(
+        items, o, {"contributing": 3, "expected": 5, "failed": []}, meta, build).issues}
+    assert {"Q01_eval_report_stale", "Q02_review_unpromoted"} <= codes
+
+
+# --- scheduled-run robustness (A-21) ------------------------------------------------------------------
+def test_daily_workflow_offhour_cron_with_idempotent_fallback():
+    """Top-of-the-hour crons are GitHub's most delayed/dropped slot. Require: >=2 schedules, none at minute 0,
+    a concurrency group, and a gate job the build depends on (fallback no-ops if today's build exists)."""
+    import re as _re
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    crons = _re.findall(r'cron:\s*"([^"]+)"', wf)
+    assert len(crons) >= 2, crons
+    assert all(c.split()[0] not in ("0", "00") for c in crons), crons
+    assert _re.search(r"^concurrency:\s*\n\s+group:", wf, _re.M)
+    assert "needs: gate" in wf and "needs.gate.outputs.run == 'true'" in wf
+    assert "origin/main:docs/build.json" in wf          # the gate reads today's published build, not the stale checkout
+
+
 if __name__ == "__main__":
     sys.exit(_run())

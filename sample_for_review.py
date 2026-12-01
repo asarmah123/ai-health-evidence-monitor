@@ -9,7 +9,7 @@ classification_gold_rolling.json (and genuine edge cases can be promoted to the 
 
   python sample_for_review.py --in docs/data/feed-latest.json --per-stratum 2 --out review_template.json
 """
-import argparse, json, sys
+import argparse, json, sys, datetime as dt
 from collections import defaultdict
 
 try:
@@ -59,6 +59,8 @@ def main():
     template = {"_comment": ["Weekly review template. For each row, confirm or correct the expect_* fields",
                              "(they are PRE-FILLED with the classifier's current labels). Move corrected/",
                              "representative rows into classification_gold_rolling.json with reviewer + date."],
+                # dated, so validate_build Q02 can tell a fresh template from one left unpromoted
+                "generated": dt.date.today().isoformat(),
                 "sampled": len(picked), "of_total": len(items), "items": []}
     for why, i in picked:
         template["items"].append({

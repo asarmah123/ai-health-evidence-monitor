@@ -9,7 +9,7 @@ name: Weekly eval review reminder
 
 on:
   schedule:
-    - cron: "0 14 * * 1"    # Mondays 14:00 UTC — after the daily build (13:00) and recall probe (13:30)
+    - cron: "37 14 * * 1"   # Mondays 14:37 UTC — off the hour (A-21: top-of-hour schedules run hours late)
   workflow_dispatch: {}       # run on demand
 
 permissions:
