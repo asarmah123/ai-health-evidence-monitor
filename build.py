@@ -1125,6 +1125,11 @@ def apply_classification_refiners(items, trace=False):
                 b = before.get(id(it))
                 if b is not None and it.get("layer") != b:
                     it.setdefault("_refine_trail", []).append((fn_name, b, it.get("layer")))
+    if trace:
+        # A-15: hop count per item — >= 2 means two refiners disagreed about the item (a cascade conflict),
+        # which boundary_reasons() routes to the human-review queue with priority.
+        for it in items:
+            it["_refine_hops"] = len(it.get("_refine_trail") or [])
     return items
 
 
@@ -1161,6 +1166,10 @@ def boundary_reasons(i):
     that fell through to a generic fallback, or a title carrying competing stage signals."""
     reasons = []
     trail = i.get("_refine_trail") or []
+    if len(trail) >= 2:
+        # A-15: reclassified >= 2 times = refiners fighting over the item; always queued (validator priority)
+        path = " → ".join([trail[0][1]] + [c for _a, _b, c in trail])
+        reasons.append(f"multi-hop reclassification ({len(trail)} hops: {path})")
     if trail:
         hops = " → ".join(f"{a}:{b}→{c}" for a, b, c in trail)
         reasons.append(f"stage reclassified in refinement ({hops})")
