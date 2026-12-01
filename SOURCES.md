@@ -1,5 +1,7 @@
 # Sources
 
+Representative list. The full source and query set is maintained privately.
+
 Representative sources by layer. **This is not the full list** — the complete set of sources, the exact queries and the ranking configuration are maintained privately.
 
 | Layer | Sources |

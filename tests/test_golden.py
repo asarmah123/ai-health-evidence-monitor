@@ -2715,5 +2715,26 @@ def test_mut_private_get_large_file_raw_failure_never_returns_empty_with_sha():
     assert _with_fake_get(fake, lambda: build.private_get("feed-log.jsonl", "tok")) == (None, None)
 
 
+# --- public scope note (A-18) ---------------------------------------------------------------------
+def test_classification_scope_note_on_every_count_view():
+    """Wherever stage / evidence-type / HEOR counts are shown (Home journey strip, Analysis landscape +
+    commercial-pathway tiles, Browse by stage) the page states the counts are a topic classification
+    from titles/metadata, not an evidence-quality assessment."""
+    import tempfile
+    items = build.tag_topics([dict(i) for i in FIXTURES])
+    o = build.overview_stats(items)
+    home, analysis = build.overview_html(items, None, o, [], "")
+    assert build.CLASSIFICATION_NOTE in home and build.CLASSIFICATION_NOTE in analysis
+    tmp = Path(tempfile.mkdtemp()); orig = build.DOCS
+    try:
+        build.DOCS = tmp
+        build.render(items, [], [], "x", home, "", "", health={"contributing": 1, "expected": 1, "failed": []},
+                     o=o, history=[], show_coverage=False, analysis_extra=analysis)
+        page = (tmp / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = orig
+    assert page.count(build.CLASSIFICATION_NOTE) == 3      # home + analysis + browse-by-stage
+
+
 if __name__ == "__main__":
     sys.exit(_run())

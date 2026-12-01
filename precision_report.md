@@ -1,4 +1,9 @@
-# Classification precision — 2026-09-29
+# Classification precision — 2026-12-01
+
+> **Read this as regression stability, not current accuracy.** It measures whether the classifier
+> still reproduces its own human-corrected gold (frozen + rolling) — high = *stable*, not *accurate
+> on new content*. Current accuracy comes from the weekly fresh-sample review; promote it to keep the
+> gold growing.
 
 ### frozen-regression — 76 items
 
