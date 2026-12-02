@@ -218,7 +218,13 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       the specialty scan, which now also counts a preprint server's subject category (never a query name).
 #       (A-16) general-AI-vendor / AI-newsletter sources form an 'AI-vendor / horizon' subclass: listed and
 #       filterable (follow-topic + exported `subclass`), never counted as market access nor featured.
-TAXONOMY_VERSION = "2.60"
+# 2.61: (D4) narrative and scoping reviews are excluded like quick/mini reviews; systematic reviews and
+#       meta-analyses stay (68 of 3,212 log items move to excluded, 0 in the 2026-12-02 feed). (D5, cascade
+#       P1) refine_access_layer's fallback goes to regulation only with a regulatory signal (title + summary,
+#       or a native feed's source name), else straight to industry: double hops on the log 158 → 28, 0 final
+#       stages change. (A-24) safety-alert / recall sources need an AI / software / digital-health signal.
+#       Frozen + rolling gold unchanged (100%).
+TAXONOMY_VERSION = "2.61"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -769,8 +775,17 @@ def refine_access_layer(items):
             continue                         # payment/coverage decision OR market-access mechanism — stays
         elif _HTA_VALUE_RE.search(text):
             i["layer"] = "heor"              # value / HTA assessment → HEOR
+        elif _INDUSTRY_SIGNAL_RE.search(text):
+            i["layer"] = "industry"
         else:
-            i["layer"] = "industry" if _INDUSTRY_SIGNAL_RE.search(text) else "regulation"
+            # Cascade P1 (decision D5, 2026-12-02): regulation only with a regulatory signal in the title +
+            # summary or, for a NATIVE feed, in the source name (a Google-News query name is query, not
+            # content). Otherwise straight to industry: the old regulation default was undone one refiner later
+            # by refine_regulation_layer (access → regulation → industry, 126 double hops in the log).
+            native = not (i.get("gnews") or "news.google.com" in i.get("url", ""))
+            src = (i.get("source", "") or "").lower().replace("-", " ")
+            reg = _REG_SIGNAL_RE.search(text) or (native and _REG_SIGNAL_RE.search(src))
+            i["layer"] = "regulation" if reg else "industry"
     return items
 
 
@@ -970,10 +985,13 @@ def refine_regulation_layer(items):
 # into HEOR via Sentinel's always-HEOR source).
 _SENTINEL_ALGO_RE = re.compile(r"algorithm|case definition|phenotyp|computable|(claims|code).based (definition|algorithm)", re.I)
 _PR_WIRE_SRC_RE = re.compile(r"pr newswire|business ?wire|globe ?newswire|prweb|accesswire|einnews|newswire\.com", re.I)
-# Lightweight, non-substantive review FORMATS (A-10 family 2: was only "quick review"). Deliberately NOT
-# narrative / scoping / systematic / rapid reviews — those are evidence synthesis kept by design; whether
-# narrative/scoping reviews should also be excluded is a pending scope decision (see fix-run report).
+# Lightweight, non-substantive review FORMATS (A-10 family 2: was only "quick review"). Decision D4
+# (2026-12-02): narrative and scoping reviews are excluded too. Systematic reviews and meta-analyses stay, even
+# when the title also names a narrative synthesis or a scoping step (_SYSTEMATIC_REVIEW_RE wins). Rapid,
+# umbrella and literature reviews are unchanged.
 _QUICK_REVIEW_RE = re.compile(r"\b(quick|brief|mini|short)[ -]?review\b|\ba primer\b", re.I)
+_NARRATIVE_SCOPING_RE = re.compile(r"\b(narrative|scoping)[ -]reviews?\b", re.I)
+_SYSTEMATIC_REVIEW_RE = re.compile(r"\bsystematic reviews?\b|\bmeta[ -]?analys[ie]s\b", re.I)
 
 
 def _is_out_of_scope(i):
@@ -987,6 +1005,9 @@ def _is_out_of_scope(i):
         return True
     # (c) lightweight 'quick review' format — not a substantive evidence contribution
     if _QUICK_REVIEW_RE.search(ti):
+        return True
+    # (d) D4: a narrative or scoping review, unless it is (also) a systematic review or meta-analysis
+    if _NARRATIVE_SCOPING_RE.search(ti) and not _SYSTEMATIC_REVIEW_RE.search(ti):
         return True
     return False
 

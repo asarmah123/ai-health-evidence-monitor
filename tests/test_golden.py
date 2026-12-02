@@ -2919,9 +2919,9 @@ def test_family_lightweight_review_formats_excluded():
               "Telemedicine for chronic disease: a mini-review.", "AI scribes: a short review",
               "Machine learning for clinicians: a primer."):
         assert _cls(t, "PubMed — AI × HTA/HEOR", "clinical")["stage"] == "(excluded)", t
-    # substantive evidence synthesis is NOT excluded (narrative/scoping scope is a pending human decision)
-    for t in ("Deep learning for diabetic retinopathy screening: a systematic review and meta-analysis.",
-              "AI-Assisted Interpretation of Prostate MRI: A Narrative Review."):
+    # systematic reviews / meta-analyses are NOT excluded (narrative + scoping reviews are, since D4:
+    # see test_d4_narrative_and_scoping_reviews_excluded)
+    for t in ("Deep learning for diabetic retinopathy screening: a systematic review and meta-analysis.",):
         assert _cls(t, "PubMed — AI × HTA/HEOR", "clinical")["stage"] == "clinical", t
 
 
@@ -3091,17 +3091,19 @@ def test_mut_ai_vendor_excluded_from_market_access_and_featured():
 
 # --- refinement-cascade stability (A-15) --------------------------------------------------------------------
 def _double_hop_item():
-    # the dominant real chain (58 of 1,081 log items): access → regulation (refine_access_layer's default)
-    # → industry (refine_regulation_layer: a Google-News item with no regulatory signal)
-    return {"id": "dh", "title": "Times Network India Health Summit 2026 Key Takeaways: AI, Fertility, Ageing",
-            "source": "India — digital health & ABDM", "url": "https://news.google.com/rss/articles/dh",
-            "summary": "", "layer": "access", "gnews": True}
+    # A chain that survives cascade P1 (D5 removed the old dominant access → regulation → industry chain): the
+    # benign P4 two-step heor → clinical (no economic signal) → research (a governance/methods paper). Real log
+    # item, 2026-12-02.
+    return {"id": "dh", "title": "Reframing risk management for AI-enabled medical devices: A dual-layer risk "
+                                 "governance framework.",
+            "source": "PubMed — regulatory science & AI policy", "url": "https://pubmed.ncbi.nlm.nih.gov/dh/",
+            "summary": "", "layer": "heor"}
 
 
 def test_refine_hops_recorded_and_multi_hop_flagged():
     it = build.apply_classification_refiners([_double_hop_item()], trace=True)[0]
-    assert it["layer"] == "industry" and it["_refine_hops"] == 2
-    assert [t[0] for t in it["_refine_trail"]] == ["refine_access_layer", "refine_regulation_layer"]
+    assert it["layer"] == "research" and it["_refine_hops"] == 2
+    assert [t[0] for t in it["_refine_trail"]] == ["refine_heor_layer", "refine_governance_methods_to_research"]
     reasons = build.boundary_reasons(it)
     assert any(r.startswith("multi-hop reclassification (2 hops") for r in reasons), reasons
     one = build.apply_classification_refiners([dict(_double_hop_item(), title="Hospital deploys AI triage",
@@ -3124,7 +3126,7 @@ def test_mut_multi_hop_items_always_reach_the_review_queue():
     r = validate_build.run_validation(items, build.overview_stats(items),
                                       {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False}, build)
     assert len(r.review_queue) == validate_build._REVIEW_QUEUE_MAX
-    assert any(q["title"].startswith("Times Network India") for q in r.review_queue)
+    assert any(q["title"].startswith("Reframing risk management") for q in r.review_queue)
 
 
 # --- A-24: safety-alert / recall sources must carry an AI / software / digital-health signal ----------------
@@ -3348,6 +3350,46 @@ def test_registry_level_company_never_resolves_a_device():
     out2, _, _ = build.build_detection_records(out, [], "2026-12-03", registry=_LEVEL_REG)
     rec = _json.loads(out2.strip())
     assert rec["company_id"] == "eko-health" and rec["technology_match_status"] == "unresolved"
+
+
+# --- D4: narrative and scoping reviews are excluded like quick / mini reviews (systematic + meta-analyses stay) ---
+def test_d4_narrative_and_scoping_reviews_excluded():
+    """Decision D4 (2026-12-02): narrative and scoping reviews join the lightweight review formats excluded from
+    the evidence stages. Systematic reviews and meta-analyses stay, including when the title also says
+    'narrative' or 'scoping' alongside them."""
+    for t in ("AI-Assisted Interpretation of Prostate MRI: A Narrative Review.",
+              "Large language models in nursing education: a scoping review",
+              "Digital twins in cardiology - a narrative-review", "Machine learning for sepsis: scoping review protocol"):
+        assert _cls(t, "PubMed — AI × HTA/HEOR", "clinical")["stage"] == "(excluded)", t
+    for t in ("Deep learning for diabetic retinopathy screening: a systematic review and meta-analysis.",
+              "AI triage in emergency care: a systematic review",
+              "Wearable ECG accuracy: a meta-analysis",
+              "Scoping review and meta-analysis of AI sepsis alerts",
+              "Narrative synthesis within a systematic review of AI scribes"):
+        assert _cls(t, "PubMed — AI × HTA/HEOR", "clinical")["stage"] != "(excluded)", t
+
+
+# --- D5 / cascade P1: access → regulation → industry resolved in one hop -------------------------------------------
+def test_p1_access_fallback_needs_a_regulatory_signal():
+    """Cascade P1 (fix_run_2026-12-01 §4, decision D5): refine_access_layer's fallback sent every non-coverage,
+    non-company access item to `regulation`; refine_regulation_layer then demoted the Google-News ones with no
+    regulatory signal to `industry` (126 of 158 double hops on the 2026-12-02 log). The fallback now routes to
+    regulation only with a regulatory signal in title + summary or, for a native feed, in the source name;
+    otherwise straight to industry. Same end state, one hop."""
+    summit = {"title": "Times Network India Health Summit 2026 Key Takeaways", "summary": "",
+              "source": "India — digital health & ABDM", "url": "https://news.google.com/x1", "gnews": True,
+              "layer": "access"}
+    items = build.apply_classification_refiners([dict(summit)], trace=True)
+    assert items[0]["layer"] == "industry" and items[0]["_refine_hops"] == 1, items[0].get("_refine_trail")
+    reg = dict(summit, title="Singapore opens consultation on AI medical device guidance", url="https://news.google.com/x2")
+    assert build.apply_classification_refiners([reg])[0]["layer"] == "regulation"
+    # a native feed whose SOURCE carries the signal (NICE) keeps a regulator-news item in regulation
+    nice = {"title": "New AI tools could help spot prostate cancer more accurately", "summary": "",
+            "source": "NICE — News", "url": "https://www.nice.org.uk/news/x", "layer": "access"}
+    assert build.apply_classification_refiners([dict(nice)])[0]["layer"] == "regulation"
+    # ... but a Google-News item is never rescued by its query/source NAME (query, not content)
+    gn = dict(nice, source="NICE (UK) — news query", url="https://news.google.com/x3", gnews=True)
+    assert build.apply_classification_refiners([gn])[0]["layer"] == "industry"
 
 
 if __name__ == "__main__":
