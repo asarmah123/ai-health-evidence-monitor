@@ -3242,5 +3242,58 @@ def test_mut_feed_log_write_failure_is_loud():
     assert man["feed_log"]["write_ok"] is False and man["feed_log"]["write_error"] == "ReadTimeout"
 
 
+# --- A-26 / A-27: the log is keyed on id; legacy rows with a history round-trip unchanged ---------------------
+def test_feed_log_keys_on_id_not_url():
+    """`id` is the log's unique key. The reader used to index rows on url-or-id, so two rows sharing a URL
+    collapsed into one index slot and today's item updated whichever came last. Both must survive a refresh,
+    and today's item must update the row with ITS id."""
+    a = _corpus_item(id="id-a", url="https://x/same", title="First story")
+    b = _corpus_item(id="id-b", url="https://x/same", title="Second story")
+    rows = []
+    for it in (a, b):
+        out, _, _ = build.build_detection_records("", [it], "2026-11-01", registry=_TEST_REG)
+        rows.append(out.strip())
+    text = "\n".join(rows) + "\n"
+    out, new, _ = build.build_detection_records(text, [], "2026-11-02", registry=_TEST_REG)
+    got = [_json.loads(l) for l in out.splitlines() if l.strip()]
+    assert [r["id"] for r in got] == ["id-a", "id-b"] and new == 0
+    changed = _corpus_item(id="id-a", url="https://x/same", title="First story", layer="regulation")
+    out2, new2, recl = build.build_detection_records(out, [changed], "2026-11-03", registry=_TEST_REG)
+    got2 = {r["id"]: r for r in (_json.loads(l) for l in out2.splitlines() if l.strip())}
+    assert new2 == 0 and recl == 1 and set(got2) == {"id-a", "id-b"}
+    assert len(got2["id-a"]["classification_history"]) == 2       # the change landed on id-a ...
+    assert len(got2["id-b"]["classification_history"]) == 1       # ... not on the other row with that URL
+    # an item with a NEW id is a new record, even if its URL is already logged
+    c = _corpus_item(id="id-c", url="https://x/same", title="Third story")
+    out3, new3, _ = build.build_detection_records(out2, [c], "2026-11-04", registry=_TEST_REG)
+    assert new3 == 1 and len([l for l in out3.splitlines() if l.strip()]) == 3
+
+
+def test_legacy_row_with_history_round_trips():
+    """A legacy row (first_classification null, historical_classification_available false) that later gained real
+    snapshots (the 9 rows corrected on 2026-12-02) must round-trip: classification fields unchanged by a refresh,
+    nothing appended on an unchanged re-observation, and the refresh idempotent."""
+    snap = build.item_classification(_corpus_item(), classified_at="2026-09-01", build_id="2026-09-01")
+    row = {"schema": build.SCHEMA_VERSION, "id": "p1", "url": "https://www.cms.gov/ntap-ai-2026",
+           "title": "Medicare NTAP for AI ECG tool", "source": "CMS — coverage & payment notices",
+           "date": "2026-08-01", "first_detected": "2026-08-15", "canonical_url": None, "retrieved_at": None,
+           "content_hash": None, "snapshot_ref": None, "historical_classification_available": False,
+           "first_classification": None, "classification_history": [snap]}
+    text = _json.dumps(row, ensure_ascii=False) + "\n"
+    out1, n1, r1 = build.build_detection_records(text, [], "2026-12-02", registry=_TEST_REG)
+    rec = _json.loads(out1.strip())
+    for k in ("id", "url", "title", "source", "date", "first_detected", "historical_classification_available",
+              "first_classification", "classification_history"):
+        assert rec[k] == row[k], k
+    assert (n1, r1) == (0, 0) and rec["observation_type"] == "reimbursement_observation"
+    out2, _, _ = build.build_detection_records(out1, [], "2026-12-03", registry=_TEST_REG)
+    assert out2 == out1                                            # idempotent
+    item = _corpus_item()                                          # same item re-observed, same classification
+    out3, n3, r3 = build.build_detection_records(out1, [item], "2026-12-04", registry=_TEST_REG)
+    rec3 = _json.loads(out3.strip())
+    assert (n3, r3) == (0, 0) and rec3["classification_history"] == [snap]
+    assert rec3["first_classification"] is None and rec3["historical_classification_available"] is False
+
+
 if __name__ == "__main__":
     sys.exit(_run())
