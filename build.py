@@ -224,7 +224,11 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       or a native feed's source name), else straight to industry: double hops on the log 158 → 28, 0 final
 #       stages change. (A-24) safety-alert / recall sources need an AI / software / digital-health signal.
 #       Frozen + rolling gold unchanged (100%).
-TAXONOMY_VERSION = "2.61"
+# 2.62: (E1) HEOR / HTA carve-out from the D4 exclusion: a non-news narrative or scoping review whose title carries
+#       an economic-evaluation / HTA / reimbursement signal is kept and classified normally. Clinical scoping
+#       reviews, 'systematic scoping reviews' without that signal and news stories about a review stay excluded.
+#       Frozen + rolling gold unchanged (100%).
+TAXONOMY_VERSION = "2.62"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -992,6 +996,15 @@ _PR_WIRE_SRC_RE = re.compile(r"pr newswire|business ?wire|globe ?newswire|prweb|
 _QUICK_REVIEW_RE = re.compile(r"\b(quick|brief|mini|short)[ -]?review\b|\ba primer\b", re.I)
 _NARRATIVE_SCOPING_RE = re.compile(r"\b(narrative|scoping)[ -]reviews?\b", re.I)
 _SYSTEMATIC_REVIEW_RE = re.compile(r"\bsystematic reviews?\b|\bmeta[ -]?analys[ie]s\b", re.I)
+# Decision E1 (2026-12-02b): an HEOR / HTA carve-out from (d). A narrative or scoping review whose TITLE carries an
+# economic-evaluation / HTA / reimbursement signal is kept and classified normally. Title only (never the query or
+# source name), and never for a news story ABOUT a review (Google-News redirect or industry press).
+_REVIEW_HEOR_HTA_RE = re.compile(r"economic evaluations?|cost[ -]?effective|cost[ -]?utility|budget[ -]impact"
+                                 r"|value for money|health technology assessment|\bhta\b|reimburs", re.I)
+
+
+def _is_news_item(i):
+    return bool(i.get("gnews")) or "news.google.com" in (i.get("url") or "") or i.get("stype") == "Industry press"
 
 
 def _is_out_of_scope(i):
@@ -1006,8 +1019,10 @@ def _is_out_of_scope(i):
     # (c) lightweight 'quick review' format — not a substantive evidence contribution
     if _QUICK_REVIEW_RE.search(ti):
         return True
-    # (d) D4: a narrative or scoping review, unless it is (also) a systematic review or meta-analysis
-    if _NARRATIVE_SCOPING_RE.search(ti) and not _SYSTEMATIC_REVIEW_RE.search(ti):
+    # (d) D4: a narrative or scoping review, unless it is (also) a systematic review or meta-analysis, or (E1) a
+    #     non-news review whose title carries an HEOR / HTA signal
+    if (_NARRATIVE_SCOPING_RE.search(ti) and not _SYSTEMATIC_REVIEW_RE.search(ti)
+            and not (_REVIEW_HEOR_HTA_RE.search(ti) and not _is_news_item(i))):
         return True
     return False
 

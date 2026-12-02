@@ -73,7 +73,7 @@ back into the tests."*
 ## PRE-PUBLISH — run before anything is published; a failure withholds the build
 
 ### Golden regression tests — *Did known behaviour change?*
-- **In place:** `tests/test_golden.py` (202 tests — all of them run by the CI standalone runner); CI step "Golden regression tests" in
+- **In place:** `tests/test_golden.py` (203 tests — all of them run by the CI standalone runner); CI step "Golden regression tests" in
   `.github/workflows/daily.yml`, run **before** `build.py`.
 - **How it works:** runs the real ranking, dedup, classification and history functions over a fixed
   fixture set and asserts byte-for-byte on the results. Any change to a ranking weight, topic rule or
