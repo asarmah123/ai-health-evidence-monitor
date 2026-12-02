@@ -318,23 +318,66 @@ def private_get(path, token):
     return None, None
 
 
-def private_put(path, text, token, sha=None, msg=None):
-    """Write a file back to private storage. Needs Contents: read & write."""
+_PUT_ATTEMPTS = 3
+
+
+def _put_timeout(n_bytes):
+    """(connect, read) timeout for a PUT of `n_bytes` of request body. The feed-log is ~5.6 MB (~7.5 MB base64)
+    and growing; a flat 30 s read timeout lost a day's rows on a slow link (A-25). 120 s floor plus 20 s/MB."""
+    return (15, max(120, int(120 + 20 * n_bytes / 1_000_000)))
+
+
+def private_put(path, text, token, sha=None, msg=None, report=None):
+    """Write a file back to private storage. Needs Contents: read & write.
+
+    Up to 3 attempts with backoff (2 s, 4 s) and a size-aware timeout. Returns True/False as before; when
+    `report` (a dict) is given it is filled with {ok, attempts, error} so the caller can surface a failure.
+    A 409/422 (the file's sha moved — possibly because an earlier attempt that timed out did land) is not
+    retried with the stale sha: it is reported as a failure for a human to check."""
+    rep = report if report is not None else {}
+    rep.update({"ok": False, "attempts": 0, "error": None})
     if not token:
+        rep["error"] = "no token"
         return False
-    try:
+
+    def _body():
         import base64
         body = {"message": msg or f"update {path}",
                 "content": base64.b64encode(text.encode()).decode()}
         if sha:
             body["sha"] = sha
+        return body
+
+    payload = _body()
+    timeout = _put_timeout(len(payload["content"]))
+
+    def _once():
         r = requests.put(f"https://api.github.com/repos/{PRIVATE_REPO}/contents/{path}",
-                         headers=_gh_headers(token, raw=False), json=body, timeout=30)
+                         headers=_gh_headers(token, raw=False), json=payload, timeout=timeout)
+        if getattr(r, "status_code", 200) in (409, 422):
+            return f"HTTP {r.status_code} (sha conflict — an earlier attempt may have landed)"
         r.raise_for_status()
         return True
-    except Exception as e:
-        print(f"! private_put {path}: {type(e).__name__}", file=sys.stderr)
-        return False
+
+    for attempt in range(_PUT_ATTEMPTS):
+        rep["attempts"] = attempt + 1
+        try:
+            res = _once()
+        except Exception as e:   # noqa: BLE001 — network layer raises many types
+            rep["error"] = type(e).__name__
+            if attempt < _PUT_ATTEMPTS - 1:
+                print(f"! private_put {path}: {type(e).__name__} — retry {attempt + 1}/{_PUT_ATTEMPTS - 1}",
+                      file=sys.stderr)
+                time.sleep(2 * (attempt + 1))
+            continue
+        if res is True:
+            rep.update({"ok": True, "error": None})
+        else:                                  # sha conflict: never retried with a stale sha
+            rep["error"] = res
+            print(f"! private_put {path}: {res}", file=sys.stderr)
+        return rep["ok"]
+    print(f"! private_put {path}: {rep['error']} (gave up after {_PUT_ATTEMPTS} attempts)", file=sys.stderr)
+    return rep["ok"]
 
 
 # ----------------------------------------------------------------- utilities
@@ -2283,11 +2326,24 @@ def log_detections(items, token=None):
             unresolved += 1
     msg = (f"feed-log {today} (+{new} new, {reclassified} reclassified; "
            f"resolved {resolved}/amb {ambiguous}/unres {unresolved}, registry {len(registry)})")
-    if not private_put("feed-log.jsonl", out, token, sha, msg):
+    # A-25: with a token (CI) the private repo is the ONLY destination. A failed PUT used to fall back to a local
+    # data/ file that CI discards, so a day's new rows vanished with one stderr line. Now it is LOUD: a GitHub
+    # error annotation here, `feed_log.write_ok: false` in build.json, and an L01 WARN in the validation output.
+    # Without a token (local development) the local file is the intended destination, as before.
+    put = {}
+    if token:
+        ok = private_put("feed-log.jsonl", out, token, sha, msg, report=put)
+        if not ok:
+            print(f"::error title=Feed-log write FAILED::feed-log.jsonl was NOT written to private storage "
+                  f"({put.get('error')}, {put.get('attempts')} attempts) — today's {new} new rows are not logged")
+        write_ok = bool(ok)
+    else:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(out, encoding="utf-8")
+        write_ok = None                      # local development: no private write attempted
     return {"new": new, "reclassified": reclassified, "registry": len(registry),
-            "resolved": resolved, "ambiguous": ambiguous, "unresolved": unresolved}
+            "resolved": resolved, "ambiguous": ambiguous, "unresolved": unresolved,
+            "write_ok": write_ok, "write_error": put.get("error"), "write_attempts": put.get("attempts", 0)}
 
 
 # No language model is used anywhere in this build. Classification, ranking, dating
@@ -4670,7 +4726,7 @@ def write_topic_feeds(items):
     print(f"  topic feeds written: {len(TOPICS)}")
 
 
-def write_manifest(items, health):
+def write_manifest(items, health, feed_log=None):
     """Machine-readable build manifest (docs/build.json): build metadata for debugging,
     telemetry and any future API/export. Not user-facing. A failed QA gate aborts before
     this runs, so a manifest only ever describes a validated, published build."""
@@ -4698,6 +4754,9 @@ def write_manifest(items, health):
         "gnews_redirect_items": sum(1 for i in items if "news.google.com" in (i.get("url") or "")),
         "qa": dict(_QA_STATS),
         "qa_passed": True,
+        # A-25: the private feed-log write result. write_ok false = today's new rows were NOT logged (loud: also
+        # an L01 WARN in validation). null = no private write attempted (local build without a token).
+        "feed_log": {k: (feed_log or {}).get(k) for k in ("write_ok", "write_error", "write_attempts", "new")},
     }
     (DOCS / "build.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"  build.json written (taxonomy v{TAXONOMY_VERSION})")
@@ -5661,6 +5720,7 @@ def main():
 
     row, history = log_history(items, cfg.get("trend_terms", []), token, health, o)
     print(f"  history: {row['total']} items logged for {row['date']} ({len(history)} builds on record)")
+    _s = {}
     try:                                     # item-level detection log — never blocks the build
         _s = log_detections(items, token)
         print(f"  feed-log: +{_s['new']} new, {_s['reclassified']} reclassified · "
@@ -5668,6 +5728,11 @@ def main():
               f"(registry {_s['registry']} techs)")
     except Exception as e:
         print(f"  feed-log: skipped ({type(e).__name__})", file=sys.stderr)
+        # an exception here also loses the day's rows — make it as loud as a failed write (A-25)
+        _s = {"write_ok": False if token else None, "write_error": f"exception: {type(e).__name__}",
+              "write_attempts": 0}
+        if token:
+            print(f"::error title=Feed-log write FAILED::log_detections raised {type(e).__name__}")
 
     home_html, analysis_extra = overview_html(items, cov_pub, o, history, take)
     render(items, cfg["hubs"], dead, now.strftime("%d %b %Y %H:%M UTC"),
@@ -5676,7 +5741,7 @@ def main():
            analysis_extra=analysis_extra)
     write_rss(items)
     write_topic_feeds(items)
-    write_manifest(items, health)
+    write_manifest(items, health, feed_log=_s)
     write_export(items)   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
 
     # ---- post-build validation (deterministic, non-blocking) ----------------------------------
@@ -5688,7 +5753,7 @@ def main():
         _rendered = (DOCS / "index.html").read_text(encoding="utf-8") if (DOCS / "index.html").exists() else None
         _vmeta = {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "taxonomy_version": TAXONOMY_VERSION, "n_items": len(items),
-                  "build_ts": now, "docs_dir": str(DOCS),
+                  "build_ts": now, "docs_dir": str(DOCS), "feed_log": _s,
                   "check_links": os.environ.get("VALIDATE_LINKS", "1") == "1"}
         _report = validate_build.run_validation(items, o, health, _vmeta, sys.modules[__name__],
                                                 rendered_html=_rendered)
