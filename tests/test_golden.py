@@ -1976,7 +1976,7 @@ def test_resolve_technology():
     """Deterministic resolution: by name, by identifier, ambiguous (2 techs), unresolved, empty registry."""
     r = build.resolve_technology({"title": "HeartFlow FFRct wins CMS payment", "summary": "", "source": "CMS"}, _TEST_REG)
     assert r["technology_id"] == "heartflow-ffrct" and r["technology_match_status"] == "resolved"
-    r = build.resolve_technology({"title": "FDA device news", "summary": "cleared DEN170073", "source": "FDA"}, _TEST_REG)
+    r = build.resolve_technology({"title": "FDA clears DEN170073", "summary": "", "source": "FDA"}, _TEST_REG)
     assert r["technology_id"] == "viz-lvo" and r["technology_match_confidence"] >= 0.95     # identifier hit
     r = build.resolve_technology({"title": "HeartFlow and Viz LVO both featured", "summary": "", "source": ""}, _TEST_REG)
     assert r["technology_id"] is None and r["technology_match_status"] == "ambiguous"       # 2 distinct → no pick
@@ -3293,6 +3293,27 @@ def test_legacy_row_with_history_round_trips():
     rec3 = _json.loads(out3.strip())
     assert (n3, r3) == (0, 0) and rec3["classification_history"] == [snap]
     assert rec3["first_classification"] is None and rec3["historical_classification_available"] is False
+
+
+# --- D1: technology resolution reads TITLE + SOURCE only, on first logging and on every refresh --------------
+def test_resolution_title_and_source_only_reproducible():
+    """Decision D1 (2026-12-02): the resolver ignores `summary`. The log does not store summaries, so a first-day
+    match made on the summary disappeared on the next refresh (9 such rows, several false: "ARPA-H to award
+    $62.7M…" → tempus). The same row must get the same answer on the day it is logged and on every later day."""
+    r = build.resolve_technology({"title": "FDA device news", "summary": "cleared DEN170073 (Viz LVO)",
+                                  "source": "FDA"}, _TEST_REG)
+    assert r["technology_match_status"] == "unresolved" and r["technology_id"] is None
+    r = build.resolve_technology({"title": "FDA device news", "summary": "", "source": "Viz LVO newsroom"}, _TEST_REG)
+    assert r["technology_id"] == "viz-lvo"                        # the source still counts
+    summary_only = _corpus_item(id="s1", url="https://x/s1", title="Hospital adopts AI imaging",
+                                summary="uses HeartFlow FFRct for chest pain")
+    in_title = _corpus_item(id="s2", url="https://x/s2", title="Hospital adopts HeartFlow FFRct", summary="")
+    day1, _, _ = build.build_detection_records("", [summary_only, in_title], "2026-12-02", registry=_TEST_REG)
+    day2, _, _ = build.build_detection_records(day1, [], "2026-12-03", registry=_TEST_REG)
+    day3, _, _ = build.build_detection_records(day2, [summary_only, in_title], "2026-12-04", registry=_TEST_REG)
+    for text in (day1, day2, day3):
+        st = {r["id"]: r["technology_match_status"] for r in (_json.loads(l) for l in text.splitlines() if l.strip())}
+        assert st == {"s1": "unresolved", "s2": "resolved"}
 
 
 if __name__ == "__main__":

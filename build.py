@@ -2102,7 +2102,9 @@ def resolve_technology(item, registry):
     0.75 · >1 distinct technologies → `ambiguous` (id=None) · none → `unresolved` (id=None). Never guessed."""
     if not registry:
         return {"technology_id": None, "technology_match_status": "unresolved", "technology_match_confidence": 0.0}
-    blob = (str(item.get("title", "")) + " " + str(item.get("summary", "")) + " " + str(item.get("source", ""))).lower()
+    # D1 (2026-12-02): TITLE + SOURCE only — never the summary. The log does not store summaries, so a summary
+    # match on the first day could not be reproduced by the next refresh. Same row, same answer, every day.
+    blob = (str(item.get("title", "")) + " " + str(item.get("source", ""))).lower()
     hits = {}
     for t in registry:
         conf = 0.0
@@ -2271,12 +2273,12 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
                 "first_classification": snap,
                 "classification_history": [snap],
             }
-            rec.update(_observation_fields(i, registry))   # resolve on the full item (title+summary+source)
+            rec.update(_observation_fields(i, registry))   # resolve on title + source (D1), as the refresh does
             records.append(rec)
             index[key] = rec
             new += 1
         else:                                    # EXISTING → append only on real change; never overwrite
-            rec.update(_observation_fields(i, registry))   # re-derive resolution from the full item
+            rec.update(_observation_fields(i, registry))   # re-derive resolution (title + source, D1)
             # INVARIANT: first_classification is immutable once written. A later classifier change can ONLY
             # append to classification_history — the answer to "what did the monitor classify when it first
             # observed this evidence?" must never be lost. rec["first_classification"] is never reassigned.
