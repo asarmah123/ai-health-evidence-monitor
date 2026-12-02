@@ -2234,7 +2234,8 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
         if r.get("schema") is None:              # one-time, idempotent legacy upgrade
             r = _legacy_to_record(r)
         records.append(r)
-        index[r.get("url") or r.get("id")] = r
+        # A-26: `id` is the log's unique key (url-or-id collapsed two rows sharing a URL into one index slot)
+        index[r.get("id")] = r
     # Refresh every existing record to schema 3 + re-derive its resolution from stored fields (title +
     # source + stored country). Cheap, deterministic, and improves coverage as the registry grows.
     for r in records:
@@ -2251,7 +2252,7 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
         r["schema"] = SCHEMA_VERSION
     new = reclassified = 0
     for i in items:
-        key = i.get("url") or i.get("id")
+        key = i.get("id")
         if not key:
             continue
         snap = item_classification(i, classified_at=today, build_id=today)
