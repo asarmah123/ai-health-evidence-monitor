@@ -580,6 +580,25 @@ _AI_DEVICE_SCOPE_RE = re.compile(
     r"ai[- ](model|device|system|tool|software|diagnostic|algorithm|platform)|medical device|"
     r"imaging ai|predictive model|diagnostic (software|algorithm)", re.I)
 
+# A-24: safety-alert / recall SOURCES (the MHRA drug & device alert feed; any future recall feed) publish every
+# medicines defect and device recall. The general AI gate let them through on incidental tokens: "Toradol
+# 30 mg/mL" matched the bare 'ml' (millilitres) and ranked #2 on 2026-12-02. An item from such a source is
+# admitted only with an explicit AI / software / digital-health signal (no bare 'ml', no unit-like tokens).
+_SAFETY_ALERT_SRC_RE = re.compile(r"safety alert|device alert|drug.{0,5}device alert|\brecalls?\b|field safety"
+                                  r"|safety notice|medicines? defect|drug-device-alerts", re.I)
+_ALERT_DIGITAL_RE = re.compile(
+    r"\bai\b|artificial intelligence|machine learning|deep learning|neural network|\balgorithms?\b|\bsoftware\b"
+    r"|\bfirmware\b|\bapps?\b|\bdigital\b|\bsamd\b|\bllms?\b|large language model|computer.?aided|\bcad[et]?\b"
+    r"|decision support|chatbot|cyber.?security|connected (device|app)|telemonitor"
+    r"|remote monitor", re.I)
+
+
+def is_safety_alert_source(i):
+    """True when the item comes from a safety-alert / recall feed (keyed on the curated source name or the
+    MHRA alerts URL path), whose output is admitted only with an AI / software / digital-health signal."""
+    return bool(_SAFETY_ALERT_SRC_RE.search(i.get("source", "") or "")
+                or "gov.uk/drug-device-alerts" in (i.get("url", "") or ""))
+
 
 def relevance_gate(items):
     """Global relevance gate. Inherently-AI sources (frontier AI + AI-native health sources) pass
@@ -600,6 +619,8 @@ def relevance_gate(items):
         _blob = i.get("title", "") + " " + i.get("summary", "")
         if _DRUG_APPROVAL_RE.search(_blob) and not _AI_DEVICE_SCOPE_RE.search(_blob):
             continue   # pharmaceutical drug authorisation (e.g. GLP-1 pill) — tracks AI, not drugs
+        if is_safety_alert_source(i) and not _ALERT_DIGITAL_RE.search(_blob.replace("-", " ")):
+            continue   # A-24: a medicines defect / device recall with no AI / software / digital signal
         t, s = i.get("title", ""), i.get("summary", "")
         # Broad cross-journal PubMed standing queries ("PubMed — AI × HTA/HEOR", "PubMed — digital
         # health value…") scope AI but NOT health, so they pull non-health science (materials
@@ -625,7 +646,9 @@ def relevance_gate(items):
         if _ai_native(i):
             out.append(i)
             continue
-        if not _ai_relevant(t, s):
+        # A safety-alert source has already passed its own, explicit signal test above (which includes plain
+        # software / app alerts); every other source must pass the general AI keyword gate.
+        if not is_safety_alert_source(i) and not _ai_relevant(t, s):
             continue
         # Google-News items — whether configured as gnews or as plain Google-News RSS URLs.
         broad = i.get("gnews") or "news.google.com" in i.get("url", "")
