@@ -3392,5 +3392,41 @@ def test_p1_access_fallback_needs_a_regulatory_signal():
     assert build.apply_classification_refiners([gn])[0]["layer"] == "industry"
 
 
+# --- E1: HEOR / HTA carve-out from the D4 narrative / scoping review exclusion ---------------------------------------
+def test_e1_heor_hta_scoping_reviews_are_kept():
+    """Decision E1 (2026-12-02b): a narrative or scoping review whose title carries an HEOR / HTA signal (economic
+    evaluation, cost-effectiveness / -utility, budget impact, value for money, health technology assessment / HTA,
+    reimbursement) is kept and classified normally. Clinical scoping reviews, a 'systematic scoping review' with no
+    HEOR / HTA signal, and news stories ABOUT a review stay excluded. The four items are the D4 edge cases from
+    fix_run_2026-12-02 §4."""
+    news = "https://news.google.com/rss/articles/CBMiogFBVV95cUxORDlPTmlady03UFBP?oc=5"
+    excluded = (
+        ("Digital technologies in inpatient foodservice and nutrition care: a systematic scoping review of intake, "
+         "plate waste, measurement, and implementation.", "PubMed — AI × HTA/HEOR", "clinical", False),
+        ("Scoping Review Suggests AI in Cancer Screening Shows Potential Cost Savings",
+         "LATAM — HTA & coverage (CONITEC)", "industry", True),
+        ("AI for Poststroke Epilepsy: Scoping Review of Imaging-Based Prediction Models and Implications for "
+         "African Settings.", "PubMed — AI clinical validation (cross-journal, product discovery)", "clinical", False),
+    )
+    for t, s, d, g in excluded:
+        it = {"title": t, "source": s, "url": news if g else "https://pubmed.ncbi.nlm.nih.gov/1/",
+              "declared_layer": d, "gnews": g}
+        assert build.classify_for_eval(it)["stage"] == "(excluded)", t
+    kept = (
+        ("Patient-related aspects for health technology assessment of digital health technologies: a scoping review "
+         "to inform the EDiHTA framework.", "PubMed — HTA & health-economics journals (AI)"),
+        ("Assessing the Value for Money of AI-Assisted Technologies for Older Adults: Scoping Review of Economic "
+         "Evaluations.", "PubMed — AI × HTA/HEOR"),
+        ("Budget impact of AI triage tools: a narrative review", "PubMed — AI × HTA/HEOR"),
+        ("Reimbursement pathways for digital therapeutics in Europe: a scoping review", "PubMed — AI × HTA/HEOR"),
+    )
+    for t, s in kept:
+        got = _cls(t, s, "heor")["stage"]
+        assert got == "heor", (t, got)
+    # the carve-out reads the title, not the query name: an HEOR-named source does not rescue a clinical review
+    assert _cls("Radiomics in spinal research: a narrative review.", "PubMed — AI × HTA/HEOR",
+                "clinical")["stage"] == "(excluded)"
+
+
 if __name__ == "__main__":
     sys.exit(_run())
