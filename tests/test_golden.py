@@ -2010,6 +2010,23 @@ def test_schema3_resolution_record():
     assert rec2["technology_id"] == "heartflow-ffrct"                   # resolution stable
 
 
+def test_observation_type_survives_rebuild():
+    """observation_type is re-derived on every build. An existing record that is NOT in today's items must
+    keep the type of its stored classification (latest snapshot's stage), not decay to other_observation
+    (the refresh pseudo-item used to carry no layer, so every row outside today's feed became 'other')."""
+    items = [_corpus_item(title="FDA clears new AI triage tool", layer="regulation"),
+             _corpus_item(title="Medicare adds payment for AI test", layer="access")]
+    items[1]["url"], items[1]["id"] = "https://x/access-2", "acc2"
+    out, _, _ = build.build_detection_records("", items, "2026-08-21", "2026-08-21T09:00:00Z", _TEST_REG)
+    out2, _, _ = build.build_detection_records(out, [], "2026-08-22", registry=_TEST_REG)
+    types = sorted(_json.loads(l)["observation_type"] for l in out2.splitlines() if l.strip())
+    assert types == ["regulatory_observation", "reimbursement_observation"]
+    legacy = _json.dumps({"id": "old1", "url": "https://x/old", "title": "Old item", "source": "STAT",
+                          "date": "2026-08-01", "first_detected": "2026-08-15"})
+    lout, _, _ = build.build_detection_records(legacy + "\n", [], "2026-08-22", registry=_TEST_REG)
+    assert _json.loads(lout.strip())["observation_type"] == "other_observation"   # no classification → other
+
+
 def test_resolution_is_rederivable_classification_frozen():
     """Resolution IMPROVES as the registry grows without touching the frozen classification: a record
     created with an empty registry is `unresolved`; a later build with a registry resolves it (re-derived

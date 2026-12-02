@@ -2174,7 +2174,13 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
     for r in records:
         fc = r.get("first_classification") or {}
         country = (fc.get("jurisdiction") or {}).get("country", "")
-        pseudo = {"title": r.get("title", ""), "source": r.get("source", ""), "summary": "", "country": country}
+        # observation_type comes from the record's CURRENT stored classification (latest snapshot's stage).
+        # Without a layer here every row outside today's feed decayed to other_observation (3,076/3,201 rows
+        # on 2026-12-02). A legacy row with no classification stays other_observation.
+        hist = r.get("classification_history") or []
+        layer = ((hist[-1] if hist else fc) or {}).get("stage", "")
+        pseudo = {"title": r.get("title", ""), "source": r.get("source", ""), "summary": "", "country": country,
+                  "layer": layer}
         r.update(_observation_fields(pseudo, registry))
         r["schema"] = SCHEMA_VERSION
     new = reclassified = 0
