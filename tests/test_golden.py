@@ -34,6 +34,7 @@ sys.path.insert(0, str(_ROOT))   # so `import validate_build` (repo-root module)
 _spec = importlib.util.spec_from_file_location("build", _ROOT / "build.py")
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
+_REAL_PRIVATE_PUT = build.private_put   # some tests stub build.private_put without restoring it
 
 # --- frozen fixtures ----------------------------------------------------------
 # One representative item per lifecycle stage, plus a near-duplicate pair (g6/g7).
@@ -2051,7 +2052,8 @@ def test_log_detections_reports_resolution():
         build.private_put = lambda *a, **k: True            # 'written to private' → no disk write
         build.load_tech_registry = lambda *a, **k: _TEST_REG
         stats = build.log_detections([_corpus_item(title="HeartFlow FFRct US OPPS payment",
-                                                   summary="", country="United States", layer="access")])
+                                                   summary="", country="United States", layer="access")],
+                                     token="tok")   # with a token the private repo is the only destination
         assert isinstance(stats, dict)
         assert stats["registry"] == len(_TEST_REG)
         assert stats["new"] == 1 and stats["resolved"] >= 1
@@ -3150,6 +3152,94 @@ def test_safety_alert_source_needs_ai_signal():
     assert build.relevance_gate([other]) == [other]
     assert build.is_safety_alert_source({"source": "FDA — medical device recalls", "url": ""})
     assert not build.is_safety_alert_source({"source": "MHRA — GOV.UK (primary)", "url": "https://www.gov.uk/x"})
+
+
+# --- A-25: the feed-log write must retry, fit a multi-MB body, and fail LOUDLY -------------------------------
+class _FakeRequests:
+    """Stands in for `requests` inside build.private_put: fails the first `fail` PUTs, then succeeds."""
+    def __init__(self, fail):
+        self.fail, self.calls = fail, []
+
+    def put(self, url, headers=None, json=None, timeout=None):
+        self.calls.append(timeout)
+        if len(self.calls) <= self.fail:
+            raise ConnectionError("simulated timeout")
+        return types.SimpleNamespace(raise_for_status=lambda: None, status_code=200)
+
+
+def _with_fake_requests(fake, fn):
+    saved = (getattr(build, "requests"), build.time.sleep, build.PRIVATE_REPO)
+    try:
+        build.requests, build.PRIVATE_REPO = fake, "o/r"
+        build.time.sleep = lambda s: None
+        return fn()
+    finally:
+        build.requests, build.time.sleep, build.PRIVATE_REPO = saved
+
+
+def test_private_put_retries_with_a_size_aware_timeout():
+    """The log is ~5.6 MB (~7.5 MB base64). One 30 s attempt with no retry lost a day's rows on a timeout. Now:
+    3 attempts with backoff, and a read timeout that grows with the body."""
+    body = "x" * 6_000_000
+    fake = _FakeRequests(fail=2)
+    rep = {}
+    assert _with_fake_requests(fake, lambda: _REAL_PRIVATE_PUT("feed-log.jsonl", body, "tok", "sha1", report=rep))
+    assert len(fake.calls) == 3 and rep["attempts"] == 3 and rep["ok"] is True
+    read_timeouts = [t[1] if isinstance(t, tuple) else t for t in fake.calls]
+    assert min(read_timeouts) >= 120                      # fits a ~6 MB body on a slow link
+    small = _FakeRequests(fail=0)
+    _with_fake_requests(small, lambda: _REAL_PRIVATE_PUT("cache.json", "{}", "tok"))
+    assert len(small.calls) == 1                          # a healthy write is a single PUT
+
+
+def test_private_put_gives_up_after_three_attempts():
+    fake = _FakeRequests(fail=99)
+    rep = {}
+    assert _with_fake_requests(fake, lambda: _REAL_PRIVATE_PUT("feed-log.jsonl", "x", "tok", "s", report=rep)) is False
+    assert len(fake.calls) == 3 and rep["ok"] is False and "ConnectionError" in rep["error"]
+
+
+def test_mut_feed_log_write_failure_is_loud():
+    """Mutation test: a failed feed-log PUT (with a token, i.e. in CI) must surface as a WARN in the validation
+    output and in build.json — never as a silent local-file fallback that CI then discards."""
+    import validate_build, datetime as _dt, tempfile, json as _j
+    saved = (build.private_get, build.private_put, build.load_tech_registry, build.ROOT)
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        build.ROOT = tmp
+        build.private_get = lambda *a, **k: ("", "sha0")
+        build.load_tech_registry = lambda *a, **k: _TEST_REG
+
+        def _fail(*a, **k):
+            if k.get("report") is not None:
+                k["report"].update({"ok": False, "attempts": 3, "error": "ReadTimeout"})
+            return False
+        build.private_put = _fail
+        stats = build.log_detections([_corpus_item()], token="tok")
+    finally:
+        build.private_get, build.private_put, build.load_tech_registry, build.ROOT = saved
+    assert stats["write_ok"] is False and stats["write_error"] == "ReadTimeout"
+    assert not (tmp / "data" / "feed-log.jsonl").exists()          # no silent local fallback in CI
+    items = [dict(i) for i in FIXTURES]
+    o = build.overview_stats(items)
+    meta = {"build_ts": _dt.datetime(2026, 12, 2, tzinfo=_dt.timezone.utc), "check_links": False,
+            "feed_log": stats}
+    h = {"contributing": 3, "expected": 5, "failed": []}
+    codes = {i.code for i in validate_build.run_validation(items, o, h, meta, build).issues}
+    assert "L01_feed_log_write_failed" in codes
+    ok = dict(stats, write_ok=True, write_error=None)
+    codes = {i.code for i in validate_build.run_validation(items, o, h, dict(meta, feed_log=ok), build).issues}
+    assert "L01_feed_log_write_failed" not in codes
+    # build.json carries the write result
+    docs = Path(tempfile.mkdtemp())
+    saved_docs = build.DOCS
+    try:
+        build.DOCS = docs
+        build.write_manifest(items, {"contributing": 3, "expected": 5}, feed_log=stats)
+    finally:
+        build.DOCS = saved_docs
+    man = _j.loads((docs / "build.json").read_text(encoding="utf-8"))
+    assert man["feed_log"]["write_ok"] is False and man["feed_log"]["write_error"] == "ReadTimeout"
 
 
 if __name__ == "__main__":

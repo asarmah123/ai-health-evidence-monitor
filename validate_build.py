@@ -947,11 +947,22 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         for code, title, detail in eval_freshness_issues(root, build_date):
             R.warn("Evaluation", code, title, detail)
 
+    def check_feed_log_write():
+        """L01 — the private feed-log write failed (A-25). Today's new rows were NOT logged; the prospective corpus
+        has a hole for this date unless the write is redone. Alert-only, like every check here."""
+        fl = meta.get("feed_log") or {}
+        if fl.get("write_ok") is False:
+            R.warn("Pipeline", "L01_feed_log_write_failed",
+                   f"feed-log.jsonl was not written to private storage ({fl.get('write_error')})",
+                   f"{fl.get('write_attempts', 0)} attempt(s); {fl.get('new', '?')} new row(s) from this build "
+                   "are missing from the prospective corpus. Re-run the build (or the log step) once storage "
+                   "is reachable.")
+
     # ---- layered execution with dependency short-circuit ----
     integrity = (check_fields, check_routes)
     scope_facets = (check_scope, check_facets, check_provenance, check_dates,
                     check_duplicates, check_classification_precision, check_boundary_queue,
-                    check_eval_freshness)
+                    check_eval_freshness, check_feed_log_write)
     aggregates = (check_home, check_analysis, check_coherence, check_render, check_empty_states, check_topic_tags)
 
     for fn in integrity + scope_facets:
