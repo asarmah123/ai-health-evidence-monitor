@@ -3125,5 +3125,32 @@ def test_mut_multi_hop_items_always_reach_the_review_queue():
     assert any(q["title"].startswith("Times Network India") for q in r.review_queue)
 
 
+# --- A-24: safety-alert / recall sources must carry an AI / software / digital-health signal ----------------
+def test_safety_alert_source_needs_ai_signal():
+    """The MHRA drug & device alert feed publishes every medicines defect and recall. 'Toradol 30 mg/mL' passed
+    the AI gate on the bare token 'ml' (millilitres) and ranked #2 on 2026-12-02. An item from a safety-alert or
+    recall source is admitted only with an AI / software / digital-health signal; a genuine AI or software
+    device alert from the same feed still passes, and the same 'mL' title from another source is unaffected."""
+    src = "MHRA — device & drug safety alerts"
+    toradol = {"title": "Class 4 Medicines Defect Notification: Atnahs Pharma UK Limited, Toradol 30 mg/mL "
+                        "Solution for Injection, EL(26)A/50", "summary": "", "source": src, "layer": "regulation",
+               "url": "https://www.gov.uk/drug-device-alerts/class-4-medicines-defect-notification-toradol"}
+    ai_alert = {"title": "Field Safety Notice: AI-based chest X-ray triage software may miss pneumothorax",
+                "summary": "", "source": src, "layer": "regulation",
+                "url": "https://www.gov.uk/drug-device-alerts/fsn-ai-cxr"}
+    sw_alert = {"title": "Medical Device Alert: insulin pump app software update causes dosing error",
+                "summary": "", "source": src, "layer": "regulation",
+                "url": "https://www.gov.uk/drug-device-alerts/mda-pump-app"}
+    plain_device = {"title": "Medical Device Alert: infusion set 10 mL syringes recalled", "summary": "",
+                    "source": src, "layer": "regulation", "url": "https://www.gov.uk/drug-device-alerts/mda-syr"}
+    kept = {i["url"] for i in build.relevance_gate([toradol, ai_alert, sw_alert, plain_device])}
+    assert kept == {ai_alert["url"], sw_alert["url"]}
+    # keyed on the SOURCE being a safety-alert / recall feed: an 'mL' title from a non-alert AI source is untouched
+    other = dict(toradol, source="NEJM AI", url="https://ai.nejm.org/x")
+    assert build.relevance_gate([other]) == [other]
+    assert build.is_safety_alert_source({"source": "FDA — medical device recalls", "url": ""})
+    assert not build.is_safety_alert_source({"source": "MHRA — GOV.UK (primary)", "url": "https://www.gov.uk/x"})
+
+
 if __name__ == "__main__":
     sys.exit(_run())
