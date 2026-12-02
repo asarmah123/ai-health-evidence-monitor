@@ -2067,6 +2067,8 @@ def _norm_registry(raw):
             continue
         names = ([t["name"]] if t.get("name") else []) + list(t.get("aliases") or [])
         out.append({"id": t["id"],
+                    # D2: `level` is device | company (missing = device). Only device entries can resolve.
+                    "level": "company" if str(t.get("level") or "").strip().lower() == "company" else "device",
                     "names": [str(n).lower() for n in names if n],
                     "idents": [str(i).lower() for i in (t.get("identifiers") or []) if i]})
     return out
@@ -2097,15 +2099,18 @@ def load_tech_registry(token=None):
 
 def resolve_technology(item, registry):
     """Deterministically resolve an observation to a technology from the monitor's registry.
-    Returns `{technology_id, technology_match_status, technology_match_confidence}`. RESOLUTION ≠
+    Returns `{technology_id, technology_match_status, technology_match_confidence, company_id}`. RESOLUTION ≠
     CONCLUSION. identifier hit → 0.95 · distinct product name/alias (word-boundary) → 0.9 (≥6 chars) or
-    0.75 · >1 distinct technologies → `ambiguous` (id=None) · none → `unresolved` (id=None). Never guessed."""
+    0.75 · >1 distinct technologies → `ambiguous` (id=None) · none → `unresolved` (id=None). Never guessed.
+    D2: only `level: device` entries decide the technology status. A `level: company` hit sets `company_id`
+    (exactly one distinct company, else None) and never makes an observation `resolved`."""
     if not registry:
-        return {"technology_id": None, "technology_match_status": "unresolved", "technology_match_confidence": 0.0}
+        return {"technology_id": None, "technology_match_status": "unresolved", "technology_match_confidence": 0.0,
+                "company_id": None}
     # D1 (2026-12-02): TITLE + SOURCE only — never the summary. The log does not store summaries, so a summary
     # match on the first day could not be reproduced by the next refresh. Same row, same answer, every day.
     blob = (str(item.get("title", "")) + " " + str(item.get("source", ""))).lower()
-    hits = {}
+    hits, companies = {}, {}
     for t in registry:
         conf = 0.0
         for ident in t["idents"]:
@@ -2115,14 +2120,18 @@ def resolve_technology(item, registry):
             if name and re.search(r"\b" + re.escape(name) + r"\b", blob):
                 conf = max(conf, 0.9 if len(name) >= 6 else 0.75)
         if conf > 0:
-            hits[t["id"]] = max(hits.get(t["id"], 0.0), conf)
+            bucket = companies if t.get("level") == "company" else hits
+            bucket[t["id"]] = max(bucket.get(t["id"], 0.0), conf)
+    company_id = next(iter(companies)) if len(companies) == 1 else None
     if not hits:
-        return {"technology_id": None, "technology_match_status": "unresolved", "technology_match_confidence": 0.0}
+        return {"technology_id": None, "technology_match_status": "unresolved", "technology_match_confidence": 0.0,
+                "company_id": company_id}
     if len(hits) > 1:
         return {"technology_id": None, "technology_match_status": "ambiguous",
-                "technology_match_confidence": round(max(hits.values()), 2)}
+                "technology_match_confidence": round(max(hits.values()), 2), "company_id": company_id}
     tid, conf = next(iter(hits.items()))
-    return {"technology_id": tid, "technology_match_status": "resolved", "technology_match_confidence": round(conf, 2)}
+    return {"technology_id": tid, "technology_match_status": "resolved", "technology_match_confidence": round(conf, 2),
+            "company_id": company_id}
 
 
 def _observation_fields(item, registry):

@@ -3316,5 +3316,39 @@ def test_resolution_title_and_source_only_reproducible():
         assert st == {"s1": "unresolved", "s2": "resolved"}
 
 
+# --- D2: registry `level` (device | company); a company entry never resolves a device ---------------------------
+_LEVEL_REG = build._norm_registry([
+    {"id": "core-300", "name": "CORE 300", "aliases": [], "identifiers": [], "level": "device"},
+    {"id": "eko-health", "name": "Eko Health", "aliases": [], "identifiers": [], "level": "company"},
+    {"id": "acme", "name": "Acme Medical", "aliases": [], "identifiers": [], "level": "company"},
+    {"id": "heartflow-ffrct", "name": "HeartFlow FFRct", "aliases": ["HeartFlow"], "identifiers": ["MTG32"]},
+])
+
+
+def test_registry_level_company_never_resolves_a_device():
+    """Decision D2 (2026-12-02): registry entries carry `level: device | company` (missing = device). A company
+    entry may set `company_id` on an observation but NEVER technology_match_status = resolved; device
+    resolution (and its ambiguity) is decided by device entries alone."""
+    assert {t["id"]: t["level"] for t in _LEVEL_REG} == {"core-300": "device", "eko-health": "company",
+                                                         "acme": "company", "heartflow-ffrct": "device"}
+    r = build.resolve_technology({"title": "Eko Health raises $40M", "source": "STAT"}, _LEVEL_REG)
+    assert (r["technology_match_status"], r["technology_id"], r["company_id"]) == ("unresolved", None, "eko-health")
+    r = build.resolve_technology({"title": "Eko Health launches CORE 300 stethoscope", "source": "STAT"}, _LEVEL_REG)
+    assert (r["technology_match_status"], r["technology_id"], r["company_id"]) == ("resolved", "core-300",
+                                                                                     "eko-health")
+    r = build.resolve_technology({"title": "Eko Health and Acme Medical partner", "source": ""}, _LEVEL_REG)
+    assert r["technology_match_status"] == "unresolved" and r["company_id"] is None   # 2 companies → no pick
+    r = build.resolve_technology({"title": "HeartFlow FFRct gets NICE MTG32", "source": ""}, _LEVEL_REG)
+    assert (r["technology_id"], r["company_id"]) == ("heartflow-ffrct", None)
+    r = build.resolve_technology({"title": "Generic AI roundup", "source": ""}, _LEVEL_REG)
+    assert (r["technology_match_status"], r["company_id"]) == ("unresolved", None)
+    # the log record carries company_id, re-derived on refresh like the other resolution fields
+    item = _corpus_item(id="e1", url="https://x/e1", title="Eko Health raises $40M", summary="")
+    out, _, _ = build.build_detection_records("", [item], "2026-12-02", registry=_LEVEL_REG)
+    out2, _, _ = build.build_detection_records(out, [], "2026-12-03", registry=_LEVEL_REG)
+    rec = _json.loads(out2.strip())
+    assert rec["company_id"] == "eko-health" and rec["technology_match_status"] == "unresolved"
+
+
 if __name__ == "__main__":
     sys.exit(_run())
