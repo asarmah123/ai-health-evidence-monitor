@@ -3514,5 +3514,144 @@ def test_standalone_runner_prints_no_annotation_lines():
     assert "boom" in out and "from a failing test" in out           # a failing test's output is, neutralised
 
 
+# --- arXiv: RSS fallback when the API fails (2026-12-07) -----------------------------------------------------
+# export.arxiv.org/api has returned 403 to every CI build since 2026-12-02 while rss.arxiv.org answers. When the API
+# fails (HTTP error, 5xx, timeout), fetch_arxiv reads the RSS feed for the SAME categories (one combined feed,
+# rss.arxiv.org/rss/cs.AI+cs.LG+cs.CL), keeps new submissions and cross-lists (replacements are old papers the API's
+# submittedDate query would not return), builds the API's own URL form (https://arxiv.org/abs/<id>v<n>, so the item
+# id is the same either way), and reports the source as "fallback", not errored. Fixture: a trimmed copy of the real
+# feed of 2026-12-07 (2 new, 1 cross, 1 replace, 1 replace-cross). No network.
+_ARXIV_RSS_FIXTURE = _ROOT / "tests" / "fixtures" / "arxiv_rss_cs.AI+cs.LG+cs.CL_2026-12-07.xml"
+_ARXIV_CFG = {"categories": ["cs.AI", "cs.LG", "cs.CL"], "boost_terms": ["clinical", "therapy", "medical"]}
+
+
+class _HTTPError(Exception):
+    def __init__(self, code):
+        super().__init__(f"{code} Client Error")
+        self.response = types.SimpleNamespace(status_code=code)
+
+
+class _Timeout(Exception):
+    pass
+
+
+def _arxiv_requests(api, rss, calls):
+    """A stand-in `requests` module: `api` / `rss` are an int status, bytes, or an exception instance."""
+    import urllib.parse
+
+    def get(url, headers=None, timeout=None):
+        calls.append(url)
+        what = api if "export.arxiv.org" in url else rss if "rss.arxiv.org" in url else 404
+        if isinstance(what, Exception):
+            raise what
+        if isinstance(what, int):
+            r = types.SimpleNamespace(status_code=what, content=b"")
+            def _raise(code=what):
+                raise _HTTPError(code)
+            r.raise_for_status = _raise
+            return r
+        return types.SimpleNamespace(status_code=200, content=what, raise_for_status=lambda: None)
+    return types.SimpleNamespace(get=get, HTTPError=_HTTPError, utils=types.SimpleNamespace(quote=urllib.parse.quote))
+
+
+class _TagStripSoup:
+    """Stand-in for bs4.BeautifulSoup (stubbed in this module): enough for build.clean()."""
+    def __init__(self, text, parser=None):
+        import re as _re
+        self._t = _re.sub(r"<[^>]+>", " ", text)
+
+    def get_text(self, sep=" "):
+        return self._t
+
+
+def _fetch_arxiv_with(api, rss, cutoff=None):
+    calls = []
+    old_req, old_sleep, old_bs = build.requests, build.time.sleep, build.BeautifulSoup
+    build.requests, build.time.sleep = _arxiv_requests(api, rss, calls), (lambda s: None)
+    build.BeautifulSoup = _TagStripSoup
+    try:
+        cutoff = cutoff or build.datetime(2026, 12, 1, tzinfo=build.timezone.utc)
+        return build.fetch_arxiv(_ARXIV_CFG, cutoff, 18), calls
+    finally:
+        build.requests, build.time.sleep, build.BeautifulSoup = old_req, old_sleep, old_bs
+
+
+def test_arxiv_rss_url_maps_the_configured_categories():
+    assert build.arxiv_rss_url(["cs.AI", "cs.LG", "cs.CL"]) == "https://rss.arxiv.org/rss/cs.AI+cs.LG+cs.CL"
+
+
+def test_arxiv_falls_back_to_rss_when_the_api_fails():
+    rss = _ARXIV_RSS_FIXTURE.read_bytes()
+    for api, why in ((403, "HTTP 403"), (503, "HTTP 503"), (_Timeout("read timed out"), "_Timeout")):
+        (items, dead, fallback), calls = _fetch_arxiv_with(api, rss)
+        assert dead == [], (why, dead)                                        # not errored
+        assert len(fallback) == 1 and fallback[0].startswith(f"arXiv: {why}"), fallback
+        assert "RSS fallback" in fallback[0]
+        assert calls[-1] == "https://rss.arxiv.org/rss/cs.AI+cs.LG+cs.CL"
+        assert sum("export.arxiv.org" in c for c in calls) == 3               # the API's own retries ran first
+        # new + cross only, in the API's URL form, so the id is the one the API path would give
+        assert [i["url"] for i in items] == ["https://arxiv.org/abs/2612.06494v1",   # boosted (therapy, clinical)
+                                             "https://arxiv.org/abs/2612.06323v1",
+                                             "https://arxiv.org/abs/2612.06324v1"], [i["url"] for i in items]
+        for i in items:                                                       # the API path's item shape
+            assert set(i) == {"id", "title", "url", "source", "tier", "layer", "date", "summary"}, i
+            assert i["id"] == build.uid(i["url"]) and i["source"] == "arXiv" and i["layer"] == "research"
+            assert i["tier"] == "daily" and i["date"] == "2026-12-07"
+            assert i["summary"] and not i["summary"].startswith("arXiv:") and "Announce Type" not in i["summary"]
+        assert items[1]["title"] == "Why Personalized LLM Agents Fail at Implicit Preference Updates"
+
+
+def test_arxiv_fallback_respects_cutoff_and_cap():
+    rss = _ARXIV_RSS_FIXTURE.read_bytes()
+    (items, dead, fallback), _ = _fetch_arxiv_with(403, rss, cutoff=build.datetime(2026, 12, 8, tzinfo=build.timezone.utc))
+    assert items == [] and dead == [] and len(fallback) == 1                  # reachable, nothing in the window
+
+
+def test_arxiv_errored_when_api_and_rss_both_fail():
+    for rss in (503, _Timeout("connect timeout"), b"<html>not a feed"):
+        (items, dead, fallback), _ = _fetch_arxiv_with(403, rss)
+        assert items == [] and fallback == [], (rss, fallback)
+        assert len(dead) == 1 and dead[0].startswith("arXiv: HTTP 403") and "RSS fallback failed" in dead[0], dead
+
+
+def test_arxiv_api_success_never_calls_rss():
+    entry = {"title": "A clinical model", "summary": "medical text", "link": "https://arxiv.org/abs/2612.00001v1",
+             "published": "Thu, 03 Dec 2026 10:00:00 +0000"}
+    class _E(dict):
+        link = entry["link"]
+    old_fp = getattr(build.feedparser, "parse", None)
+    build.feedparser.parse = lambda content: types.SimpleNamespace(entries=[_E(entry)])
+    try:
+        (items, dead, fallback), calls = _fetch_arxiv_with(b"<feed/>", 404)
+    finally:
+        if old_fp is None:
+            del build.feedparser.parse
+        else:
+            build.feedparser.parse = old_fp
+    assert dead == [] and fallback == [] and calls == [c for c in calls if "export.arxiv.org" in c] and len(calls) == 1
+    assert [i["url"] for i in items] == ["https://arxiv.org/abs/2612.00001v1"] and items[0]["date"] == "2026-12-03"
+
+
+def test_fallback_source_status_in_health_and_history():
+    import json as _j
+    cfg = {"settings": {"lookback_days": 10}, "rss": []}
+    fb = ["arXiv: HTTP 403 [export.arxiv.org]; served from RSS fallback [rss.arxiv.org/rss/cs.AI+cs.LG+cs.CL]"]
+    health = build.diagnostics([], cfg, [], fb)
+    assert health["fallback"] == ["arXiv"] and "arXiv" not in health["failed"]
+    assert "arXiv" not in health["zero_steady"]          # an empty RSS day is not "silent / possible breakage"
+    health_err = build.diagnostics([], cfg, ["arXiv: HTTP 403 [export.arxiv.org]; RSS fallback failed: HTTP 503"], [])
+    assert health_err["failed"] == ["arXiv"] and health_err["fallback"] == []
+    orig_get, orig_put = build.private_get, build.private_put
+    try:
+        build.private_put = lambda *a, **k: True
+        build.private_get = lambda name, token=None: ("[]", "sha") if name == "history.json" else ("", None)
+        items, o = _pipeline()
+        row, _ = build.log_history(items, [], token="x", health=health, o=o)
+    finally:
+        build.private_get, build.private_put = orig_get, orig_put
+    assert row["health"]["fallback"] == ["arXiv"] and row["health"]["failed"] == []
+    _j.dumps(row)
+
+
 if __name__ == "__main__":
     sys.exit(_run())

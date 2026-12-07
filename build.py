@@ -1430,11 +1430,73 @@ def fetch_arxiv(cfg, cutoff, cap):
         except Exception as e:
             last = f"{type(e).__name__}: {str(e)[:80]}"
     if parsed is None:
-        return [], [f"arXiv: {last} [export.arxiv.org]"]
+        # API down (403 to CI runners since 2026-12-02): read the RSS feed for the same categories instead and
+        # report the source as "fallback", not errored. Only when the RSS read fails too is arXiv errored.
+        rss = arxiv_rss_url(cfg["categories"])
+        try:
+            r = requests.get(rss, headers=BOT_UA, timeout=20)
+            r.raise_for_status()
+            entries = parse_arxiv_rss(r.content)
+        except Exception as e:
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            why = f"HTTP {code}" if code else type(e).__name__
+            return [], [f"arXiv: {last} [export.arxiv.org]; RSS fallback failed: {why}"], []
+        note = f"arXiv: {last} [export.arxiv.org]; served from RSS fallback [{rss.split('://', 1)[1]}]"
+        return _rank_arxiv(entries, cfg, cutoff, cap), [], [note]
+    return _rank_arxiv(parsed.entries, cfg, cutoff, cap), [], []
 
+
+ARXIV_RSS = "https://rss.arxiv.org/rss/"
+_ARXIV_NS = "{http://arxiv.org/schemas/atom}"
+# New submissions and cross-lists are what the API's submittedDate query returns; `replace` / `replace-cross`
+# are revised OLD papers, which the API path would not show, so the fallback drops them.
+_ARXIV_RSS_KEEP = {"new", "cross"}
+_ARXIV_ID = re.compile(r"(\d{4}\.\d{4,5}v\d+|[a-z\-]+(?:\.[A-Z]{2})?/\d{7}v\d+)$")
+
+
+def arxiv_rss_url(categories):
+    """One combined RSS feed for all configured categories (cs.AI + cs.LG + cs.CL), deduplicated by arXiv."""
+    return ARXIV_RSS + "+".join(categories)
+
+
+def parse_arxiv_rss(content):
+    """arXiv RSS 2.0 → entries in the API's shape (title, summary, link, published). The link is rebuilt in the
+    API's own form, https://arxiv.org/abs/<id>v<n> (from the oai guid), so an item has the same id either way.
+    The date is the RSS announcement date (the API's is the submission date). Raises on a non-RSS body."""
+    from email.utils import parsedate_to_datetime
+    root = ET.fromstring(content)
+    ch = root.find("channel")
+    if root.tag != "rss" or ch is None:
+        raise ValueError("not an RSS feed")
+    out = []
+    for it in ch.findall("item"):
+        if (it.findtext(_ARXIV_NS + "announce_type") or "").strip() not in _ARXIV_RSS_KEEP:
+            continue
+        m = _ARXIV_ID.search((it.findtext("guid") or "").strip())
+        link = f"https://arxiv.org/abs/{m.group(1)}" if m else (it.findtext("link") or "").strip()
+        desc = (it.findtext("description") or "").strip()
+        summary = re.sub(r"^arXiv:\S+\s+Announce Type:\s*\S+\s*(?:Abstract:\s*)?", "", desc)
+        pub = (it.findtext("pubDate") or "").strip()
+        try:
+            published = parsedate_to_datetime(pub).astimezone(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
+        except (TypeError, ValueError):
+            published = ""
+        out.append(_ArxivEntry(title=(it.findtext("title") or "").strip(), summary=summary, link=link,
+                               published=published))
+    return out
+
+
+class _ArxivEntry(dict):
+    """A feed entry as fetch_arxiv reads it: dict access plus `.link`, like feedparser's entries."""
+    @property
+    def link(self):
+        return self["link"]
+
+
+def _rank_arxiv(entries, cfg, cutoff, cap):
     terms = [t.lower() for t in cfg["boost_terms"]]
     scored = []
-    for e in parsed.entries:
+    for e in entries:
         when = when_from(e)
         if when is not None and when < cutoff:
             continue
@@ -1448,7 +1510,7 @@ def fetch_arxiv(cfg, cutoff, cap):
             "summary": clean(e.get("summary", "")),
         }))
     scored.sort(key=lambda x: -x[0])
-    return [it for _, it in scored[:cap]], []
+    return [it for _, it in scored[:cap]]
 
 
 _SC_MON = {"jan":1,"feb":2,"mar":3,"apr":4,"may":5,"jun":6,"jul":7,"aug":8,"sep":9,"sept":9,
@@ -2046,6 +2108,7 @@ def log_history(items, terms, token=None, health=None, o=None):
             "expected": health.get("expected"),
             "silent": health.get("zero_steady", []),
             "failed": health.get("failed", []),
+            "fallback": health.get("fallback", []),
             "undated": health.get("undated", 0),
         }
     hist = [h for h in hist if h.get("date") != today] + [row]   # one row per day, last write wins
@@ -4801,6 +4864,7 @@ def write_manifest(items, health, feed_log=None):
         "sources_expected": health.get("expected"),
         "silent_sources": len(health.get("zero_steady", [])),
         "errored_sources": len(health.get("failed", [])),
+        "fallback_sources": len(health.get("fallback", [])),       # count only; the detail stays in history
         "undated_items": health.get("undated"),
         "geography_placed": sum(1 for i in items if i.get("region")),
         "geography_completeness_pct": (round(100 * sum(1 for i in items if i.get("region")) / len(items), 1)
@@ -5342,7 +5406,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 </body></html>""", encoding="utf-8")
 
 
-def diagnostics(items, cfg, dead):
+def diagnostics(items, cfg, dead, fallback=()):
     """Self-check printed to the build log every run. Verifies each source contributes,
     that item source/layer match the config, and that dates are sane. Catches a feed
     silently breaking or being mis-attributed."""
@@ -5379,10 +5443,13 @@ def diagnostics(items, cfg, dead):
     # 1. per-source counts + zero-yield flags
     print(f"sources contributing: {len(by_src)} / {len(expected)} expected")
     failed = {d.split(":")[0].strip() for d in dead}
+    # a source served from its fallback endpoint (arXiv RSS when the API fails) delivered what it could: not
+    # errored, and an empty fallback day (no RSS announcement at weekends) is not "silent / possible breakage"
+    fell_back = {d.split(":")[0].strip() for d in fallback} - failed
     # reachable-but-empty (fetched OK, all items relevance-filtered) is quiet, NOT breakage —
     # so the AI-relevance gate can't spuriously trip the degrade abort on a low-AI-news day.
     steady_zero = [n for n in expected if _steady(n) and by_src.get(n, 0) == 0
-                   and n not in failed and n not in _REACHABLE_SOURCES]
+                   and n not in failed and n not in _REACHABLE_SOURCES and n not in fell_back]
     relevance_quiet = [n for n in expected if _steady(n) and by_src.get(n, 0) == 0
                        and n not in failed and n in _REACHABLE_SOURCES]
     quiet = [n for n in expected if not _steady(n) and by_src.get(n, 0) == 0 and n not in failed]
@@ -5437,6 +5504,7 @@ def diagnostics(items, cfg, dead):
         "contributing": len(by_src),
         "expected": len(expected),
         "failed": sorted(failed),
+        "fallback": sorted(fell_back),
         "zero_steady": sorted(steady_zero),
         "quiet": sorted(quiet),
         "undated": len(undated),
@@ -5456,6 +5524,8 @@ def _emit_ci_health(health, dead):
         ci_annotate("warning", "Feed silent", f"{n} produced 0 items this run (possible breakage)")
     for n in failed:
         ci_annotate("warning", "Feed error", f"{n} returned an error this run")
+    for n in health.get("fallback", []):
+        ci_annotate("notice", "Feed fallback", f"{n} was served from its fallback endpoint this run")
 
     summ = os.environ.get("GITHUB_STEP_SUMMARY")
     if summ:
@@ -5468,6 +5538,8 @@ def _emit_ci_health(health, dead):
             f"- Sources contributing: **{health['contributing']} / {health['expected']}**",
             f"- Silent daily feeds (possible breakage): **{len(steady)}** {', '.join(steady) or '—'}",
             f"- Errored: **{len(failed)}** {', '.join(failed) or '—'}",
+            f"- Served from a fallback endpoint: **{len(health.get('fallback', []))}** "
+            f"{', '.join(health.get('fallback', [])) or '—'}",
             f"- Quiet (weekly/monthly feeds & queries — zero is normal): **{len(health['quiet'])}**",
             f"- Undated items: **{health['undated']}**{undated_line}", "",
         ]
@@ -5705,9 +5777,9 @@ def main():
     print(f"  {len(items)} items")
 
     print("fetching arXiv…")
-    ax, d2 = fetch_arxiv(cfg["arxiv"], cutoff, st["max_arxiv"])
+    ax, d2, fallback = fetch_arxiv(cfg["arxiv"], cutoff, st["max_arxiv"])
     items += ax; dead += d2
-    print(f"  {len(ax)} papers")
+    print(f"  {len(ax)} papers" + (f" (fallback: {fallback[0]})" if fallback else ""))
 
     print("fetching via Google News…")
     gn, d5 = fetch_gnews(cfg.get("gnews", []), now, st["lookback_days"])
@@ -5770,7 +5842,7 @@ def main():
     cov_pub = load_coverage_public()
     have_cov = bool(cov_pub)   # disabled panel → always None → False
 
-    health = diagnostics(items, cfg, dead)
+    health = diagnostics(items, cfg, dead, fallback)
 
     o = overview_stats(items)
     # Editor's take removed: an LLM-written banner conflicts with the site's
