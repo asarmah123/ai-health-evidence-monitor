@@ -3653,5 +3653,71 @@ def test_fallback_source_status_in_health_and_history():
     _j.dumps(row)
 
 
+# --- per-source error detail in history (2026-12-07) ---------------------------------------------------------
+# The error TYPE of a failed source used to reach only the Actions log (which needs an authenticated download).
+# Each failed or fallback source now carries {status, error_type, message} in the history row's health.detail,
+# so a failure can be diagnosed from history.json (PRIVATE storage). The message is short (<= 120 chars) and
+# scrubbed: no URLs, no query strings, no key/token values. Public outputs (build.json) carry counts only.
+def test_source_error_detail_type_and_scrubbed_message():
+    d = build.source_error_detail
+    assert d("Fierce Healthcare: HTTP 503 [https://www.fiercehealthcare.com/rss/xml]", "errored") == (
+        "Fierce Healthcare", {"status": "errored", "error_type": "HTTP 503", "message": "HTTP 503"})
+    name, det = d("Digital therapeutics & DiGA (via Google News): ReadTimeout: HTTPSConnectionPool(host='news."
+                  "google.com', port=443): Read timed out. (read timeout=20)", "errored")
+    assert name == "Digital therapeutics & DiGA (via Google News)" and det["error_type"] == "ReadTimeout"
+    assert det["message"].startswith("ReadTimeout: ") and "Read timed out" in det["message"]
+    name, det = d("openFDA 510(k): ConnectionError: Max retries exceeded with url: /device/510k.json?api_key="
+                  "abcd1234secretvalue&search=x (Caused by NewConnectionError) [api.fda.gov/device/510k]", "errored")
+    assert name == "openFDA 510(k)" and det["error_type"] == "ConnectionError"
+    for leak in ("abcd1234secretvalue", "api_key", "?", "search=x", "api.fda.gov", "/device/510k.json"):
+        assert leak not in det["message"], (leak, det["message"])
+    _, det = d("S: HTTPError: 401 for https://user:pw@example.org/feed?token=Zz9 access_token=Qq8 [x]", "errored")
+    for leak in ("pw@", "example.org", "Zz9", "Qq8", "token="):
+        assert leak not in det["message"], (leak, det["message"])
+    assert d("arXiv: HTTP 403 [export.arxiv.org]; served from RSS fallback [rss.arxiv.org/rss/cs.AI+cs.LG+cs.CL]",
+             "fallback") == ("arXiv", {"status": "fallback", "error_type": "HTTP 403",
+                                       "message": "HTTP 403; served from RSS fallback"})
+    assert d("arXiv: HTTP 403 [export.arxiv.org]; RSS fallback failed: HTTP 503", "errored")[1] == {
+        "status": "errored", "error_type": "HTTP 403", "message": "HTTP 403; RSS fallback failed: HTTP 503"}
+    assert d("arXiv: no entries returned [export.arxiv.org]", "errored")[1]["error_type"] == "no entries returned"
+    long = d("S: ValueError: " + "x" * 500, "errored")[1]
+    assert long["error_type"] == "ValueError" and len(long["message"]) <= 120
+
+
+def test_source_error_detail_in_health_history_and_not_in_build_json():
+    import json as _j
+    import tempfile
+    cfg = {"settings": {"lookback_days": 10}, "rss": [{"name": "Fierce Healthcare", "layer": "industry"}]}
+    dead = ["Fierce Healthcare: HTTP 503 [https://www.fiercehealthcare.com/rss/xml?key=s3cr3t]"]
+    fb = ["arXiv: HTTP 403 [export.arxiv.org]; served from RSS fallback [rss.arxiv.org/rss/cs.AI+cs.LG+cs.CL]"]
+    health = build.diagnostics([], cfg, dead, fb)
+    assert health["detail"] == {
+        "Fierce Healthcare": {"status": "errored", "error_type": "HTTP 503", "message": "HTTP 503"},
+        "arXiv": {"status": "fallback", "error_type": "HTTP 403", "message": "HTTP 403; served from RSS fallback"}}
+    orig_get, orig_put = build.private_get, build.private_put
+    try:
+        build.private_put = lambda *a, **k: True
+        build.private_get = lambda name, token=None: ("[]", "sha") if name == "history.json" else ("", None)
+        items, o = _pipeline()
+        row, hist = build.log_history(items, [], token="x", health=health, o=o)
+    finally:
+        build.private_get, build.private_put = orig_get, orig_put
+    assert row["health"]["detail"] == health["detail"]
+    wide = build._history_wide_csv(hist)
+    assert "health.detail" in wide.splitlines()[0] and "served from RSS fallback" in wide
+    assert "s3cr3t" not in _j.dumps(row) and "fiercehealthcare.com" not in _j.dumps(row)
+    docs = Path(tempfile.mkdtemp())
+    saved_docs = build.DOCS
+    try:
+        build.DOCS = docs
+        build.write_manifest(items, health)
+    finally:
+        build.DOCS = saved_docs
+    man = (docs / "build.json").read_text(encoding="utf-8")
+    assert "served from RSS fallback" not in man and "HTTP 503" not in man and '"detail"' not in man
+    m = _j.loads(man)
+    assert m["errored_sources"] == 1 and m["fallback_sources"] == 1
+
+
 if __name__ == "__main__":
     sys.exit(_run())

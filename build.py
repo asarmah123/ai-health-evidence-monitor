@@ -2041,7 +2041,9 @@ def _history_wide_csv(hist):
             d = row.get(src)
             if isinstance(d, dict):
                 for k, v in d.items():
-                    flat[f"{pref}.{k}"] = ";".join(map(str, v)) if isinstance(v, list) else v
+                    flat[f"{pref}.{k}"] = (";".join(map(str, v)) if isinstance(v, list) else
+                                           json.dumps(v, sort_keys=True, ensure_ascii=False) if isinstance(v, dict)
+                                           else v)
         w.writerow({k: _csv_safe(v) for k, v in flat.items()})   # formula-injection safe
     return "﻿" + buf.getvalue()
 
@@ -2109,6 +2111,7 @@ def log_history(items, terms, token=None, health=None, o=None):
             "silent": health.get("zero_steady", []),
             "failed": health.get("failed", []),
             "fallback": health.get("fallback", []),
+            "detail": health.get("detail", {}),     # {source: {status, error_type, message}}, scrubbed
             "undated": health.get("undated", 0),
         }
     hist = [h for h in hist if h.get("date") != today] + [row]   # one row per day, last write wins
@@ -5406,6 +5409,31 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 </body></html>""", encoding="utf-8")
 
 
+# Per-source failure detail for the PRIVATE history row (health.detail): the error type and a short, scrubbed
+# message, so a failure can be diagnosed without the Actions log. Scrubbed of URLs, request paths / query strings
+# and anything shaped like a key, token or password; at most 120 characters.
+_ERR_BRACKET = re.compile(r"\s*\[[^\]]*\]")
+_ERR_WITH_URL = re.compile(r"\s*with url:\s*\S+", re.I)
+_ERR_URL = re.compile(r"\b[a-z][a-z0-9+.\-]*://\S+", re.I)
+_ERR_SECRET = re.compile(r"[\w.\-]*(?:token|key|secret|passw|auth|sig|session|cookie)[\w.\-]*\s*[=:]\s*\S+", re.I)
+_ERR_QUERY = re.compile(r"\S*\?\S*=\S*")
+
+
+def source_error_detail(line, status):
+    """'<source>: <error> [<where>]' (the fetchers' failure line) -> (source, {status, error_type, message})."""
+    name, _, rest = line.partition(":")
+    rest = rest.strip()
+    m = re.match(r"HTTP (?:\d{3}|\?)", rest) or re.match(r"([A-Za-z_][\w.]*):\s", rest)
+    etype = (m.group(1) if m and m.lastindex else m.group(0)) if m else re.split(r"\s*[\[;]", rest)[0][:40]
+    msg = _ERR_BRACKET.sub("", rest)
+    for rx in (_ERR_WITH_URL, _ERR_URL, _ERR_SECRET, _ERR_QUERY):
+        msg = rx.sub("", msg)
+    msg = re.sub(r"\s+", " ", msg).strip()
+    if len(msg) > 120:
+        msg = msg[:119] + "…"
+    return name.strip(), {"status": status, "error_type": etype, "message": msg}
+
+
 def diagnostics(items, cfg, dead, fallback=()):
     """Self-check printed to the build log every run. Verifies each source contributes,
     that item source/layer match the config, and that dates are sane. Catches a feed
@@ -5505,6 +5533,7 @@ def diagnostics(items, cfg, dead, fallback=()):
         "expected": len(expected),
         "failed": sorted(failed),
         "fallback": sorted(fell_back),
+        "detail": _source_detail(dead, fallback, fell_back),
         "zero_steady": sorted(steady_zero),
         "quiet": sorted(quiet),
         "undated": len(undated),
@@ -5513,6 +5542,18 @@ def diagnostics(items, cfg, dead, fallback=()):
     }
     _emit_ci_health(health, dead)
     return health
+
+
+def _source_detail(dead, fallback, fell_back):
+    detail = {}
+    for line in dead:
+        n, d = source_error_detail(line, "errored")
+        detail.setdefault(n, d)
+    for line in fallback:
+        n, d = source_error_detail(line, "fallback")
+        if n in fell_back:
+            detail.setdefault(n, d)
+    return dict(sorted(detail.items()))
 
 
 def _emit_ci_health(health, dead):
