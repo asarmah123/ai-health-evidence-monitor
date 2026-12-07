@@ -17,10 +17,15 @@ No network, no packages: external deps are stubbed, and only pure functions are 
 Fixture dates are far in the past so the recency bonus is zero — ranking is therefore
 date-independent and these tests give the same result on any day.
 """
+import os
 import sys
 import types
 import importlib.util
 from pathlib import Path
+
+# Tests must never raise GitHub annotations in the CI log: build.ci_annotate prints a plain line with this set
+# (pytest and the standalone runner both import this module first; the real build step never sets it).
+os.environ.setdefault("HEOR_NO_CI_ANNOTATIONS", "1")
 
 # --- import build.py with external deps stubbed (pure functions only) ---------
 for _name in ("feedparser", "requests", "yaml"):
@@ -1943,19 +1948,35 @@ def test_mut_trial_denominator_and_auth_undercount():
 
 
 # --- standalone runner --------------------------------------------------------
-def _run():
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+def _neutralise(text):
+    """A captured line is shown indented behind '| ', so a stray `::error` can never become a CI annotation."""
+    return "".join(f"        | {ln}\n" for ln in text.splitlines())
+
+
+def _captured(t, buf):
+    import contextlib
+    with contextlib.redirect_stdout(buf):
+        t()
+
+
+def _run(tests=None):
+    """Each test's stdout is captured; it is shown (neutralised) only when the test fails (2026-12-07)."""
+    import io
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)] if tests is None else tests
     failed = 0
     for t in tests:
+        buf = io.StringIO()
         try:
-            t()
+            _captured(t, buf)
             print(f"  PASS  {t.__name__}")
         except AssertionError as e:
             failed += 1
-            print(f"  FAIL  {t.__name__}: {e}")
+            print(f"  FAIL  {t.__name__}: " + _neutralise(str(e)).lstrip(" |"), end="")
+            print(_neutralise(buf.getvalue()), end="")
         except Exception as e:  # noqa: BLE001
             failed += 1
-            print(f"  ERROR {t.__name__}: {type(e).__name__}: {e}")
+            print(f"  ERROR {t.__name__}: {type(e).__name__}: " + _neutralise(str(e)).lstrip(" |"), end="")
+            print(_neutralise(buf.getvalue()), end="")
     print(f"\n{len(tests) - failed}/{len(tests)} golden tests passed"
           f" (taxonomy v{build.TAXONOMY_VERSION})")
     return 1 if failed else 0
@@ -3426,6 +3447,71 @@ def test_e1_heor_hta_scoping_reviews_are_kept():
     # the carve-out reads the title, not the query name: an HEOR-named source does not rescue a clinical review
     assert _cls("Radiomics in spinal research: a narrative review.", "PubMed — AI × HTA/HEOR",
                 "clinical")["stage"] == "(excluded)"
+
+
+# --- CI annotations: only the real build may annotate (2026-12-07) ------------------------------------------
+# GitHub turns any stdout line starting with `::error` / `::warning` / `::notice` into a run annotation. The CI test
+# step used to print them (the A-25 "Feed-log write FAILED" test, the s0-s3 / "Pipeline degraded" health tests), so
+# every green run showed a red annotation for a failure that never happened. build.ci_annotate is the one emitter:
+# the real build prints the workflow command; with the test flag set it prints a plain, non-annotating line. The
+# standalone runner also captures each test's stdout and shows it (neutralised) only when the test fails.
+def _stdout_of(fn):
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ret = fn()
+    return buf.getvalue(), ret
+
+
+def _annotation_lines(text):
+    return [ln for ln in text.splitlines() if ln.lstrip().startswith("::")]
+
+
+def test_ci_annotations_emitted_by_build_path_not_test_path():
+    import os
+    flag, saved = build.ANNOTATIONS_OFF_ENV, os.environ.get(build.ANNOTATIONS_OFF_ENV)
+    saved_deg = os.environ.pop("FAIL_ON_DEGRADE", None)
+    health = {"zero_steady": [], "failed": ["s0"], "expected": 10, "contributing": 9, "quiet": [], "undated": 0}
+    try:
+        os.environ.pop(flag, None)                                   # the real build: no flag
+        out, _ = _stdout_of(lambda: build.ci_annotate("error", "Feed-log write FAILED", "not written"))
+        assert out == "::error title=Feed-log write FAILED::not written\n", out
+        out, _ = _stdout_of(lambda: build._emit_ci_health(health, []))
+        assert _annotation_lines(out) == ["::warning title=Feed error::s0 returned an error this run"], out
+        os.environ[flag] = "1"                                       # the test path
+        out, _ = _stdout_of(lambda: build.ci_annotate("error", "Feed-log write FAILED", "not written"))
+        assert _annotation_lines(out) == [] and "Feed-log write FAILED" in out, out
+        out, _ = _stdout_of(lambda: build._emit_ci_health(health, []))
+        assert _annotation_lines(out) == [] and "s0 returned an error" in out, out
+    finally:
+        if saved is None:
+            os.environ.pop(flag, None)
+        else:
+            os.environ[flag] = saved
+        if saved_deg is not None:
+            os.environ["FAIL_ON_DEGRADE"] = saved_deg
+
+
+def test_ci_annotation_sites_all_go_through_ci_annotate():
+    import re as _re
+    src = (_ROOT / "build.py").read_text(encoding="utf-8")
+    raw = [ln.strip() for ln in src.splitlines() if _re.search(r"""print\(\s*f?["']::(error|warning|notice)""", ln)]
+    assert raw == [], raw
+
+
+def test_standalone_runner_prints_no_annotation_lines():
+    def test_noisy_pass():
+        print("::error title=Feed-log write FAILED::from a passing test")
+
+    def test_noisy_fail():
+        print("::warning title=Feed error::from a failing test")
+        assert False, "boom"
+
+    out, rc = _stdout_of(lambda: _run([test_noisy_pass, test_noisy_fail]))
+    assert rc == 1 and _annotation_lines(out) == [], out
+    assert "from a passing test" not in out                         # a passing test's output is not shown
+    assert "boom" in out and "from a failing test" in out           # a failing test's output is, neutralised
 
 
 if __name__ == "__main__":

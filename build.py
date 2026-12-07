@@ -26,6 +26,18 @@ except Exception:
 ROOT = Path(__file__).parent
 DOCS = ROOT / "docs"
 CACHE = ROOT / "data" / "cache.json"
+
+# GitHub Actions turns a stdout line starting with `::error` / `::warning` / `::notice` into a run annotation. Every
+# annotation goes through ci_annotate so the TEST step cannot raise one: the test suite sets this flag, and then the
+# same message prints as a plain line. The real build never sets it, so its annotations are unchanged.
+ANNOTATIONS_OFF_ENV = "HEOR_NO_CI_ANNOTATIONS"
+
+
+def ci_annotate(level, title, msg):
+    if os.environ.get(ANNOTATIONS_OFF_ENV):
+        print(f"[ci-annotation {level}, suppressed in tests] {title}: {msg}")
+    else:
+        print(f"::{level} title={title}::{msg}")
 # We identify ourselves honestly on every request. A browser UA is used ONLY as a
 # last-resort fallback when a source refuses the identifying UA — never to disguise
 # who we are. No third-party CORS proxies: we only read endpoints meant to be public.
@@ -2382,7 +2394,7 @@ def log_detections(items, token=None):
     if token:
         ok = private_put("feed-log.jsonl", out, token, sha, msg, report=put)
         if not ok:
-            print(f"::error title=Feed-log write FAILED::feed-log.jsonl was NOT written to private storage "
+            ci_annotate("error", "Feed-log write FAILED", f"feed-log.jsonl was NOT written to private storage "
                   f"({put.get('error')}, {put.get('attempts')} attempts) — today's {new} new rows are not logged")
         write_ok = bool(ok)
     else:
@@ -5441,9 +5453,9 @@ def _emit_ci_health(health, dead):
     Set FAIL_ON_DEGRADE to make the job fail when >20% of steady sources go silent."""
     steady, failed = health["zero_steady"], health["failed"]
     for n in steady:
-        print(f"::warning title=Feed silent::{n} produced 0 items this run (possible breakage)")
+        ci_annotate("warning", "Feed silent", f"{n} produced 0 items this run (possible breakage)")
     for n in failed:
-        print(f"::warning title=Feed error::{n} returned an error this run")
+        ci_annotate("warning", "Feed error", f"{n} returned an error this run")
 
     summ = os.environ.get("GITHUB_STEP_SUMMARY")
     if summ:
@@ -5473,7 +5485,7 @@ def _emit_ci_health(health, dead):
         exp = health["expected"] or 1
         frac = len(steady) / exp
         if frac > 0.20:
-            print(f"::error title=Pipeline degraded::{len(steady)} steady sources "
+            ci_annotate("error", "Pipeline degraded", f"{len(steady)} steady sources "
                   f"({frac:.0%}) produced nothing — exceeds the 20% threshold")
             sys.exit(1)
         # errored-source guard: a network outage (e.g. Google News rate-limiting the runner) can knock
@@ -5481,7 +5493,7 @@ def _emit_ci_health(health, dead):
         # instead, so the previous validated site stays live.
         efrac = len(failed) / exp
         if efrac > 0.30:
-            print(f"::error title=Pipeline degraded::{len(failed)} sources ({efrac:.0%}) errored — "
+            ci_annotate("error", "Pipeline degraded", f"{len(failed)} sources ({efrac:.0%}) errored — "
                   f"exceeds the 30% threshold; holding the last good build rather than publishing a partial one")
             sys.exit(1)
 
@@ -5662,10 +5674,10 @@ def validate_or_abort(items):
     if ndrop:
         print("    dropped:", dropped[:10], "…" if ndrop > 10 else "")
     if not clean:
-        print("::error title=Empty build::0 valid items after QA — aborting so the previous site stays live")
+        ci_annotate("error", "Empty build", "0 valid items after QA — aborting so the previous site stays live")
         sys.exit(1)
     if total and ndrop / total > 0.25:
-        print(f"::error title=Data corruption::{ndrop}/{total} items ({ndrop/total:.0%}) failed QA — aborting")
+        ci_annotate("error", "Data corruption", f"{ndrop}/{total} items ({ndrop/total:.0%}) failed QA — aborting")
         sys.exit(1)
     return clean
 
@@ -5780,7 +5792,7 @@ def main():
         _s = {"write_ok": False if token else None, "write_error": f"exception: {type(e).__name__}",
               "write_attempts": 0}
         if token:
-            print(f"::error title=Feed-log write FAILED::log_detections raised {type(e).__name__}")
+            ci_annotate("error", "Feed-log write FAILED", f"log_detections raised {type(e).__name__}")
 
     home_html, analysis_extra = overview_html(items, cov_pub, o, history, take)
     render(items, cfg["hubs"], dead, now.strftime("%d %b %Y %H:%M UTC"),
@@ -5813,7 +5825,7 @@ def main():
         (DOCS / "validation.json").write_text(json.dumps(_report.status_dict(), indent=2), encoding="utf-8")
         print("  " + _report.console_summary())
         for _i in _report.errors[:8]:
-            print(f"::warning title=Validation::[{_i.page}] {_i.title} ({_i.code})")
+            ci_annotate("warning", "Validation", f"[{_i.page}] {_i.title} ({_i.code})")
 
         # ---- opt-in self-test (VALIDATE_SELFTEST=<code>) --------------------------------------
         # Proves the alarm path end-to-end on demand. It runs validation on a COPY with one synthetic
@@ -5838,7 +5850,7 @@ def main():
             (ROOT / "validation_status.json").write_text(json.dumps(_sd, indent=2), encoding="utf-8")
             print(f"  SELF-TEST: expected={_expected} detected={_detected} delta={sorted(_delta)}")
             if not _detected:
-                print(f"::error title=Validator self-test FAILED::injecting {_expected} did not add exactly "
+                ci_annotate("error", "Validator self-test FAILED", f"injecting {_expected} did not add exactly "
                       f"that code (delta={sorted(_delta)}) — the validator may be broken; withholding publish")
                 sys.exit(1)
     except SystemExit:
@@ -5850,13 +5862,13 @@ def main():
     # publish. A non-zero exit here makes CI skip the commit, so the previous site stays.
     idx = DOCS / "index.html"
     if not idx.exists() or idx.stat().st_size < 5000:
-        print("::error title=Bad output::index.html missing or too small — aborting publish")
+        ci_annotate("error", "Bad output", "index.html missing or too small — aborting publish")
         sys.exit(1)
     try:
         import xml.dom.minidom as _md
         _md.parseString((DOCS / "feed.xml").read_text(encoding="utf-8"))
     except Exception as e:
-        print(f"::error title=Bad feed::feed.xml is not well-formed XML ({type(e).__name__}) — aborting publish")
+        ci_annotate("error", "Bad feed", f"feed.xml is not well-formed XML ({type(e).__name__}) — aborting publish")
         sys.exit(1)
 
     print(f"\n✓ docs/index.html — {len(items)} items")
