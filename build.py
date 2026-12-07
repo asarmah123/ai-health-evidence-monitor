@@ -30,10 +30,25 @@ CACHE = ROOT / "data" / "cache.json"
 # GitHub Actions turns a stdout line starting with `::error` / `::warning` / `::notice` into a run annotation. Every
 # annotation goes through ci_annotate so the TEST step cannot raise one: the test suite sets this flag, and then the
 # same message prints as a plain line. The real build never sets it, so its annotations are unchanged.
+# The repo is public, so annotations are public: ci_annotate strips URLs, bare hosts, query strings and
+# credential-like pairs from every message (scrub_public); the private history.json holds the detail.
 ANNOTATIONS_OFF_ENV = "HEOR_NO_CI_ANNOTATIONS"
+_PUB_URL = re.compile(r"\b[a-z][a-z0-9+.\-]*://\S+", re.I)
+_PUB_HOST = re.compile(r"\b(?:[a-z0-9\-]+\.){2,}[a-z]{2,}\b(?:/\S*)?", re.I)
+_PUB_SECRET = re.compile(r"[\w.\-]*(?:token|key|secret|passw|auth|sig|session|cookie)[\w.\-]*\s*[=:]\s*\S+", re.I)
+_PUB_QUERY = re.compile(r"\S*\?\S*=\S*")
+
+
+def scrub_public(text):
+    """Remove URLs, hosts, query strings and credential-like pairs from text bound for a public surface."""
+    text = re.sub(r"\s*with url:\s*\S+", "", str(text), flags=re.I)
+    for rx in (_PUB_URL, _PUB_QUERY, _PUB_HOST, _PUB_SECRET):
+        text = rx.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
 def ci_annotate(level, title, msg):
+    title, msg = scrub_public(title), scrub_public(msg)
     if os.environ.get(ANNOTATIONS_OFF_ENV):
         print(f"[ci-annotation {level}, suppressed in tests] {title}: {msg}")
     else:
@@ -5540,7 +5555,7 @@ def diagnostics(items, cfg, dead, fallback=()):
         "undated_by_src": dict(undated_by_src.most_common()),
         "by_layer": dict(by_layer),
     }
-    _emit_ci_health(health, dead)
+    _emit_ci_health(health)
     return health
 
 
@@ -5556,10 +5571,12 @@ def _source_detail(dead, fallback, fell_back):
     return dict(sorted(detail.items()))
 
 
-def _emit_ci_health(health, dead):
+def _emit_ci_health(health):
     """Surface pipeline health to GitHub Actions: inline warning annotations plus a
     job-summary table. Additive only — these prints are harmless when run locally.
-    Set FAIL_ON_DEGRADE to make the job fail when >20% of steady sources go silent."""
+    Set FAIL_ON_DEGRADE to make the job fail when >20% of steady sources go silent.
+    The repo is public, so the job summary gives COUNTS ONLY (no source or query names, no raw failure lines);
+    per-source detail is in the private history.json (health.failed / fallback / detail)."""
     steady, failed = health["zero_steady"], health["failed"]
     for n in steady:
         ci_annotate("warning", "Feed silent", f"{n} produced 0 items this run (possible breakage)")
@@ -5570,24 +5587,16 @@ def _emit_ci_health(health, dead):
 
     summ = os.environ.get("GITHUB_STEP_SUMMARY")
     if summ:
-        ubs = health.get("undated_by_src", {})
-        undated_line = ""
-        if ubs:
-            undated_line = " · " + ", ".join(f"{k} ({v})" for k, v in list(ubs.items())[:8])
         lines = [
             "### AI-in-Health build health", "",
             f"- Sources contributing: **{health['contributing']} / {health['expected']}**",
-            f"- Silent daily feeds (possible breakage): **{len(steady)}** {', '.join(steady) or '—'}",
-            f"- Errored: **{len(failed)}** {', '.join(failed) or '—'}",
-            f"- Served from a fallback endpoint: **{len(health.get('fallback', []))}** "
-            f"{', '.join(health.get('fallback', [])) or '—'}",
+            f"- Silent daily feeds (possible breakage): **{len(steady)}**",
+            f"- Errored: **{len(failed)}**",
+            f"- Served from a fallback endpoint: **{len(health.get('fallback', []))}**",
             f"- Quiet (weekly/monthly feeds & queries — zero is normal): **{len(health['quiet'])}**",
-            f"- Undated items: **{health['undated']}**{undated_line}", "",
+            f"- Undated items: **{health['undated']}** from **{len(health.get('undated_by_src', {}))}** source(s)", "",
+            "Per-source detail is in the private build history.", "",
         ]
-        if dead:
-            lines += ["<details><summary>Failure detail</summary>", ""]
-            lines += [f"- `{d}`" for d in sorted(dead)]
-            lines += ["", "</details>"]
         try:
             with open(summ, "a", encoding="utf-8") as fh:
                 fh.write("\n".join(lines) + "\n")

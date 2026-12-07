@@ -397,14 +397,14 @@ def test_errored_source_guard():
         # 40% errored → abort
         aborted = False
         try:
-            build._emit_ci_health(health(4), [])
+            build._emit_ci_health(health(4))
         except SystemExit:
             aborted = True
         assert aborted, "should abort when 40% of sources errored"
         # 10% errored → no abort
         ok = True
         try:
-            build._emit_ci_health(health(1), [])
+            build._emit_ci_health(health(1))
         except SystemExit:
             ok = False
         assert ok, "should not abort on a single flaky source"
@@ -3477,12 +3477,12 @@ def test_ci_annotations_emitted_by_build_path_not_test_path():
         os.environ.pop(flag, None)                                   # the real build: no flag
         out, _ = _stdout_of(lambda: build.ci_annotate("error", "Feed-log write FAILED", "not written"))
         assert out == "::error title=Feed-log write FAILED::not written\n", out
-        out, _ = _stdout_of(lambda: build._emit_ci_health(health, []))
+        out, _ = _stdout_of(lambda: build._emit_ci_health(health))
         assert _annotation_lines(out) == ["::warning title=Feed error::s0 returned an error this run"], out
         os.environ[flag] = "1"                                       # the test path
         out, _ = _stdout_of(lambda: build.ci_annotate("error", "Feed-log write FAILED", "not written"))
         assert _annotation_lines(out) == [] and "Feed-log write FAILED" in out, out
-        out, _ = _stdout_of(lambda: build._emit_ci_health(health, []))
+        out, _ = _stdout_of(lambda: build._emit_ci_health(health))
         assert _annotation_lines(out) == [] and "s0 returned an error" in out, out
     finally:
         if saved is None:
@@ -3717,6 +3717,75 @@ def test_source_error_detail_in_health_history_and_not_in_build_json():
     assert "served from RSS fallback" not in man and "HTTP 503" not in man and '"detail"' not in man
     m = _j.loads(man)
     assert m["errored_sources"] == 1 and m["fallback_sources"] == 1
+
+
+# --- Public job summary: counts only; annotations carry no URL or query string (2026-12-07, decision 5) -------------
+# This repo is public, so its Actions job summary and annotations are public too. history.json (private) holds the
+# per-source detail since 31bdc97; the job summary now gives counts only (no source or query names, no raw failure
+# lines), and every annotation message is scrubbed of URLs and query strings.
+_PUB_NAMES = ["Fierce Healthcare", "Google News: AI radiology reimbursement", "arXiv", "OpenAI News", "medRxiv — HI"]
+_PUB_HEALTH = {"zero_steady": ["Fierce Healthcare"], "failed": ["OpenAI News", "Google News: AI radiology reimbursement"],
+               "fallback": ["arXiv"], "expected": 40, "contributing": 36, "quiet": ["medRxiv — HI"],
+               "undated": 3, "undated_by_src": {"Fierce Healthcare": 2, "medRxiv — HI": 1}}
+_PUB_DEAD = ["OpenAI News: HTTP 403 [https://openai.com/news/rss.xml?utm=1]",
+             "Google News: AI radiology reimbursement: ReadTimeout: HTTPSConnectionPool(host='news.google.com') "
+             "with url: /rss/search?q=AI+radiology&token=s3cr3t"]
+
+
+def _job_summary(health, dead=()):
+    import os
+    import tempfile
+    fd, path = tempfile.mkstemp(suffix=".md")
+    os.close(fd)
+    saved = {k: os.environ.get(k) for k in ("GITHUB_STEP_SUMMARY", "FAIL_ON_DEGRADE")}
+    try:
+        os.environ["GITHUB_STEP_SUMMARY"] = path
+        os.environ.pop("FAIL_ON_DEGRADE", None)
+        out, _ = _stdout_of(lambda: build._emit_ci_health(health))
+        return Path(path).read_text(encoding="utf-8"), out
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        os.unlink(path)
+
+
+def test_public_job_summary_is_counts_only():
+    text, _ = _job_summary(_PUB_HEALTH, _PUB_DEAD)
+    assert "http" not in text.lower(), text
+    assert "Failure detail" not in text and "?" not in text.replace("(possible breakage)", ""), text
+    for n in _PUB_NAMES + ["news.google.com", "openai.com", "s3cr3t", "radiology"]:
+        assert n not in text, (n, text)
+    for want in ("**36 / 40**", "**1**", "**2**", "**3**"):         # the counts are still there
+        assert want in text, (want, text)
+
+
+def test_ci_annotation_messages_carry_no_urls_or_query_strings():
+    import os
+    flag, saved = build.ANNOTATIONS_OFF_ENV, os.environ.get(build.ANNOTATIONS_OFF_ENV)
+    try:
+        for state in (None, "1"):                                    # the real build, then the test path
+            if state is None:
+                os.environ.pop(flag, None)
+            else:
+                os.environ[flag] = state
+            out, _ = _stdout_of(lambda: build.ci_annotate(
+                "warning", "Validation", "[news] bad link https://example.org/a/b?id=7&token=s3cr3t (L02); "
+                "fetch www.example.org/feed?x=1 failed; see /rss/search?q=AI+radiology"))
+            assert "http" not in out and "?" not in out and "s3cr3t" not in out, out
+            assert "www.example.org" not in out and "q=AI" not in out, out
+            assert "[news] bad link" in out and "(L02)" in out, out          # the rest of the message survives
+            _, out = _job_summary(_PUB_HEALTH, _PUB_DEAD)
+            assert "http" not in out.lower() and "?" not in out, out
+            assert "OpenAI News returned an error this run" in out           # names stay in annotations
+            assert "arXiv was served from its fallback endpoint this run" in out
+    finally:
+        if saved is None:
+            os.environ.pop(flag, None)
+        else:
+            os.environ[flag] = saved
 
 
 if __name__ == "__main__":
