@@ -5047,6 +5047,17 @@ COV_JURISDICTIONS = (
     ("mea", "Middle East & Africa (Saudi Arabia, UAE, South Africa)"),
     ("global", "Global / multilateral (WHO, OECD, IMDRF, HTA networks)"),
 )
+# Cells that do not apply: the body in that row makes no decision of that kind, so "not monitored" would misstate a
+# gap (2026-12-08 decision 3). Shown as "n/a" only while no source covers the cell; a covered cell shows its depth.
+COV_NOT_APPLICABLE = {
+    ("us-fda", "hta"), ("us-fda", "payer"),           # FDA authorises and regulates; no HTA or coverage decisions
+    ("us-cms", "authorisations"),                     # CMS pays; it does not authorise devices
+    ("us-other", "authorisations"),                   # ICER and commercial payers do not authorise devices
+    ("uk-mhra", "hta"), ("uk-mhra", "payer"),         # MHRA regulates; NICE / NHS England assess and pay
+    ("uk-nice", "authorisations"),                    # NICE / NHS England do not authorise devices
+    ("eu", "payer"),                                  # no EU-level payer: coverage is national
+    ("global", "payer"),                              # multilateral bodies make no coverage decisions
+}
 # Known gaps worth naming, per jurisdiction (what a reader might assume is covered but is not).
 COV_NOT_MONITORED = {
     "us-fda": "De Novo decisions (openFDA query covers 510(k) and PMA); FDA web news outside the Federal Register",
@@ -5240,7 +5251,8 @@ def source_coverage(cfg, health=None, history=None, built_iso=""):
                 if cat in r["_jur"].get(key, []):
                     if best is None or _COV_DEPTH_RANK.get(r["_depth"], 2) > _COV_DEPTH_RANK.get(best, 2):
                         best = r["_depth"]
-            cells[cat] = {"feed": "feed only", "official feed": "feed only"}.get(best, best) or "not monitored"
+            cells[cat] = ({"feed": "feed only", "official feed": "feed only"}.get(best, best)
+                          or ("n/a" if (key, cat) in COV_NOT_APPLICABLE else "not monitored"))
         n = sum(1 for r in rows if key in r["_jur"])
         summary.append({"key": key, "jurisdiction": label, "sources": n, **cells,
                         "not_monitored": COV_NOT_MONITORED.get(key, "")})
@@ -5264,7 +5276,7 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
     import io
     rows, summary = source_coverage(cfg, health, history, built_iso)
     esc = html.escape
-    depth_cls = {"database": "d3", "feed only": "d2", "news search only": "d1", "not monitored": "d0"}
+    depth_cls = {"database": "d3", "feed only": "d2", "news search only": "d1", "not monitored": "d0", "n/a": "na"}
     srows = "".join(
         f'<tr><th scope="row">{esc(s["jurisdiction"])}</th>'
         + "".join(f'<td class="{depth_cls[s[c]]}">{esc(s[c])}</td>' for c, _ in COV_CATS)
@@ -5289,6 +5301,7 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 .cov th,.cov td{{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}}
 .cov thead th{{font-size:11.5px;color:#555;font-weight:600;background:#fafafa}}
 .cov .d3{{color:#14532d;font-weight:600}} .cov .d2{{color:#1e3a8a}} .cov .d1{{color:#8a5a00}} .cov .d0{{color:#999}}
+.cov .na{{color:#bbb;font-style:italic}}
 .cov .gap{{color:#666}}
 .covwrap{{max-width:1180px}}
 </style>
@@ -5298,7 +5311,8 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 </header>
 <div class="abt">Depth varies by jurisdiction. <b>database</b>: the monitor queries an official API or database.
 <b>feed only</b>: it reads the body's own RSS feed or news page. <b>news search only</b>: it finds items through a
-Google News search (the query itself is kept private). <b>not monitored</b>: no source covers it. A news search finds
+Google News search (the query itself is kept private). <b>not monitored</b>: no source covers it, a real gap.
+<b>n/a</b>: the body in that row makes no decision of that kind (for example, CMS does not authorise devices). A news search finds
 what news sites report; it is not a register of decisions.</div>
 <div class="sec">By jurisdiction</div>
 <table class="cov"><thead><tr><th>Jurisdiction</th>{"".join(f"<th>{esc(l)}</th>" for _, l in COV_CATS)}<th>Sources</th><th>Notably not monitored</th></tr></thead>

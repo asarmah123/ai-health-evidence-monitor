@@ -3994,7 +3994,7 @@ def test_coverage_jurisdiction_summary_labels_depth_honestly():
     _, _, _, summary = _cov_write()
     s = {r["key"]: r for r in summary}
     assert s["us-fda"]["authorisations"] == "database" and s["us-fda"]["guidance"] == "database"
-    assert s["us-fda"]["payer"] == "not monitored"
+    assert s["us-fda"]["payer"] == "n/a" and s["us-fda"]["hta"] == "n/a"       # decision 3: FDA makes no such decision
     assert s["uk-mhra"]["guidance"] == "feed only" and s["uk-mhra"]["authorisations"] == "not monitored"
     assert s["uk-nice"]["hta"] == "feed only"
     assert s["de"]["hta"] == "news search only" and s["de"]["authorisations"] == "not monitored"
@@ -4003,6 +4003,34 @@ def test_coverage_jurisdiction_summary_labels_depth_honestly():
     assert "InEK" in s["de"]["not_monitored"]
     # US sub-rows count once; global is not a jurisdiction: uk (mhra + nice), us (fda), eu, de, kr, au, jp = 7
     assert build.coverage_jurisdiction_count(summary) == 7, [r["key"] for r in summary if r["sources"]]
+
+
+def test_coverage_table_says_n_a_where_a_body_makes_no_such_decision_and_not_monitored_for_real_gaps():
+    """Decision 3 (2026-12-08): a cell that does not apply (CMS does not authorise devices; FDA makes no HTA or payer
+    decisions; MHRA no HTA or coverage decisions) reads "n/a"; "not monitored" stays for real gaps only."""
+    page, _, _, summary = _cov_write()
+    s = {r["key"]: r for r in summary}
+    assert s["us-cms"]["authorisations"] == "n/a"
+    assert (s["uk-mhra"]["hta"], s["uk-mhra"]["payer"]) == ("n/a", "n/a")
+    assert s["uk-mhra"]["authorisations"] == "not monitored"                  # PARD is a real gap, not n/a
+    assert s["uk-nice"]["authorisations"] == "n/a"
+    assert s["global"]["payer"] == "n/a"
+    assert all(s["fr"][c] == "not monitored" for c, _ in build.COV_CATS)     # every category applies to France
+    assert all(s["jp"][c] != "n/a" for c, _ in build.COV_CATS)
+    for key, cat in build.COV_NOT_APPLICABLE:                                 # only known keys and categories
+        assert key in dict(build.COV_JURISDICTIONS) and cat in dict(build.COV_CATS), (key, cat)
+    assert '<td class="na">n/a</td>' in page and "<b>n/a</b>" in page
+    cfg = dict(_COV_CFG, gnews=_COV_CFG["gnews"] + [{"name": "CMS coverage determinations (NCD/LCD) — AI",
+                                                     "layer": "access", "tier": "weekly", "query": "q"}])
+    docs = Path(tempfile.mkdtemp())
+    saved = build.DOCS
+    try:
+        build.DOCS = docs
+        _, summ = build.write_coverage(cfg, {"failed": []}, [], "2026-12-08T07:13:00Z", "x")
+    finally:
+        build.DOCS = saved
+    cms = {r["key"]: r for r in summ}["us-cms"]
+    assert cms["payer"] == "news search only" and cms["authorisations"] == "n/a"   # a covered cell is never n/a
 
 
 def test_coverage_last_successful_retrieval_uses_history_when_failed_now():
