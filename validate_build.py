@@ -357,9 +357,13 @@ def _lower(i):
 
 
 def _canon_url(u):
-    """Canonical form for duplicate detection: drop fragment and trailing slash."""
-    u = (u or "").split("#", 1)[0]
-    return u[:-1] if u.endswith("/") and len(u) > 8 else u
+    """Canonical form for duplicate detection: drop fragment and trailing slash. Exception (G4): a Federal Register
+    section anchor (#h-N) names a distinct section of a rule — one native CMS item per section — so it is kept."""
+    base, _, frag = (u or "").partition("#")
+    base = base[:-1] if base.endswith("/") and len(base) > 8 else base
+    if "federalregister.gov/" in base and re.fullmatch(r"h-\d+", frag):
+        return base + "#" + frag
+    return base
 
 
 def run_validation(items, o, health, meta, B, rendered_html=None):

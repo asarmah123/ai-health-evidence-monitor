@@ -16,6 +16,8 @@ from urllib.parse import urljoin
 
 import feedparser, requests, yaml
 from bs4 import BeautifulSoup
+
+import payer_sources   # G4 (2026-12-08): native CMS payment rules (Federal Register) + Medicare Coverage Database
 try:
     from bs4 import MarkupResemblesLocatorWarning
     import warnings
@@ -267,7 +269,12 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # 2.65: (2026-12-08 G2) NHS England's own channel is typed "HTA / payer" (payer / commissioner) and counted as a
 #       payer body, so its own coverage / procurement items can be coverage_or_payment_change / adoption_procurement.
 #       DHSC stays "Other". The feed-log has no NHS England row, so no logged materiality changes; gold unchanged.
-TAXONOMY_VERSION = "2.65"
+# 2.66: (2026-12-08 G4) native CMS sources (payer_sources.py): IPPS / OPPS / PFS rule sections from the Federal
+#       Register and Medicare Coverage Database NCDs / LCDs, pre-filtered for AI. Their evidence type comes from
+#       provenance: a PROPOSED rule is "Consultation / policy" (materiality other, never a payment change); a final
+#       rule / NCD / LCD is "Payment / coverage". Materiality: Consultation / policy -> other (no existing item had
+#       that type with a decision type, so no existing output changes). News reports of a native decision link to it.
+TAXONOMY_VERSION = "2.66"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -605,7 +612,8 @@ def _ai_native(i):
     # (health-only research: keep AI-in-health work, drop general-AI capability news).
     s = i.get("source", "")
     return (s in _AI_NATIVE_SOURCES
-            or s.startswith("FDA — AI device"))           # openFDA authorisations
+            or s.startswith("FDA — AI device")            # openFDA authorisations
+            or bool(i.get("native_payer")))               # G4: native CMS items (AI sections extracted at source)
 
 
 # Market-research press-release padding ("… Market Size to Worth USD X Billion by 2035", CAGR
@@ -2889,6 +2897,8 @@ def materiality_from(stage, source_type, evidence_type, decision_type):
         return ""
     if evidence_type in _MAT_OPINION_ET:
         return "news_commentary"
+    if evidence_type == "Consultation / policy":
+        return "other"            # 2.66: a proposal or consultation (e.g. a proposed CMS rule) is never a decision
     official = source_type in _MAT_OFFICIAL_ST
     if decision_type in _MAT_COVERAGE_DT or evidence_type == "Payment / coverage":
         return "coverage_or_payment_change" if official else "news_commentary"
@@ -2979,6 +2989,12 @@ def _classify_core(i):
     layer = i.get("layer", "")
     t = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
     ti = i.get("title", "").lower().replace("-", " ")   # title only — summaries are promo teasers
+    if i.get("native_payer"):
+        # G4 (2.66): a native CMS item's type comes from its provenance, never from words in its (templated) text:
+        # a PROPOSED rule is a consultation (never a payment change); a final rule / NCD / LCD is a payment decision
+        if i.get("fr_doc_type") == "proposed":
+            return "Consultation / policy", "Policy signal"
+        return "Payment / coverage", "Policy signal"
     if _LITIGATION_RE.search(ti):
         # cross-cutting signal — a court case about coverage/regulation is NOT itself a coverage or
         # regulatory decision (audit E7). Typed distinctly and excluded from the access ranking boost.
@@ -3565,6 +3581,14 @@ def overview_stats(items):
     }
 
 
+def link_native_items(items):
+    """G4: link each news report (Google News or trade press) of a native CMS decision to the native item
+    (payer_sources.link_native_news): the news item gets native_ref and never leads the featured slot."""
+    return payer_sources.link_native_news(
+        items, is_news=lambda i: bool(i.get("gnews") or "news.google.com" in (i.get("url") or "")
+                                      or (i.get("stype") or source_type(i)) == "Industry press"))
+
+
 def _digest(o):
     """Highest-consequence items pulled to the top by rule."""
     picks, seen = [], set()
@@ -3572,6 +3596,8 @@ def _digest(o):
     def add(items, why):
         for i in items:
             if i["id"] in seen or is_ai_vendor(i):   # A-16: horizon items never lead / feature
+                continue
+            if i.get("native_ref"):                  # G4: a news report of a native CMS decision: the native item leads
                 continue
             seen.add(i["id"])
             picks.append((why, i))
@@ -5064,8 +5090,8 @@ COV_NOT_APPLICABLE = {
 # Known gaps worth naming, per jurisdiction (what a reader might assume is covered but is not).
 COV_NOT_MONITORED = {
     "us-fda": "De Novo decisions (openFDA query covers 510(k) and PMA); FDA web news outside the Federal Register",
-    "us-cms": "Medicare Coverage Database (NCD/LCD) records and MAC bulletins (news search only); HCPCS/CPT code "
-              "files",
+    "us-cms": "LCD text (licence-gated: LCDs are matched on their title only); MAC bulletins and billing articles; "
+              "NTAP continuation tables; HCPCS/CPT code files",
     "us-other": "Commercial payer medical policies are not read directly (news search only)",
     "eu": "Notified-body CE certificates and EUDAMED (EU device authorisation is not by EMA); JCA reports are found "
           "by news search only",
@@ -5157,11 +5183,14 @@ _COV_RULES = (
     (r"^NIST", "standards body", {"us-other": ["guidance"]}),
 )
 _COV_API_SITES = {"federal_register": "https://www.federalregister.gov", "pubmed": "https://pubmed.ncbi.nlm.nih.gov",
+                  "cms_payment_rules": "https://www.federalregister.gov", "cms_coverage_database": "https://www.cms.gov",
                   "ctgov": "https://clinicaltrials.gov", "arxiv": "https://arxiv.org", "openfda": "https://open.fda.gov"}
 _COV_KIND = {"rss": "RSS feed", "scrape": "web page (link list)", "federal_register": "API / database (Federal Register)",
              "pubmed": "API / database (PubMed)", "ctgov": "API / database (ClinicalTrials.gov)",
              "arxiv": "API / database (arXiv; RSS fallback)", "openfda": "API / database (openFDA 510(k) and PMA)",
-             "gnews": "news search (query private)"}
+             "gnews": "news search (query private)",
+             "cms_payment_rules": "API / database (Federal Register: CMS IPPS, OPPS and PFS rules, AI sections)",
+             "cms_coverage_database": "API / database (Medicare Coverage Database: NCDs, final LCDs)"}
 _COV_LIMITS = {
     "rss": "Only what the publisher puts in its feed; kept only if the title or summary matches AI terms.",
     "scrape": "Links read from one page; items are often undated; a page redesign can break it.",
@@ -5173,6 +5202,10 @@ _COV_LIMITS = {
                "about 30 days.",
     "gnews": "News discovery only: depends on what news sites publish and Google indexes, mostly English; links go "
              "through a Google redirect.",
+    "cms_payment_rules": "Only sections whose heading or technology text names AI, machine learning or an algorithm; "
+                         "NTAP continuation tables and correction notices are not read; a proposed rule is a proposal.",
+    "cms_coverage_database": "NCDs matched on their text; LCDs on their title only (LCD text needs a CPT licence); "
+                             "billing articles and MAC bulletins are not read.",
 }
 # depth of one source for its categories, strongest first
 _COV_DEPTH_RANK = {"database": 3, "official feed": 2, "news search only": 1}
@@ -5194,7 +5227,8 @@ def _cov_origin(url):
 
 
 def _cov_depth(group, body):
-    if group in ("federal_register", "pubmed", "ctgov", "arxiv", "openfda"):
+    if group in ("federal_register", "pubmed", "ctgov", "arxiv", "openfda", "cms_payment_rules",
+                 "cms_coverage_database"):
         return "database"
     if group == "gnews":
         return "news search only"
@@ -5223,7 +5257,8 @@ def source_coverage(cfg, health=None, history=None, built_iso=""):
     jurisdiction, {category: depth label} plus the named gaps."""
     failed_now = {_cov_failed_base(f) for f in (health or {}).get("failed", [])}
     srcs = []
-    for grp in ("rss", "scrape", "federal_register", "pubmed", "ctgov", "gnews"):
+    for grp in ("rss", "scrape", "federal_register", "cms_payment_rules", "cms_coverage_database", "pubmed", "ctgov",
+                "gnews"):
         for e in cfg.get(grp, []):
             srcs.append((grp, e))
     if cfg.get("arxiv"):
@@ -5353,7 +5388,8 @@ def write_export(items):
     data_dir.mkdir(parents=True, exist_ok=True)
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
-            "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality"]
+            "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality",
+            "native_ref"]
 
     def row_of(i):
         _et, _str = (i.get("etype"), i.get("strength"))
@@ -5384,7 +5420,9 @@ def write_export(items):
             "topics": ";".join(i.get("topics", [])),
             # A-16: 'AI-vendor / horizon' for general-AI-vendor / newsletter items (listed, never market access)
             "subclass": AI_VENDOR_SUBCLASS if is_ai_vendor(i) else "",
-            "materiality": i.get("materiality") or materiality(i),   # 2.63, last column
+            "materiality": i.get("materiality") or materiality(i),   # 2.63
+            # G4: the id of the native CMS item (rule section / NCD / LCD) this news report is about; last column
+            "native_ref": i.get("native_ref", ""),
         }
 
     rows = [row_of(i) for i in items]
@@ -5926,7 +5964,7 @@ def diagnostics(items, cfg, dead, fallback=()):
 
     # expected source -> layer, from config + the two hardcoded fetchers
     expected = {}
-    for grp in ("rss", "gnews", "federal_register", "pubmed", "ctgov", "scrape"):
+    for grp in ("rss", "gnews", "federal_register", "cms_payment_rules", "cms_coverage_database", "pubmed", "ctgov", "scrape"):
         for e in cfg.get(grp, []):
             expected[e["name"]] = e["layer"]
     expected["arXiv"] = "research"
@@ -5939,7 +5977,7 @@ def diagnostics(items, cfg, dead, fallback=()):
     # flagging as possible breakage. Weekly/monthly feeds and standing Google-News queries
     # (and irregular regulators) are quiet by design: an empty 10-day window is normal.
     tier_of = {}
-    for grp in ("rss", "gnews", "federal_register", "pubmed", "ctgov", "scrape"):
+    for grp in ("rss", "gnews", "federal_register", "cms_payment_rules", "cms_coverage_database", "pubmed", "ctgov", "scrape"):
         for e in cfg.get(grp, []):
             tier_of[e["name"]] = e.get("tier", "weekly")
     tier_of["arXiv"] = "daily"
@@ -6186,7 +6224,10 @@ def collapse_near_duplicates(items):
                 rare_entity = any(len(w) >= 4 and 2 <= df[w] <= 6 for w in inter)
                 mn = min(len(toks[i]), len(toks[j])) or 1
                 strong = len(inter) >= 3 or (len(inter) >= 2 and len(inter) / mn >= 0.6)
-                if rare_entity and strong:
+                # G4: two native CMS items (one rule section / NCD / LCD each) are distinct decisions by construction
+                # — two sections of one rule, or the OPPS and PFS rules on the same service — never one story twice
+                both_native = bool(items[i].get("native_payer")) and bool(items[j].get("native_payer"))
+                if rare_entity and strong and not both_native:
                     union(i, j)
     clusters = {}
     for idx in range(len(items)):
@@ -6342,6 +6383,16 @@ def main():
     items += fr; dead += d6
     print(f"  {len(fr)} documents")
 
+    print("fetching CMS payment rules (Federal Register)…")
+    cr, d9 = payer_sources.fetch_cms_payment_rules(cfg.get("cms_payment_rules", []), st["lookback_days"], ua=UA)
+    items += cr; dead += d9
+    print(f"  {len(cr)} rule sections")
+
+    print("fetching Medicare Coverage Database…")
+    mc, d10 = payer_sources.fetch_medicare_coverage(cfg.get("cms_coverage_database", []), st["lookback_days"], ua=UA)
+    items += mc; dead += d10
+    print(f"  {len(mc)} coverage determinations")
+
     print("fetching openFDA device authorisations…")
     of, d7 = fetch_openfda(cfg.get("openfda"), st["lookback_days"])
     items += of; dead += d7
@@ -6379,6 +6430,7 @@ def main():
     items = list(uniq.values())
     items = collapse_near_duplicates(items)
     items = collapse_event_clusters(items)   # merge synonym-worded duplicates of a known event (e.g. MHRA AVT)
+    items = link_native_items(items)         # G4: news reports of a native CMS decision link to it
     items = validate_or_abort(items)   # QA gate: drop unusable items; abort on systemic corruption
     items = tag_topics(items)   # attach Follow-topic slugs to each item
     # HEOR lens removed: it was LLM-generated, which conflicts with the site's
