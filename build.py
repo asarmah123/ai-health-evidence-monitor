@@ -274,7 +274,11 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       provenance: a PROPOSED rule is "Consultation / policy" (materiality other, never a payment change); a final
 #       rule / NCD / LCD is "Payment / coverage". Materiality: Consultation / policy -> other (no existing item had
 #       that type with a decision type, so no existing output changes). News reports of a native decision link to it.
-TAXONOMY_VERSION = "2.66"
+# 2.67: (2026-12-08 H1) new materiality value `proposed_decision`: a formal body's proposal or consultation
+#       (evidence type Consultation / policy read at a Regulator or HTA / payer source, e.g. a PROPOSED CMS rule or a
+#       regulator's own consultation) is proposed_decision, never coverage_or_payment_change. The same type from
+#       any other source (press, news search) stays `other`. Gold has no Consultation / policy row: unchanged.
+TAXONOMY_VERSION = "2.67"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -2854,6 +2858,9 @@ def _payer_type(source, text):
 # Inputs: stage, source_type (body role), evidence_type, decision_type.
 #   1. not published (stage "(excluded)")                                     -> "" (no label)
 #   2. opinion (evidence_type Commentary / HTA perspective)                     -> news_commentary
+#   2b. a proposal or consultation (evidence_type Consultation / policy) FROM an official source (Regulator or
+#      HTA / payer), e.g. a PROPOSED CMS rule                                   -> proposed_decision (2.67)
+#      (never a decision; from any other source it is "other" at step 9)
 #   3. coverage / payment (decision_type Coverage, Payment / coding; or evidence_type Payment / coverage)
 #      FROM an official source (Regulator or HTA / payer)                       -> coverage_or_payment_change
 #   4. HTA output (decision_type HTA recommendation, or evidence_type HTA report) FROM an HTA / payer source
@@ -2876,10 +2883,11 @@ def _payer_type(source, text):
 MATERIALITY_LABEL = {"formal_regulatory_decision": "Formal regulatory decision",
                      "formal_hta_recommendation": "Formal HTA recommendation",
                      "coverage_or_payment_change": "Coverage or payment change",
+                     "proposed_decision": "Proposed decision / consultation",
                      "adoption_procurement": "Adoption / procurement", "new_evidence": "New evidence",
                      "news_commentary": "News / commentary", "other": "Other"}
 MATERIALITY_VALUES = ("formal_regulatory_decision", "formal_hta_recommendation", "coverage_or_payment_change",
-                      "adoption_procurement", "new_evidence", "news_commentary", "other")
+                      "proposed_decision", "adoption_procurement", "new_evidence", "news_commentary", "other")
 _MAT_OPINION_ET = {"Commentary", "HTA perspective"}
 _MAT_OFFICIAL_ST = {"Regulator", "HTA / payer"}      # the body's own channel (not trade press, news search, other)
 _MAT_COVERAGE_DT, _MAT_HTA_DT, _MAT_ADOPT_DT = {"Coverage", "Payment / coding"}, {"HTA recommendation"}, \
@@ -2897,9 +2905,10 @@ def materiality_from(stage, source_type, evidence_type, decision_type):
         return ""
     if evidence_type in _MAT_OPINION_ET:
         return "news_commentary"
-    if evidence_type == "Consultation / policy":
-        return "other"            # 2.66: a proposal or consultation (e.g. a proposed CMS rule) is never a decision
     official = source_type in _MAT_OFFICIAL_ST
+    if evidence_type == "Consultation / policy":
+        # 2.66 / 2.67: a proposal or consultation (e.g. a proposed CMS rule) is never a decision
+        return "proposed_decision" if official else "other"
     if decision_type in _MAT_COVERAGE_DT or evidence_type == "Payment / coverage":
         return "coverage_or_payment_change" if official else "news_commentary"
     if (decision_type in _MAT_HTA_DT or evidence_type == "HTA report") and source_type == "HTA / payer":

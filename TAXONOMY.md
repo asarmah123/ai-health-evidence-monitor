@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.66**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.67**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and lifecycle signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -62,11 +62,11 @@ How much weight the item's content carries.
 | **Healthcare relevance** (`healthcare_relevance`) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
 | **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence` |
-| **Materiality** (`materiality`, 2.63; rule 2.64) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
+| **Materiality** (`materiality`, 2.63; rule 2.64; 2.67) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `proposed_decision` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
 
 Facets are automated triage signals, not authoritative determinations, and may contain errors.
 
-**Materiality** says what kind of event an item reports. It is derived only from the stage, source type (body role), evidence type and decision type, first rule that applies: opinion (Commentary, HTA perspective) → `news_commentary`; a consultation or proposal (evidence type Consultation / policy, e.g. a PROPOSED CMS rule, 2.66) → `other`, never a decision; a coverage or payment decision (decision type Coverage or Payment / coding, or evidence type Payment / coverage) read at a regulator's or HTA / payer body's own source → `coverage_or_payment_change`; an HTA recommendation or HTA report read at an HTA / payer source → `formal_hta_recommendation`; procurement, a funding programme or a deployment read at a regulator's or HTA / payer body's own source → `adoption_procurement` (since 2.64, commentary about payment or deployment from the press, a news search or other publishers is `news_commentary`); a regulatory authorisation, guidance, rule / legislation or enforcement / safety action read at a regulator's own source → `formal_regulatory_decision` (the same event reported by the press is `news_commentary`); a study, trial, review, economic evaluation or a paper about HTA → `new_evidence`; news and company events → `news_commentary`; anything else (consultations, programmes, governance) → `other`. It is not a verdict on an item's impact.
+**Materiality** says what kind of event an item reports. It is derived only from the stage, source type (body role), evidence type and decision type, first rule that applies: opinion (Commentary, HTA perspective) → `news_commentary`; a consultation or proposal (evidence type Consultation / policy, e.g. a PROPOSED CMS rule or a regulator's own consultation) read at a regulator's or HTA / payer body's own source → `proposed_decision` (2.67; from the press or a news search it stays `other`), never a decision; a coverage or payment decision (decision type Coverage or Payment / coding, or evidence type Payment / coverage) read at a regulator's or HTA / payer body's own source → `coverage_or_payment_change`; an HTA recommendation or HTA report read at an HTA / payer source → `formal_hta_recommendation`; procurement, a funding programme or a deployment read at a regulator's or HTA / payer body's own source → `adoption_procurement` (since 2.64, commentary about payment or deployment from the press, a news search or other publishers is `news_commentary`); a regulatory authorisation, guidance, rule / legislation or enforcement / safety action read at a regulator's own source → `formal_regulatory_decision` (the same event reported by the press is `news_commentary`); a study, trial, review, economic evaluation or a paper about HTA → `new_evidence`; news and company events → `news_commentary`; anything else (consultations, programmes, governance) → `other`. It is not a verdict on an item's impact.
 
 ---
 
@@ -85,7 +85,7 @@ a macro-region:
 Named bodies are split by the decision they make: **regulator** (gates market authorisation) ·
 **HTA / payer** (gates reimbursement) · **professional society** (sets standards, no binding
 decision). Matched by source and, for distinctive acronyms only, free text. NHS England's own channel counts as HTA / payer (England's payer / commissioner, 2.65); DHSC is
-government policy (source type Other), never a formal decision. Native CMS sources (2.66: IPPS / OPPS / PFS rule sections from the Federal Register API, Medicare Coverage Database NCDs / LCDs) are HTA / payer; a final rule, NCD or LCD is Payment / coverage, a proposed rule is Consultation / policy. A news report of the same decision links to the native item (`native_ref`, last export column) and never leads the featured slot.
+government policy (source type Other), never a formal decision. Native CMS sources (2.66: IPPS / OPPS / PFS rule sections from the Federal Register API, Medicare Coverage Database NCDs / LCDs) are HTA / payer; a final rule, NCD or LCD is Payment / coverage, a proposed rule is Consultation / policy (materiality `proposed_decision`, 2.67). A news report of the same decision links to the native item (`native_ref`, last export column) and never leads the featured slot.
 
 ---
 

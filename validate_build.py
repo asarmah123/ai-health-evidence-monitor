@@ -145,7 +145,8 @@ _COHERENCE_RULES = (
 )
 _STRENGTH_VOCAB = {"Primary evidence", "Secondary evidence", "Policy signal", "Market signal", "Commentary"}
 _MATERIALITY_VOCAB = {"", "news_commentary", "new_evidence", "formal_regulatory_decision", "formal_hta_recommendation",
-                      "coverage_or_payment_change", "adoption_procurement", "other"}          # taxonomy 2.63
+                      "coverage_or_payment_change", "adoption_procurement", "proposed_decision",
+                      "other"}                                                           # taxonomy 2.63 / 2.67
 _RELEVANCE_VOCAB = {"Direct clinical", "Healthcare operations", "Biomedical research", "Adjacent AI", "General AI"}
 _MODALITY_VOCAB = {"", "Imaging AI", "Generative AI / LLM", "Clinical decision support", "Digital therapeutic",
                    "Predictive ML", "Remote monitoring", "Robotics", "Drug discovery AI"}

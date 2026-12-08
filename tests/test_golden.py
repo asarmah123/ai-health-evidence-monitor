@@ -4228,7 +4228,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4284,7 +4284,8 @@ def test_materiality_rules():
         (("industry", "Other", "Deployment", ""), "news_commentary"),
         (("access", "HTA / payer", "Market access", "Procurement"), "adoption_procurement"),
         (("access", "Regulator", "Market access", "Funding programme"), "adoption_procurement"),
-        (("regulation", "Regulator", "Consultation / policy", ""), "other"),
+        (("regulation", "Regulator", "Consultation / policy", ""), "proposed_decision"),     # 2.67
+        (("regulation", "Industry press", "Consultation / policy", ""), "other"),
         (("regulation", "Other", "AI governance", ""), "other"),
         (("access", "Other", "Market access", "Unknown"), "other"),
         (("(excluded)", "Journal / evidence", "Commentary", ""), ""),
@@ -4293,7 +4294,7 @@ def test_materiality_rules():
         assert m(*args) == want, (args, m(*args), want)
     assert set(build.MATERIALITY_VALUES) == {"news_commentary", "new_evidence", "formal_regulatory_decision",
                                              "formal_hta_recommendation", "coverage_or_payment_change",
-                                             "adoption_procurement", "other"}
+                                             "adoption_procurement", "proposed_decision", "other"}
 
 
 def test_materiality_on_items_filter_and_export_last_column():
@@ -4461,7 +4462,7 @@ def test_cms_proposed_rule_items_are_never_a_payment_change():
     sep = its["CMS FY2027 IPPS proposed rule: NTAP proposal for SepsisScout Flagging Device"]
     assert sep["fr_doc_type"] == "proposed" and sep["decision_text"].startswith("Proposed: approve NTAP for FY 2027")
     got = build.classify_for_eval(dict(sep, declared_layer="access"))
-    assert got["evidence_type"] == "Consultation / policy" and got["materiality"] == "other", got
+    assert got["evidence_type"] == "Consultation / policy" and got["materiality"] == "proposed_decision", got
     final = {i["title"]: i for i in _cms_items()}["CMS FY2027 IPPS final rule: NTAP decision for SepsisScout Flagging Device"]
     got = build.classify_for_eval(dict(final, declared_layer="access"))
     assert got["stage"] == "access" and got["source_type"] == "HTA / payer", got
@@ -4689,8 +4690,45 @@ def test_cms_ai_test_reads_sentences_about_the_technology_not_asides():
                                      "brain electrical activity, computer-aided semiologic analysis).")
     assert _CN.ai_describes("DeepView AI System", "")
 
-def test_taxonomy_bumped_to_2_66_for_native_cms_rules():
-    assert build.TAXONOMY_VERSION == "2.66"
+def test_proposed_decision_materiality_for_formal_proposals_in_filter_and_export():
+    # H1 (2.67): a formal body's proposal / consultation (evidence type Consultation / policy read at a Regulator or
+    # HTA / payer source, e.g. a PROPOSED CMS rule) is `proposed_decision`: never coverage_or_payment_change
+    m = build.materiality_from
+    assert m("access", "HTA / payer", "Consultation / policy", "Payment / coding") == "proposed_decision"
+    assert m("access", "HTA / payer", "Consultation / policy", "Coverage") == "proposed_decision"
+    assert m("regulation", "Regulator", "Consultation / policy", "") == "proposed_decision"
+    assert m("regulation", "Google News", "Consultation / policy", "") == "other"      # reported, not the body's own
+    assert m("access", "HTA / payer", "Payment / coverage", "Payment / coding") == "coverage_or_payment_change"
+    assert build.MATERIALITY_LABEL["proposed_decision"] == "Proposed decision / consultation"
+    assert "proposed_decision" in validate_build._MATERIALITY_VOCAB
+    html = _fx("cms_ipps_final_synthetic.html").replace("we are finalizing our proposal to approve",
+                                                        "we are proposing to approve")
+    doc = dict(_IPPS_DOC, type="Proposed Rule", publication_date="2026-04-14", document_number="2026-00003")
+    prop = [dict(i, layer="access") for i in _cms_items(doc, html)]
+    items, o = _pipeline()
+    items = items + build.apply_classification_refiners(prop)
+    for i in items:
+        i.setdefault("stype", build.source_type(i))
+        i["etype"], i["strength"] = build.classify_evidence(i)
+        i["decision_type"], i["payer_type"] = build.access_facets(i)
+        i["materiality"] = build.materiality(i)
+    assert {i["materiality"] for i in items if i.get("native_payer")} == {"proposed_decision"}
+    import json as _j
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []}, o=o)
+        build.write_export(items)
+        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        js = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
+    finally:
+        build.DOCS = saved
+    assert '<option value="proposed_decision">Proposed decision / consultation</option>' in page
+    assert {r["materiality"] for r in js["items"] if r["title"].startswith("CMS FY2027 IPPS proposed")} ==         {"proposed_decision"}
+
+
+def test_taxonomy_bumped_to_2_67_for_proposed_decision():
+    assert build.TAXONOMY_VERSION == "2.67"
 
 
 if __name__ == "__main__":
