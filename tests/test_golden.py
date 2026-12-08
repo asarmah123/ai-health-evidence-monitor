@@ -4220,8 +4220,28 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 # A deterministic label for how material an item is, derived ONLY from fields the build already sets (stage,
 # evidence_type, decision_type): news_commentary | new_evidence | formal_regulatory_decision |
 # formal_hta_recommendation | coverage_or_payment_change | adoption_procurement | other.
-def test_taxonomy_bumped_to_2_64():
-    assert build.TAXONOMY_VERSION == "2.64"       # 2.64: coverage/payment and adoption need a non-news source
+def test_taxonomy_bumped_to_2_65():
+    # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner
+    assert build.TAXONOMY_VERSION == "2.65"
+
+
+def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
+    """G2 (2026-12-08): NHS England's own channel is a payer / commissioner body, so its own items can be formal
+    coverage or adoption under the materiality rules. DHSC is government policy and never formal. A Google-News
+    item is still typed by its publisher only."""
+    nhse = {"source": "NHS England — GOV.UK (primary)", "url": "https://www.gov.uk/government/news/x", "layer": "access"}
+    dhsc = {"source": "DHSC — GOV.UK (primary)", "url": "https://www.gov.uk/government/news/y", "layer": "regulation"}
+    gn = {"source": "NHS England", "url": "https://news.google.com/rss/articles/CBMz", "gnews": True, "layer": "access"}
+    assert build.source_type(nhse) == "HTA / payer"
+    assert build.source_type(dhsc) == "Other"
+    assert build.source_type(gn) == "Other"
+    m = build.materiality_from
+    assert m("access", build.source_type(nhse), "Market access", "Procurement") == "adoption_procurement"
+    assert m("access", build.source_type(nhse), "Payment / coverage", "Coverage") == "coverage_or_payment_change"
+    assert m("regulation", build.source_type(dhsc), "Regulatory guidance", "") == "news_commentary"   # never formal
+    assert m("access", build.source_type(dhsc), "Market access", "Procurement") == "news_commentary"
+    assert dict(build._body_role_counts([dict(nhse, title="NHS England AI procurement", summary="")]))["payer"] \
+        == [("NHS England", 1)]
 
 
 def test_materiality_rules():

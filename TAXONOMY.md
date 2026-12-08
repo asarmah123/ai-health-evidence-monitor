@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.64**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.65**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and lifecycle signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -84,7 +84,8 @@ a macro-region:
 
 Named bodies are split by the decision they make: **regulator** (gates market authorisation) ·
 **HTA / payer** (gates reimbursement) · **professional society** (sets standards, no binding
-decision). Matched by source and, for distinctive acronyms only, free text.
+decision). Matched by source and, for distinctive acronyms only, free text. NHS England's own channel counts as HTA / payer (England's payer / commissioner, 2.65); DHSC is
+government policy (source type Other), never a formal decision.
 
 ---
 

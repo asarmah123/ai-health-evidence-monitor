@@ -264,7 +264,10 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # 2.64: (2026-12-08 decision 2) materiality: coverage_or_payment_change and adoption_procurement need a non-news
 #       source (Regulator or HTA / payer), the same rule as "formal"; commentary about payment or deployment is
 #       news_commentary. Only the materiality facet changes; gold expect_materiality updated to follow.
-TAXONOMY_VERSION = "2.64"
+# 2.65: (2026-12-08 G2) NHS England's own channel is typed "HTA / payer" (payer / commissioner) and counted as a
+#       payer body, so its own coverage / procurement items can be coverage_or_payment_change / adoption_procurement.
+#       DHSC stays "Other". The feed-log has no NHS England row, so no logged materiality changes; gold unchanged.
+TAXONOMY_VERSION = "2.65"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -2600,6 +2603,8 @@ BODY_ROLE = {
     "RedETS": "payer", "Amgros": "payer", "NoMA": "payer", "Fimea": "regulator",
     # Latin America — ANVISA/COFEPRIS/ANMAT authorise; CONITEC assesses/covers
     "ANVISA": "regulator", "COFEPRIS": "regulator", "ANMAT": "regulator", "CONITEC": "payer",
+    # England's commissioner (2.65): matched by SOURCE only (not in SAFE_TEXT_BODIES)
+    "NHS England": "payer",
     # professional societies & HTA networks (no binding decisions)
     "ISPOR": "professional", "HTAi": "professional", "INAHTA": "professional",
 }
@@ -2623,7 +2628,10 @@ _ST_REGULATOR = ("FDA", "EMA", "MHRA", "Federal Register", "PMDA", "NMPA", "TGA"
                  "ANVISA", "COFEPRIS", "ANMAT")
 _ST_PAYER = ("CMS", "NICE", "G-BA", "IQWiG", "HAS", "BfArM", "CADTH", "PBAC", "MSAC",
              "HIRA", "NECA", "AIFA", "TLV", "Zorginstituut", "HITAP", "ACE", "ICER", "NHSA",
-             "KCE", "NCPE", "HIQA", "AOTMiT", "RedETS", "Amgros", "NoMA", "Fimea", "CONITEC")
+             "KCE", "NCPE", "HIQA", "AOTMiT", "RedETS", "Amgros", "NoMA", "Fimea", "CONITEC",
+             # 2.65 (2026-12-08 G2): NHS England is England's payer / commissioner. DHSC stays "Other" (government
+             # policy, never a formal decision). A Google-News item is still typed by its publisher only.
+             "NHS England")
 _ST_JOURNAL = ("PubMed", "NEJM", "Lancet", "Nature", "npj", "JAMIA", "JAMA", "BMJ",
                "Cochrane", "Health Affairs", "Value in Health", "PharmacoEconomics", "Ground Truths")
 _ST_INDUSTRY = ("STAT", "Endpoints", "Fierce", "MedTech", "MassDevice", "MobiHealth")
