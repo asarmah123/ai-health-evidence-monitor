@@ -4773,6 +4773,24 @@ def test_proposed_decision_materiality_for_formal_proposals_in_filter_and_export
     assert {r["materiality"] for r in js["items"] if r["title"].startswith("CMS FY2027 IPPS proposed")} ==         {"proposed_decision"}
 
 
+def test_ai_phrase_only_inside_a_quoted_billing_code_descriptor_does_not_qualify():
+    # decision 2 (2026-12-08): a code descriptor quoted in a CMS sentence is the code's wording, not CMS describing the
+    # technology or the policy; quoted words elsewhere (an applicant's own phrase) still count
+    d = _CN.ai_describes
+    assert not d("PathScan", "The CPT code descriptor for PathScan reads “image analysis with artificial "
+                             "intelligence.”")
+    assert not d("PathScan", 'The descriptor for the PathScan code cites "image analysis with artificial intelligence".')
+    assert d("PathScan", "The applicant stated that PathScan uses “artificial intelligence” to grade slides.")
+    html = ('<h3 id="h-1">c. SaMS Analyses Performed on Laboratory Tests</h3>'
+            "<p>The descriptor cites “image analysis with artificial intelligence,” which we believe is similar "
+            "to other SaMS laboratory analyses of existing images or slides. We are finalizing our proposal to assign "
+            "any new SaMS analyses performed on laboratory tests to the clinical laboratory fee schedule.</p>"
+            '<h3 id="h-2">d. Other</h3><p>x</p>')
+    assert _CN.items_from_rule(_OPPS_DOC, html, _CMS_RULES_SRC) == []
+    ok = html.replace("The descriptor cites", "Many of these analyses use artificial intelligence. The descriptor cites")
+    assert len(_CN.items_from_rule(_OPPS_DOC, ok, _CMS_RULES_SRC)) == 1
+
+
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
     # reuse the cached extraction and download nothing but the listing
