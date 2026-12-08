@@ -666,7 +666,7 @@
    "expect_strength": "Policy signal",
    "expect_decision_type": "Unknown",
    "expect_payer_type": "Unknown",
-   "expect_materiality": "coverage_or_payment_change"
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "MORA Cure for Knee Osteoarthritis With Anterior Knee Pain",
@@ -726,7 +726,7 @@
    "expect_strength": "Policy signal",
    "expect_decision_type": "Payment / coding",
    "expect_payer_type": "National payer",
-   "expect_materiality": "coverage_or_payment_change"
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "DIAGNOS Receives Saudi FDA Medical Device License for CARA System, Bringing AI-Assisted Retinal Image Analysis to Saudi Arabia",

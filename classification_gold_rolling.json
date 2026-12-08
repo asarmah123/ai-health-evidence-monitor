@@ -85,7 +85,7 @@
    "expect_strength": "Policy signal",
    "expect_decision_type": "Unknown",
    "expect_payer_type": "Unknown",
-   "expect_materiality": "coverage_or_payment_change"
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Medicare approves new technology add-on payment for inpatient radiology AI solution",
@@ -105,7 +105,7 @@
    "expect_strength": "Policy signal",
    "expect_decision_type": "Payment / coding",
    "expect_payer_type": "National payer",
-   "expect_materiality": "coverage_or_payment_change"
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "The Week in Health: AI, Regulation, and Infrastructure",
@@ -224,7 +224,7 @@
    "expect_strength": "Policy signal",
    "expect_decision_type": "Unknown",
    "expect_payer_type": "Unknown",
-   "expect_materiality": "coverage_or_payment_change"
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Bayesian Health's FDA-Cleared Continuous AI Sepsis Monitor Approved for Medicare New Technology Add-on Payment (NTAP)",

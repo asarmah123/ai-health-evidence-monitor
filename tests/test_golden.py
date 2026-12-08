@@ -4088,8 +4088,8 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 # A deterministic label for how material an item is, derived ONLY from fields the build already sets (stage,
 # evidence_type, decision_type): news_commentary | new_evidence | formal_regulatory_decision |
 # formal_hta_recommendation | coverage_or_payment_change | adoption_procurement | other.
-def test_taxonomy_bumped_to_2_63():
-    assert build.TAXONOMY_VERSION == "2.63"
+def test_taxonomy_bumped_to_2_64():
+    assert build.TAXONOMY_VERSION == "2.64"       # 2.64: coverage/payment and adoption need a non-news source
 
 
 def test_materiality_rules():
@@ -4112,12 +4112,20 @@ def test_materiality_rules():
         (("regulation", "Regulator", "Rule / legislation", ""), "formal_regulatory_decision"),
         (("access", "HTA / payer", "Market access", "HTA recommendation"), "formal_hta_recommendation"),
         (("access", "Other", "Market access", "HTA recommendation"), "other"),          # reported, not read at source
-        (("access", "Industry press", "Payment / coverage", "Unknown"), "coverage_or_payment_change"),
-        (("access", "Industry press", "Industry news", "Coverage"), "coverage_or_payment_change"),
+        # 2.64 (decision 2): coverage/payment and adoption need a non-news source, as "formal" does; commentary
+        # about payment or deployment (trade press, a news search, a podcast) is news_commentary
+        (("access", "Industry press", "Payment / coverage", "Unknown"), "news_commentary"),
+        (("access", "Industry press", "Industry news", "Coverage"), "news_commentary"),
+        (("access", "Other", "Payment / coverage", "Payment / coding"), "news_commentary"),     # CMS via news search
         (("access", "HTA / payer", "Market access", "Payment / coding"), "coverage_or_payment_change"),
-        (("access", "Industry press", "Industry news", "Procurement"), "adoption_procurement"),
-        (("access", "Other", "Market access", "Funding programme"), "adoption_procurement"),
-        (("industry", "Industry press", "Deployment", ""), "adoption_procurement"),
+        (("access", "HTA / payer", "Payment / coverage", "Coverage"), "coverage_or_payment_change"),
+        (("access", "Regulator", "Payment / coverage", "Payment / coding"), "coverage_or_payment_change"),
+        (("access", "Industry press", "Industry news", "Procurement"), "news_commentary"),
+        (("access", "Other", "Market access", "Funding programme"), "news_commentary"),
+        (("industry", "Industry press", "Deployment", ""), "news_commentary"),
+        (("industry", "Other", "Deployment", ""), "news_commentary"),
+        (("access", "HTA / payer", "Market access", "Procurement"), "adoption_procurement"),
+        (("access", "Regulator", "Market access", "Funding programme"), "adoption_procurement"),
         (("regulation", "Regulator", "Consultation / policy", ""), "other"),
         (("regulation", "Other", "AI governance", ""), "other"),
         (("access", "Other", "Market access", "Unknown"), "other"),

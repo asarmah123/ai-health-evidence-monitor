@@ -261,7 +261,10 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       materiality_from). Shown on each item, filterable, last column of the CSV/JSON export. Frozen + rolling gold
 #       carry expect_materiality only where it follows from the already-reviewed labels (graded sparse); no
 #       existing label changes.
-TAXONOMY_VERSION = "2.63"
+# 2.64: (2026-12-08 decision 2) materiality: coverage_or_payment_change and adoption_procurement need a non-news
+#       source (Regulator or HTA / payer), the same rule as "formal"; commentary about payment or deployment is
+#       news_commentary. Only the materiality facet changes; gold expect_materiality updated to follow.
+TAXONOMY_VERSION = "2.64"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -2836,11 +2839,14 @@ def _payer_type(source, text):
 #   1. not published (stage "(excluded)")                                     -> "" (no label)
 #   2. opinion (evidence_type Commentary / HTA perspective)                     -> news_commentary
 #   3. coverage / payment (decision_type Coverage, Payment / coding; or evidence_type Payment / coverage)
-#                                                                               -> coverage_or_payment_change
+#      FROM an official source (Regulator or HTA / payer)                       -> coverage_or_payment_change
 #   4. HTA output (decision_type HTA recommendation, or evidence_type HTA report) FROM an HTA / payer source
 #                                                                               -> formal_hta_recommendation
 #      (an "HTA report" type from a journal is a paper ABOUT HTA: new_evidence at step 7)
-#   5. adoption (decision_type Procurement, Funding programme; or evidence_type Deployment) -> adoption_procurement
+#   5. adoption (decision_type Procurement, Funding programme; or evidence_type Deployment) FROM an official source
+#                                                                               -> adoption_procurement
+#      (2.64, decision 2026-12-08: steps 3 and 5 need a non-news source, the same rule as "formal" at steps 4 and
+#      6; commentary about payment or deployment from the press, a news search or a podcast is news_commentary)
 #   6. regulator act (evidence_type Regulatory authorisation, Regulatory guidance, Rule / legislation,
 #      Enforcement / safety) FROM a Regulator source                            -> formal_regulatory_decision
 #      ("formal" means read at the official source: the same event reported by the press or a law firm, or a
@@ -2859,6 +2865,7 @@ MATERIALITY_LABEL = {"formal_regulatory_decision": "Formal regulatory decision",
 MATERIALITY_VALUES = ("formal_regulatory_decision", "formal_hta_recommendation", "coverage_or_payment_change",
                       "adoption_procurement", "new_evidence", "news_commentary", "other")
 _MAT_OPINION_ET = {"Commentary", "HTA perspective"}
+_MAT_OFFICIAL_ST = {"Regulator", "HTA / payer"}      # the body's own channel (not trade press, news search, other)
 _MAT_COVERAGE_DT, _MAT_HTA_DT, _MAT_ADOPT_DT = {"Coverage", "Payment / coding"}, {"HTA recommendation"}, \
     {"Procurement", "Funding programme"}
 _MAT_REG_ET = {"Regulatory authorisation", "Regulatory guidance", "Rule / legislation", "Enforcement / safety"}
@@ -2874,12 +2881,13 @@ def materiality_from(stage, source_type, evidence_type, decision_type):
         return ""
     if evidence_type in _MAT_OPINION_ET:
         return "news_commentary"
+    official = source_type in _MAT_OFFICIAL_ST
     if decision_type in _MAT_COVERAGE_DT or evidence_type == "Payment / coverage":
-        return "coverage_or_payment_change"
+        return "coverage_or_payment_change" if official else "news_commentary"
     if (decision_type in _MAT_HTA_DT or evidence_type == "HTA report") and source_type == "HTA / payer":
         return "formal_hta_recommendation"
     if decision_type in _MAT_ADOPT_DT or evidence_type == "Deployment":
-        return "adoption_procurement"
+        return "adoption_procurement" if official else "news_commentary"
     if evidence_type in _MAT_REG_ET and source_type == "Regulator":
         return "formal_regulatory_decision"
     if evidence_type in _MAT_EVIDENCE_ET:
