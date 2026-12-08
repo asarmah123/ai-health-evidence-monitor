@@ -144,6 +144,8 @@ _COHERENCE_RULES = (
      "C05_heor_misplaced", "HEOR/value item outside the HEOR stage"),
 )
 _STRENGTH_VOCAB = {"Primary evidence", "Secondary evidence", "Policy signal", "Market signal", "Commentary"}
+_MATERIALITY_VOCAB = {"", "news_commentary", "new_evidence", "formal_regulatory_decision", "formal_hta_recommendation",
+                      "coverage_or_payment_change", "adoption_procurement", "other"}          # taxonomy 2.63
 _RELEVANCE_VOCAB = {"Direct clinical", "Healthcare operations", "Biomedical research", "Adjacent AI", "General AI"}
 _MODALITY_VOCAB = {"", "Imaging AI", "Generative AI / LLM", "Clinical decision support", "Digital therapeutic",
                    "Predictive ML", "Remote monitoring", "Robotics", "Drug discovery AI"}
@@ -583,7 +585,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             for field, vocab, code in (("strength", _STRENGTH_VOCAB, "F01_strength_vocab"),
                                        ("relevance", _RELEVANCE_VOCAB, "F02_relevance_vocab"),
                                        ("modality", _MODALITY_VOCAB, "F03_modality_vocab"),
-                                       ("maturity_lab", _MATURITY_VOCAB, "F04_maturity_vocab")):
+                                       ("maturity_lab", _MATURITY_VOCAB, "F04_maturity_vocab"),
+                                       ("materiality", _MATERIALITY_VOCAB, "F05_materiality_vocab")):
                 v = i.get(field)
                 if v is not None and v not in vocab:
                     R.err("Evidence", code, f"Item {field} is not a selectable filter option",
@@ -883,7 +886,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 ("strength", "expect_strength", True, 0.95),
                 ("region", "expect_region", False, 0.90),
                 ("decision_type", "expect_decision_type", False, 0.90),
-                ("payer_type", "expect_payer_type", False, 0.90))
+                ("payer_type", "expect_payer_type", False, 0.90),
+                ("materiality", "expect_materiality", False, 0.90))     # 2.63
         tot = {d[0]: 0 for d in DIMS}
         ok = {d[0]: 0 for d in DIMS}
         miss = {d[0]: [] for d in DIMS}

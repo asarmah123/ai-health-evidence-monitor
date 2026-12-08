@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.52**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.63**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and lifecycle signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -62,8 +62,11 @@ How much weight the item's content carries.
 | **Healthcare relevance** (`healthcare_relevance`) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
 | **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence` |
+| **Materiality** (`materiality`, 2.63) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
 
 Facets are automated triage signals, not authoritative determinations, and may contain errors.
+
+**Materiality** says what kind of event an item reports. It is derived only from the stage, source type (body role), evidence type and decision type, first rule that applies: opinion (Commentary, HTA perspective) → `news_commentary`; a coverage or payment decision (decision type Coverage or Payment / coding, or evidence type Payment / coverage) → `coverage_or_payment_change`; an HTA recommendation or HTA report read at an HTA / payer source → `formal_hta_recommendation`; procurement, a funding programme or a deployment → `adoption_procurement`; a regulatory authorisation, guidance, rule / legislation or enforcement / safety action read at a regulator's own source → `formal_regulatory_decision` (the same event reported by the press is `news_commentary`); a study, trial, review, economic evaluation or a paper about HTA → `new_evidence`; news and company events → `news_commentary`; anything else (consultations, programmes, governance) → `other`. It is not a verdict on an item's impact.
 
 ---
 

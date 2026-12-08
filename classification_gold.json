@@ -21,7 +21,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Berry Street merges with India-based Healthify to expand AI metabolic care",
@@ -35,7 +36,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "FDA adds two behavioral health firms to TEMPO pilot",
@@ -49,7 +51,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Industry Voices—Hospital AI committees are asking the wrong privacy question",
@@ -63,7 +66,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Weekly Rundown: Expressable joins Amazon's health conditions program; Function launches data connector for AI platforms",
@@ -77,7 +81,8 @@
    "expect_evidence_type": "Product launch",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Epic's Seth Howard on leadership changes and the company's vision to power AI across the health system",
@@ -91,7 +96,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "How can wearables be used in clinical trials? FDA outlines best practices",
@@ -105,7 +111,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Siemens Healthineers, Philips awarded ARPA-H funds for stroke robots",
@@ -119,7 +126,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Designing a Robust LLM-Based Evaluation System for Agentic AI in Drug Discovery Through Human Alignment",
@@ -133,7 +141,8 @@
    "expect_evidence_type": "Preprint",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "PerturbRx: Learning Treatment-Conditioned Latent Transitions for Patient Drug Response Prediction",
@@ -147,7 +156,8 @@
    "expect_evidence_type": "Preprint",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Ant Group upgrades doctor app with AI",
@@ -161,7 +171,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "STAT+: How health systems are embracing chatbots to query and summarize patient records",
@@ -175,7 +186,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Try first, evaluate later: How the FDA is approaching digital health devices",
@@ -189,7 +201,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Epic's AI push overlaps with health tech startups",
@@ -203,7 +216,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Fierce Healthcare Fundraising Tracker '26: MaxQ Medical lands $31.5M; Happy Health buoyed by $75M round",
@@ -217,7 +231,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Bioptimus, Cancer Research Horizons partner on AI cancer model",
@@ -231,7 +246,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Nagoya University spin-off seeks Japan approval for AI pancreatic cancer test",
@@ -245,7 +261,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "STAT+: What Epic did — and didn’t — say about AI at its annual meeting",
@@ -259,7 +276,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Introducing ChatGPT for Teens: Built for learning, backed by protections",
@@ -273,7 +291,8 @@
    "expect_evidence_type": "News",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "R1 to acquire Humata Health and more digital health news",
@@ -287,7 +306,8 @@
    "expect_evidence_type": "Acquisition",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Opportunity #2 - AI can democratise HTA and the negotiations must not squander it",
@@ -301,7 +321,8 @@
    "expect_evidence_type": "HTA perspective",
    "expect_strength": "Commentary",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Medicare Platform secures $50M to scale AI ACO platform",
@@ -315,7 +336,8 @@
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Does Data Preprocessing Affect Tree-Based Super Learners? An Investigation of Ensemble Optimization and Oracle Properties in Clinical Classification.",
@@ -329,7 +351,8 @@
    "expect_evidence_type": "Preprint",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Labeling and Disclosure of AI-generated Mental Health Content on TikTok",
@@ -343,7 +366,8 @@
    "expect_evidence_type": "Preprint",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "WISE-Screen: A Smartphone-Based Analytical Framework for Automated ASD Screening and Phenotyping via High-Fidelity Eye-tracking",
@@ -357,7 +381,8 @@
    "expect_evidence_type": "Preprint",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "The association between at-home exercise digital metrics and ALS disease progression in lower limbs",
@@ -371,7 +396,8 @@
    "expect_evidence_type": "Preprint",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "AI Healthcare: A Trillion-Yuan Track – Key Market Leaders, Growth Trends & Industry Race Insights",
@@ -385,7 +411,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Digital Pathology and AI for Liver Outcomes in MASLD",
@@ -399,7 +426,8 @@
    "expect_evidence_type": "Trial registry",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Artificial Intelligence-Supported Individualized Discharge Education After Coronary Artery Bypass Grafting",
@@ -413,7 +441,8 @@
    "expect_evidence_type": "Trial registry",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Research on a Machine Learning-Based Predictive Model for Difficult Intubation Using Specific Vocal Characteristics",
@@ -427,7 +456,8 @@
    "expect_evidence_type": "Trial registry",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Deep-learning Predictors of Abdominal Aortic Aneurysm Enlargement in Type II Endoleaks After Endovascular Aortic Repair: The RADAR Study",
@@ -441,7 +471,8 @@
    "expect_evidence_type": "Trial registry",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "AI-Adaptive AR Training for Balance and Falls Prevention in Older Adults",
@@ -455,7 +486,8 @@
    "expect_evidence_type": "Trial registry",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "AI-Assisted Novel rbcDNA Detection for Early Gastric Cancer Diagnosis",
@@ -469,7 +501,8 @@
    "expect_evidence_type": "Trial registry",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "A Digital Therapeutic Platform for Swallowing and Drooling Problems in Parkinson's",
@@ -483,7 +516,8 @@
    "expect_evidence_type": "Trial registry",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Algorithms-Based Monitoring of Vaccine Coverage in Chronic-Disease Cohorts: A Population-Based Evaluation of Regional Immunization Policy in Emilia-Romagna, Italy.",
@@ -497,7 +531,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Ghana, China push AI innovation in healthcare",
@@ -511,7 +546,8 @@
    "expect_evidence_type": "Market access",
    "expect_strength": "Policy signal",
    "expect_decision_type": "Unknown",
-   "expect_payer_type": "Unknown"
+   "expect_payer_type": "Unknown",
+   "expect_materiality": "other"
   },
   {
    "title": "Systematic assessment of the medical utility of radiology and diagnostic Artificial Intelligence in fracture detection (SAMURAI-fracture): a protocol for a multicentre cluster-randomised controlled trial.",
@@ -525,7 +561,8 @@
    "expect_evidence_type": "RCT",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "NICE Listens: hearing the public’s views on AI in health and care",
@@ -539,7 +576,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "The Economic Imperative for an AI Productivity Index in Healthcare: Beyond Clinical Promise to Fiscal Accountability.",
@@ -553,7 +591,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Clinical Laboratory Terminology Standardization for Semantic Interoperability Using a Large Language Model-Based Agent: Methodological Study.",
@@ -567,7 +606,8 @@
    "expect_evidence_type": "Methodology",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "[Reporter's Notebook] In Korea, medical AI approval outpaces reimbursement",
@@ -595,7 +635,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Recon: FDA releases draft guidance on gen AI-enabled devices; Industry warns Germany must reform drug pricing",
@@ -609,7 +650,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Bulgaria lags on digital therapeutics as reimbursement rules stall",
@@ -623,7 +665,8 @@
    "expect_evidence_type": "Payment / coverage",
    "expect_strength": "Policy signal",
    "expect_decision_type": "Unknown",
-   "expect_payer_type": "Unknown"
+   "expect_payer_type": "Unknown",
+   "expect_materiality": "coverage_or_payment_change"
   },
   {
    "title": "MORA Cure for Knee Osteoarthritis With Anterior Knee Pain",
@@ -637,7 +680,8 @@
    "expect_evidence_type": "Trial registry",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "\"If it's going to be, it's up to me. . .\": Health-related coaching, personal responsibility, empowerment, digital health, and the expanding practice of ADHD care.",
@@ -651,7 +695,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Frost & Sullivan White Paper Marks a Turning Point for Medical Imaging AI: Imagecore Leads the Development of the Digital and Intelligent Medical Imaging Ecosystem in the AGI Era",
@@ -665,7 +710,8 @@
    "expect_evidence_type": "Market access",
    "expect_strength": "Policy signal",
    "expect_decision_type": "Unknown",
-   "expect_payer_type": "Unknown"
+   "expect_payer_type": "Unknown",
+   "expect_materiality": "other"
   },
   {
    "title": "Medicare approves new technology add-on payment for inpatient radiology AI solution",
@@ -679,7 +725,8 @@
    "expect_evidence_type": "Payment / coverage",
    "expect_strength": "Policy signal",
    "expect_decision_type": "Payment / coding",
-   "expect_payer_type": "National payer"
+   "expect_payer_type": "National payer",
+   "expect_materiality": "coverage_or_payment_change"
   },
   {
    "title": "DIAGNOS Receives Saudi FDA Medical Device License for CARA System, Bringing AI-Assisted Retinal Image Analysis to Saudi Arabia",
@@ -693,7 +740,8 @@
    "expect_evidence_type": "Regulatory authorisation",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "The Week in Health: AI, Regulation, and Infrastructure",
@@ -707,7 +755,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "From Breakthrough to Follow-Through-A Public Health Agenda for AI.",
@@ -721,7 +770,8 @@
    "expect_evidence_type": "Methodology",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Reframing risk management for AI-enabled medical devices: A dual-layer risk governance framework.",
@@ -735,7 +785,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Enabling QALY Estimation in Mental Health Interventions: Mapping the Health of the Nation Outcome Scales onto the EQ-5D-5L.",
@@ -749,7 +800,8 @@
    "expect_evidence_type": "Economic evaluation",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "South Korea certifies top AI digital medical device companies to speed approvals - CHOSUNBIZ",
@@ -763,7 +815,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Drug Discovery's Blind Spot: Why Organoid-Artificial Intelligence Convergence Demands Integrated Governance.",
@@ -777,7 +830,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "The daily dose: Early usability of an LLM tool for patient summaries and trial matching in radiation oncology.",
@@ -791,7 +845,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Addressing antimicrobial resistance: Current challenges, emerging strategies, and an AI-powered, community-driven approach.",
@@ -805,7 +860,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "A life-cycle approach to digital health technology assessment.",
@@ -819,7 +875,8 @@
    "expect_evidence_type": "HTA report",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Datasea Expands Acoustic AI Healthcare Robot Partnership To Accelerate Commercial Deployment",
@@ -833,7 +890,8 @@
    "expect_evidence_type": "Market access",
    "expect_strength": "Policy signal",
    "expect_decision_type": "Unknown",
-   "expect_payer_type": "Unknown"
+   "expect_payer_type": "Unknown",
+   "expect_materiality": "other"
   },
   {
    "title": "MHRA clarifies how existing medical device law applies to AVT",
@@ -847,7 +905,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "General Hospital of Mexico Launches AI Research Center",
@@ -861,7 +920,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Digital health solutions for chronic disease physical activity management: wearable devices, artificial intelligence, and public health implementation.",
@@ -875,7 +935,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Digital Monitoring and Chronic Pain Trajectories in Patients Receiving Tertiary Pain Care.",
@@ -889,7 +950,8 @@
    "expect_evidence_type": "Journal study",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "When machines misread science: creating guardrails for human and AI interpretation of biomedical research",
@@ -903,7 +965,8 @@
    "expect_evidence_type": "Methodology",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Delays between CE mark and FDA regulatory approval of AI-enabled software for radiology",
@@ -917,7 +980,8 @@
    "expect_evidence_type": "Methodology",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Implementing telemedicine under polycrisis: a mixed-methods case study from Myanmar using the RE-AIM framework",
@@ -931,7 +995,8 @@
    "expect_evidence_type": "Journal study",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Integrative metabolic and inflammatory phenotyping identifies cancer cachexia independent of weight history",
@@ -945,7 +1010,8 @@
    "expect_evidence_type": "Journal study",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Building safer clinical agents: the case for residency-level benchmarks in medical artificial intelligence.",
@@ -959,7 +1025,8 @@
    "expect_evidence_type": "Methodology",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "The consensus-based CINEX guideline for reporting clinical information extraction studies.",
@@ -973,7 +1040,8 @@
    "expect_evidence_type": "Journal study",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Deriving Real World Insights to Inform Trials for Pregnant Individuals Using Electronic Health Records and Machine Learning",
@@ -987,7 +1055,8 @@
    "expect_evidence_type": "Real-world evidence",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Explainable temporal machine learning of multimorbidity trajectories after acute myocardial infarction: complementing clinical risk scores with mechanistic phenotypes.",
@@ -1001,7 +1070,8 @@
    "expect_evidence_type": "Journal study",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "Developing and evaluating human-led and large language model-assisted hybrid deductive-inductive workflows for qualitative analysis.",
@@ -1015,7 +1085,8 @@
    "expect_evidence_type": "Journal study",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "The TopCoW Challenge - Topology-Aware Circle of Willis Segmentation for CT and MR Angiography.",
@@ -1029,7 +1100,8 @@
    "expect_evidence_type": "Methodology",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   },
   {
    "title": "National CLEAR Programme launches NHS pilot to evaluate AVT",
@@ -1043,7 +1115,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Global WHO Conference: Shaping AI in Health",
@@ -1057,7 +1130,8 @@
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
   },
   {
    "title": "Weekly OHDSI Digest – July 13, 2026",
@@ -1071,7 +1145,8 @@
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": ""
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   }
  ]
 }

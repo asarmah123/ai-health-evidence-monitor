@@ -167,7 +167,8 @@ def test_export_schema():
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
             "decision_type", "payer_type", "region", "country", "date", "score", "topics",
-            "subclass"]   # 2026-12-01 (A-16): additive, appended last — existing columns/positions unchanged
+            "subclass",   # 2026-12-01 (A-16): additive, appended last — existing columns/positions unchanged
+            "materiality"]   # 2026-12-08 (taxonomy 2.63): additive, appended last
     items = [
         {"id": "e1", "title": "FDA cleared AI", "url": "https://accessdata.fda.gov/K1",
          "source": "FDA — AI device authorisations", "layer": "regulation", "date": "2026-07-20",
@@ -4057,6 +4058,108 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
         assert want in trust, want
     assert ("a code, an HTA recommendation, an authorisation or a trial registration is a signal, not proof of "
             "reimbursement, implementation, superiority or efficacy").lower() in trust.lower()
+
+
+# --- Materiality facet (2026-12-08 review, stage 4; taxonomy 2.63) --------------------------------------------------
+# A deterministic label for how material an item is, derived ONLY from fields the build already sets (stage,
+# evidence_type, decision_type): news_commentary | new_evidence | formal_regulatory_decision |
+# formal_hta_recommendation | coverage_or_payment_change | adoption_procurement | other.
+def test_taxonomy_bumped_to_2_63():
+    assert build.TAXONOMY_VERSION == "2.63"
+
+
+def test_materiality_rules():
+    m = build.materiality_from
+    cases = [
+        (("industry", "Industry press", "Industry news", ""), "news_commentary"),
+        (("clinical", "Journal / evidence", "Commentary", ""), "news_commentary"),
+        (("access", "HTA / payer", "HTA perspective", "HTA recommendation"), "news_commentary"),  # opinion stays opinion
+        (("industry", "Industry press", "Funding round", ""), "news_commentary"),
+        (("clinical", "Journal / evidence", "RCT", ""), "new_evidence"),
+        (("research", "Preprint / research", "Preprint", ""), "new_evidence"),
+        (("heor", "Journal / evidence", "Economic evaluation", ""), "new_evidence"),
+        (("clinical", "Trial registry", "Trial registry", ""), "new_evidence"),
+        (("heor", "Journal / evidence", "HTA report", ""), "new_evidence"),          # a paper ABOUT HTA
+        (("heor", "HTA / payer", "HTA report", ""), "formal_hta_recommendation"),     # the HTA body's own report
+        (("regulation", "Regulator", "Regulatory authorisation", ""), "formal_regulatory_decision"),
+        (("regulation", "Other", "Regulatory guidance", ""), "news_commentary"),   # a workshop/webinar/op-ed via news
+        (("regulation", "Industry press", "Regulatory authorisation", ""), "news_commentary"),  # press report
+        (("regulation", "Regulator", "Regulatory guidance", ""), "formal_regulatory_decision"),
+        (("regulation", "Regulator", "Rule / legislation", ""), "formal_regulatory_decision"),
+        (("access", "HTA / payer", "Market access", "HTA recommendation"), "formal_hta_recommendation"),
+        (("access", "Other", "Market access", "HTA recommendation"), "other"),          # reported, not read at source
+        (("access", "Industry press", "Payment / coverage", "Unknown"), "coverage_or_payment_change"),
+        (("access", "Industry press", "Industry news", "Coverage"), "coverage_or_payment_change"),
+        (("access", "HTA / payer", "Market access", "Payment / coding"), "coverage_or_payment_change"),
+        (("access", "Industry press", "Industry news", "Procurement"), "adoption_procurement"),
+        (("access", "Other", "Market access", "Funding programme"), "adoption_procurement"),
+        (("industry", "Industry press", "Deployment", ""), "adoption_procurement"),
+        (("regulation", "Regulator", "Consultation / policy", ""), "other"),
+        (("regulation", "Other", "AI governance", ""), "other"),
+        (("access", "Other", "Market access", "Unknown"), "other"),
+        (("(excluded)", "Journal / evidence", "Commentary", ""), ""),
+    ]
+    for args, want in cases:
+        assert m(*args) == want, (args, m(*args), want)
+    assert set(build.MATERIALITY_VALUES) == {"news_commentary", "new_evidence", "formal_regulatory_decision",
+                                             "formal_hta_recommendation", "coverage_or_payment_change",
+                                             "adoption_procurement", "other"}
+
+
+def test_materiality_on_items_filter_and_export_last_column():
+    import json as _j, csv as _c, io as _io
+    items, o = _pipeline()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []}, o=o)
+        build.write_export(items)
+        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        js = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
+        rows = list(_c.reader(_io.StringIO((build.DOCS / "data" / "feed-latest.csv").read_text(encoding="utf-8-sig"))))
+    finally:
+        build.DOCS = saved
+    for i in items:
+        assert i["materiality"] == build.materiality_from(i["layer"], i["stype"], i["etype"], i["decision_type"]), i["title"]
+        assert i["materiality"] in build.MATERIALITY_VALUES
+    assert 'id="fmateriality"' in page and "i.materiality" in page
+    assert js["fields"][-1] == "materiality" and rows[0][-1] == "materiality"
+    assert [r["materiality"] for r in js["items"]] == [r[-1] for r in rows[1:] if r]
+    assert {r["materiality"] for r in js["items"]} <= set(build.MATERIALITY_VALUES)
+
+
+def test_materiality_gold_only_where_derivable_and_graded_sparse():
+    import json as _j
+    sys.path.insert(0, str(_ROOT))
+    import run_precision
+    assert "materiality" in run_precision.FACETS and "materiality" in run_precision.SPARSE
+    for name in ("classification_gold.json", "classification_gold_rolling.json"):
+        gold = _j.loads((_ROOT / name).read_text(encoding="utf-8"))["items"]
+        graded = 0
+        for g in gold:
+            derivable = (g["expect_stage"] != "(excluded)"
+                         and (g["expect_stage"] != "access" or g.get("expect_decision_type")))
+            if not derivable:
+                assert not g.get("expect_materiality"), (name, g["title"])
+                continue
+            graded += 1
+            assert g.get("expect_materiality") == build.materiality_from(
+                g["expect_stage"], g["expect_source_type"], g["expect_evidence_type"],
+                g.get("expect_decision_type", "")), (name, g["title"])
+        assert graded >= len(gold) - 8, (name, graded, len(gold))
+        got = {g["title"]: build.classify_for_eval({"title": g["title"], "source": g["source"], "url": g["url"],
+                                                    "declared_layer": g["declared_layer"], "gnews": g.get("gnews")})
+               for g in gold if g.get("expect_materiality")}
+        assert all("materiality" in v for v in got.values())
+
+
+def test_validator_flags_unknown_materiality():
+    items = _clean_items()
+    o = build.overview_stats(items)
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items), "check_links": False}
+    items[0]["materiality"] = "very_material"
+    r = validate_build.run_validation(items, o, {"contributing": 3, "expected": 5, "failed": []}, meta, build)
+    assert "F05_materiality_vocab" in {i.code for i in r.issues}
 
 
 if __name__ == "__main__":

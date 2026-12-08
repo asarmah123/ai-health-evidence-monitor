@@ -73,7 +73,7 @@ back into the tests."*
 ## PRE-PUBLISH — run before anything is published; a failure withholds the build
 
 ### Golden regression tests — *Did known behaviour change?*
-- **In place:** `tests/test_golden.py` (229 tests — all of them run by the CI standalone runner, which captures each test's output so tests never raise CI annotations); CI step "Golden regression tests" in
+- **In place:** `tests/test_golden.py` (234 tests — all of them run by the CI standalone runner, which captures each test's output so tests never raise CI annotations); CI step "Golden regression tests" in
   `.github/workflows/daily.yml`, run **before** `build.py`.
 - **How it works:** runs the real ranking, dedup, classification and history functions over a fixed
   fixture set and asserts byte-for-byte on the results. Any change to a ranking weight, topic rule or
@@ -136,8 +136,9 @@ is the stable regression *contract*; the rolling set is the evolving measurement
   `validate_build.py::check_classification_precision` (**P01**) and frozen by
   `tests/test_golden.py::test_classification_precision_gold_set`.
 - **How it works:** re-classifies each fixture through the *same* pipeline the site ships
-  (`build.classify_for_eval` → `apply_classification_refiners`) and grades **7 facets** — stage,
-  source_type, region, evidence_type, strength, decision_type, payer_type. P01 warns if any facet drops
+  (`build.classify_for_eval` → `apply_classification_refiners`) and grades **8 facets** — stage,
+  source_type, region, evidence_type, strength, decision_type, payer_type, materiality (2.63; sparse, set only
+  where it follows from the reviewed labels). P01 warns if any facet drops
   below threshold (95% core / 90% sparse) and names the regressed item. Also grades an `(excluded)`
   outcome, so opinion-exclusion is a first-class tested result.
 - **Status: Strong.** Every failure mode found in audits (governance→clinical, gnews→Regulator,

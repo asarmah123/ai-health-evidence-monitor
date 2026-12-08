@@ -19,8 +19,8 @@ from collections import Counter, defaultdict
 
 import build  # the classifier under test — same pipeline the site ships
 
-FACETS = ["stage", "source_type", "region", "evidence_type", "strength", "decision_type", "payer_type"]
-SPARSE = {"region", "decision_type", "payer_type"}          # graded only where an expected value is set
+FACETS = ["stage", "source_type", "region", "evidence_type", "strength", "decision_type", "payer_type", "materiality"]
+SPARSE = {"region", "decision_type", "payer_type", "materiality"}          # graded only where an expected value is set
 PER_CLASS = ["stage", "source_type"]                        # facets we break down by class
 
 

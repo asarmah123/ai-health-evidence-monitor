@@ -255,7 +255,13 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       an economic-evaluation / HTA / reimbursement signal is kept and classified normally. Clinical scoping
 #       reviews, 'systematic scoping reviews' without that signal and news stories about a review stay excluded.
 #       Frozen + rolling gold unchanged (100%).
-TAXONOMY_VERSION = "2.62"
+# 2.63: (2026-12-08 review) new deterministic facet `materiality` — news_commentary | new_evidence |
+#       formal_regulatory_decision | formal_hta_recommendation | coverage_or_payment_change | adoption_procurement |
+#       other — derived only from fields the build already sets (stage, evidence_type, decision_type; see
+#       materiality_from). Shown on each item, filterable, last column of the CSV/JSON export. Frozen + rolling gold
+#       carry expect_materiality only where it follows from the already-reviewed labels (graded sparse); no
+#       existing label changes.
+TAXONOMY_VERSION = "2.63"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -1338,7 +1344,7 @@ def classify_for_eval(raw):
         # gradeable outcome. Report a sentinel stage; other facets keep their pre-refiner values.
         return {"stage": "(excluded)", "source_type": i["stype"], "region": region_of(i, institutional_only=True),
                 "evidence_type": etype, "strength": strength,
-                "decision_type": decision, "payer_type": payer}
+                "decision_type": decision, "payer_type": payer, "materiality": ""}
     i = kept[0]
     return {
         "stage": i["layer"],
@@ -1348,6 +1354,7 @@ def classify_for_eval(raw):
         "strength": strength,
         "decision_type": decision,
         "payer_type": payer,
+        "materiality": materiality_from(i["layer"], i["stype"], etype, decision),
     }
 
 
@@ -2822,6 +2829,73 @@ def _payer_type(source, text):
     if _PT_PROCURE.search(s):    return "Procurement body"
     if _PT_HOSPITAL.search(s):   return "Hospital / system"
     return "Unknown"
+
+# ---- materiality (2.63) -----------------------------------------------------------------------------------------
+# How material an item is, as a label a reader can filter on. Derived ONLY from existing fields, in this order:
+# Inputs: stage, source_type (body role), evidence_type, decision_type.
+#   1. not published (stage "(excluded)")                                     -> "" (no label)
+#   2. opinion (evidence_type Commentary / HTA perspective)                     -> news_commentary
+#   3. coverage / payment (decision_type Coverage, Payment / coding; or evidence_type Payment / coverage)
+#                                                                               -> coverage_or_payment_change
+#   4. HTA output (decision_type HTA recommendation, or evidence_type HTA report) FROM an HTA / payer source
+#                                                                               -> formal_hta_recommendation
+#      (an "HTA report" type from a journal is a paper ABOUT HTA: new_evidence at step 7)
+#   5. adoption (decision_type Procurement, Funding programme; or evidence_type Deployment) -> adoption_procurement
+#   6. regulator act (evidence_type Regulatory authorisation, Regulatory guidance, Rule / legislation,
+#      Enforcement / safety) FROM a Regulator source                            -> formal_regulatory_decision
+#      ("formal" means read at the official source: the same event reported by the press or a law firm, or a
+#      workshop / webinar typed as guidance, is news_commentary at step 8)
+#   7. a study, trial, review or economic evaluation (evidence strength Primary / Secondary evidence types)
+#                                                                               -> new_evidence
+#   8. news, commercial and company events                                     -> news_commentary
+#   9. anything else (consultations, programmes, governance, generic market access) -> other
+# decision_type is only set on access-stage items, so steps 3-5 come from the headline of an access item or
+# from the evidence type; source_type (the body role) decides whether an HTA or regulatory item is "formal". The label says what KIND of event an item reports; it is not a verdict on its impact.
+MATERIALITY_LABEL = {"formal_regulatory_decision": "Formal regulatory decision",
+                     "formal_hta_recommendation": "Formal HTA recommendation",
+                     "coverage_or_payment_change": "Coverage or payment change",
+                     "adoption_procurement": "Adoption / procurement", "new_evidence": "New evidence",
+                     "news_commentary": "News / commentary", "other": "Other"}
+MATERIALITY_VALUES = ("formal_regulatory_decision", "formal_hta_recommendation", "coverage_or_payment_change",
+                      "adoption_procurement", "new_evidence", "news_commentary", "other")
+_MAT_OPINION_ET = {"Commentary", "HTA perspective"}
+_MAT_COVERAGE_DT, _MAT_HTA_DT, _MAT_ADOPT_DT = {"Coverage", "Payment / coding"}, {"HTA recommendation"}, \
+    {"Procurement", "Funding programme"}
+_MAT_REG_ET = {"Regulatory authorisation", "Regulatory guidance", "Rule / legislation", "Enforcement / safety"}
+_MAT_EVIDENCE_ET = {"Journal study", "RCT", "Real-world evidence", "Preprint", "Trial registry", "Study protocol",
+                    "Meta-analysis", "Systematic review", "Review", "Economic evaluation", "Budget impact",
+                    "HEOR / value", "Methodology", "Value framework", "HTA report"}
+_MAT_NEWS_ET = {"News", "Industry news", "Industry analysis", "Funding round", "Acquisition", "Partnership",
+                "Product launch", "Company strategy", "Executive move", "Legal / litigation"} | _MAT_REG_ET
+
+
+def materiality_from(stage, source_type, evidence_type, decision_type):
+    if stage == "(excluded)":
+        return ""
+    if evidence_type in _MAT_OPINION_ET:
+        return "news_commentary"
+    if decision_type in _MAT_COVERAGE_DT or evidence_type == "Payment / coverage":
+        return "coverage_or_payment_change"
+    if (decision_type in _MAT_HTA_DT or evidence_type == "HTA report") and source_type == "HTA / payer":
+        return "formal_hta_recommendation"
+    if decision_type in _MAT_ADOPT_DT or evidence_type == "Deployment":
+        return "adoption_procurement"
+    if evidence_type in _MAT_REG_ET and source_type == "Regulator":
+        return "formal_regulatory_decision"
+    if evidence_type in _MAT_EVIDENCE_ET:
+        return "new_evidence"
+    if evidence_type in _MAT_NEWS_ET:
+        return "news_commentary"
+    return "other"
+
+
+def materiality(i):
+    et = i.get("etype") or classify_evidence(i)[0]
+    dt = i.get("decision_type")
+    if dt is None:
+        dt = access_facets(i)[0]
+    return materiality_from(i.get("layer", ""), i.get("stype") or source_type(i), et, dt)
+
 
 def access_facets(i):
     """(decision_type, payer_type) for access-stage items; ('', '') otherwise. Unmatched access items
@@ -4363,6 +4437,7 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .rel{font-size:10.5px;font-weight:500;letter-spacing:.02em;color:#7a6a55;background:#f6f2ea;padding:2px 7px;border-radius:4px}
 .mod{font-size:10.5px;font-weight:500;letter-spacing:.02em;color:#4a4a63;background:#eeeef4;padding:2px 7px;border-radius:4px}
 .mat{font-size:10px;font-weight:700;letter-spacing:.03em;color:#5b6472;background:#eef1f4;border:1px solid #dde3ea;padding:1px 6px;border-radius:10px}
+.matl{font-size:10px;font-weight:600;color:#4a3b6b;background:#f3f0f8;border:1px solid #e2dcef;padding:1px 6px;border-radius:10px}
 .whyrank{display:inline-block;margin-left:14px}
 .whyrank>summary{cursor:pointer;font-size:12px;color:var(--mute);list-style:none}
 .whyrank>summary::-webkit-details-marker{display:none}
@@ -4470,9 +4545,9 @@ abbr[title]{text-decoration:underline dotted;text-decoration-color:#c9b3b3;text-
 JS = """
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 let tier='all', layer='all', hideRead=false, q='', sort='importance';
-let region='all', stype='all', dwin='all', topic='all', strength='all', relevance='all', modality='all', mat='all';
+let region='all', stype='all', dwin='all', topic='all', strength='all', relevance='all', modality='all', mat='all', matl='all';
 function withinDays(d,n){ if(!d) return false; const t=Date.parse(d); if(isNaN(t)) return false; return (Date.now()-t) <= (n+1)*864e5; }
-function updateClear(){ const b=document.getElementById('fclear'); if(b) b.style.display=(region!=='all'||stype!=='all'||strength!=='all'||relevance!=='all'||modality!=='all'||mat!=='all'||dwin!=='all'||topic!=='all')?'':'none'; }
+function updateClear(){ const b=document.getElementById('fclear'); if(b) b.style.display=(region!=='all'||stype!=='all'||strength!=='all'||relevance!=='all'||modality!=='all'||mat!=='all'||matl!=='all'||dwin!=='all'||topic!=='all')?'':'none'; }
 const FKEY='aiheor_follow_v1';
 function followed(){ try{return JSON.parse(localStorage.getItem(FKEY)||'[]')}catch(e){return[]} }
 function toggleFollow(slug){ let a=followed(); a=a.includes(slug)?a.filter(x=>x!==slug):a.concat([slug]); try{localStorage.setItem(FKEY,JSON.stringify(a))}catch(e){} renderFollowState(); }
@@ -4546,6 +4621,7 @@ function render(){
                   .filter(i=>relevance==='all'||i.relevance===relevance)
                   .filter(i=>modality==='all'||i.modality===modality)
                   .filter(i=>mat==='all'||i.maturity_lab===mat)
+                  .filter(i=>matl==='all'||i.materiality===matl)
                   .filter(i=>dwin==='all'||withinDays(i.date,+dwin))
                   .filter(i=>!(hideRead&&read.has(i.id)))
                   .filter(i=>!q||((i.title+' '+i.source+' '+(i.summary||'')).toLowerCase().includes(q)));
@@ -4567,6 +4643,7 @@ function render(){
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
         ${(i.maturity!=null)?`<span class="mat" title="Evidence maturity ${i.maturity} of 4">${esc(i.maturity_lab||'')}</span>`:''}
+        ${i.materiality?`<span class="matl" title="Materiality: what kind of event this item reports (rule-based)">${esc(MATL[i.materiality]||i.materiality)}</span>`:''}
         <span class="src">${esc(i.publisher||i.source)} · ${i.date||'date unknown'}${(i.gnews&&!i.resolved_url)?' · <span class="viagn">via Google News</span>':''}</span>
         ${i.country?`<span class="geo">${esc(i.country)}</span>`:''}
         ${i.modality?`<span class="mod">${esc(i.modality)}</span>`:''}
@@ -4589,6 +4666,7 @@ function render(){
   if(relevance!=='all')fp.push(esc(relevance));
   if(modality!=='all')fp.push(esc(modality));
   if(mat!=='all')fp.push(esc(mat));
+  if(matl!=='all')fp.push(esc(MATL[matl]||matl));
   if(dwin!=='all')fp.push('last '+dwin+' days');
   if(q)fp.push('“'+esc(q)+'”');
   $('#count').innerHTML = fp.length
@@ -4632,10 +4710,11 @@ const fStype=$('#fstype'); if(fStype) fStype.onchange=()=>{stype=fStype.value;ap
 const fStrength=$('#fstrength'); if(fStrength) fStrength.onchange=()=>{strength=fStrength.value;applyFilter();};
 const fRel=$('#frel'); if(fRel) fRel.onchange=()=>{relevance=fRel.value;applyFilter();};
 const fMod=$('#fmod'); if(fMod) fMod.onchange=()=>{modality=fMod.value;applyFilter();};
+const fMatl=$('#fmateriality'); if(fMatl) fMatl.onchange=()=>{matl=fMatl.value;applyFilter();};
 const fMat=$('#fmat'); if(fMat) fMat.onchange=()=>{mat=fMat.value;applyFilter();};
 const fDate=$('#fdate'); if(fDate) fDate.onchange=()=>{dwin=fDate.value;applyFilter();};
-const fClear=$('#fclear'); if(fClear) fClear.onclick=()=>{region='all';stype='all';strength='all';relevance='all';modality='all';mat='all';dwin='all';
-  if(fRegion)fRegion.value='all'; if(fStype)fStype.value='all'; if(fStrength)fStrength.value='all'; if(fRel)fRel.value='all'; if(fMod)fMod.value='all'; if(fMat)fMat.value='all'; if(fDate)fDate.value='all';
+const fClear=$('#fclear'); if(fClear) fClear.onclick=()=>{region='all';stype='all';strength='all';relevance='all';modality='all';mat='all';matl='all';dwin='all';
+  if(fRegion)fRegion.value='all'; if(fStype)fStype.value='all'; if(fStrength)fStrength.value='all'; if(fRel)fRel.value='all'; if(fMod)fMod.value='all'; if(fMat)fMat.value='all'; if(fMatl)fMatl.value='all'; if(fDate)fDate.value='all';
   updateClear(); render();};
 const qi=$('#q');
 if(qi) qi.oninput=()=>{q=qi.value.trim().toLowerCase();
@@ -5234,7 +5313,7 @@ def write_export(items):
     data_dir.mkdir(parents=True, exist_ok=True)
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
-            "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass"]
+            "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality"]
 
     def row_of(i):
         _et, _str = (i.get("etype"), i.get("strength"))
@@ -5265,6 +5344,7 @@ def write_export(items):
             "topics": ";".join(i.get("topics", [])),
             # A-16: 'AI-vendor / horizon' for general-AI-vendor / newsletter items (listed, never market access)
             "subclass": AI_VENDOR_SUBCLASS if is_ai_vendor(i) else "",
+            "materiality": i.get("materiality") or materiality(i),   # 2.63, last column
         }
 
     rows = [row_of(i) for i in items]
@@ -5550,6 +5630,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["modality"] = ai_modality(i)
         i["maturity"], i["maturity_lab"] = evidence_maturity(i)
         i["decision_type"], i["payer_type"] = access_facets(i)   # market-access normalisation
+        i["materiality"] = materiality(i)                         # 2.63: derived from the fields above
 
     # Resolve Google-News redirect URLs to the publisher's real link where possible (best-effort, cached,
     # circuit-broken) so the feed publishes primary links instead of opaque google redirects. The `gnews`
@@ -5586,6 +5667,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                       + "".join(f'<option value="{html.escape(s)}">{html.escape(s)}</option>' for s in _rels))
     modality_opts = ('<option value="all">All modalities</option>'
                      + "".join(f'<option value="{html.escape(s)}">{html.escape(s)}</option>' for s in _mods))
+    _matl = [v for v in MATERIALITY_VALUES if any(i.get("materiality") == v for i in items)]
+    materiality_opts = ('<option value="all">All materiality</option>'
+                        + "".join(f'<option value="{v}">{MATERIALITY_LABEL[v]}</option>' for v in _matl))
     maturity_opts = ('<option value="all">All maturity</option>'
                      + "".join(f'<option value="{html.escape(s)}">{html.escape(s)}</option>' for s in _mats))
     date_opts = ('<option value="all">Any date</option>'
@@ -5662,6 +5746,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
       <label class="sortl">Relevance <select id="frel" class="sortsel">{relevance_opts}</select></label>
       <label class="sortl">Modality <select id="fmod" class="sortsel">{modality_opts}</select></label>
       <label class="sortl">Maturity <select id="fmat" class="sortsel">{maturity_opts}</select></label>
+      <label class="sortl">Materiality <select id="fmateriality" class="sortsel">{materiality_opts}</select></label>
       <label class="sortl">Date <select id="fdate" class="sortsel">{date_opts}</select></label>
       <label class="sortl">Sort
         <select id="sort" class="sortsel">
@@ -5755,7 +5840,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <span class="lnk" data-goto="sources">Methodology</span><span class="fdot">&#160;·&#160;</span><details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details><span class="fdot">&#160;·&#160;</span><span class="lnk" data-goto="sources" data-anchor="trust">Disclaimer</span>
 </footer>
 </div>
-<script>const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};{JS}</script>
+<script>const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};{JS}</script>
 </body></html>""", encoding="utf-8")
 
 
