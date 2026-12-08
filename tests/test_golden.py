@@ -4033,6 +4033,32 @@ def test_coverage_table_says_n_a_where_a_body_makes_no_such_decision_and_not_mon
     assert cms["payer"] == "news search only" and cms["authorisations"] == "n/a"   # a covered cell is never n/a
 
 
+def test_validator_warns_when_a_source_is_unclassified_in_the_coverage_table():
+    """Decision 5 (2026-12-08): a new or renamed source with no jurisdiction rule (_COV_RULES) shows as
+    "Unclassified"; validate_build WARNs (never an error) so the rule gets added."""
+    items = _clean_items()
+    o = build.overview_stats(items)
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+            "check_links": False}
+    health = {"contributing": 3, "expected": 5, "failed": []}
+    issues = lambda m: [i for i in validate_build.run_validation(items, o, health, m, build).issues
+                        if i.code == "B02_source_unclassified"]
+    _, csv_text, rows, _ = _cov_write()                     # _COV_CFG has one unmapped search: "A brand-new search"
+    got = issues(dict(meta, coverage_rows=rows))
+    assert len(got) == 1 and got[0].level == "WARN", [(i.level, i.detail) for i in got]
+    assert "1 source" in got[0].detail and "A brand-new search" in got[0].detail
+    clean = [r for r in rows if r["jurisdiction"] != "Unclassified"]
+    assert issues(dict(meta, coverage_rows=clean)) == []
+    docs = Path(tempfile.mkdtemp())                          # no rows passed: read the published CSV instead
+    (docs / "data").mkdir()
+    (docs / "data" / "source-coverage.csv").write_text(csv_text, encoding="utf-8-sig")
+    got = issues(dict(meta, docs_dir=str(docs)))
+    assert len(got) == 1 and got[0].level == "WARN"
+    assert issues(meta) == []                                # nothing to read: no warning, no check error
+    assert not [i for i in validate_build.run_validation(items, o, health, meta, build).issues
+                if i.code == "V00_check_error"]
+
+
 def test_coverage_last_successful_retrieval_uses_history_when_failed_now():
     hist = [{"date": "2026-12-05", "health": {"failed": []}},
             {"date": "2026-12-06", "health": {"failed": ["OpenAI News"]}},

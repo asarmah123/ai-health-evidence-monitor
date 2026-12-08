@@ -1006,11 +1006,31 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 R.err("Build health", "B01_source_health_mismatch", "build.json source health differs from a recomputation",
                       "; ".join(bad))
 
+    def check_coverage_classified():
+        """B02 (WARN) — a source in the coverage table with jurisdiction "Unclassified": a new or renamed source in
+        feeds.yaml that no _COV_RULES name rule matches (2026-12-08 decision 5). Rows come from the build
+        (meta["coverage_rows"]) or, failing that, the published docs/data/source-coverage.csv."""
+        rows = meta.get("coverage_rows")
+        if rows is None and meta.get("docs_dir"):
+            import csv
+            from pathlib import Path
+            p = Path(meta["docs_dir"]) / "data" / "source-coverage.csv"
+            if p.exists():
+                with open(p, encoding="utf-8-sig", newline="") as f:
+                    rows = list(csv.DictReader(f))
+        if not rows:
+            return
+        unc = sorted(r.get("source", "") for r in rows if (r.get("jurisdiction") or "").strip() == "Unclassified")
+        if unc:
+            R.warn("Coverage", "B02_source_unclassified",
+                   "A source has no jurisdiction rule (shown as Unclassified on the coverage page)",
+                   f"{len(unc)} source(s): " + "; ".join(unc) + " — add a _COV_RULES name rule in build.py")
+
     # ---- layered execution with dependency short-circuit ----
     integrity = (check_fields, check_routes)
     scope_facets = (check_scope, check_facets, check_provenance, check_dates,
                     check_duplicates, check_classification_precision, check_boundary_queue,
-                    check_eval_freshness, check_feed_log_write, check_source_health)
+                    check_eval_freshness, check_feed_log_write, check_source_health, check_coverage_classified)
     aggregates = (check_home, check_analysis, check_coherence, check_render, check_empty_states, check_topic_tags)
 
     for fn in integrity + scope_facets:

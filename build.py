@@ -6429,7 +6429,7 @@ def main():
         _rendered = (DOCS / "index.html").read_text(encoding="utf-8") if (DOCS / "index.html").exists() else None
         _vmeta = {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "taxonomy_version": TAXONOMY_VERSION, "n_items": len(items),
-                  "build_ts": now, "docs_dir": str(DOCS), "feed_log": _s,
+                  "build_ts": now, "docs_dir": str(DOCS), "feed_log": _s, "coverage_rows": _cov_rows,
                   "check_links": os.environ.get("VALIDATE_LINKS", "1") == "1"}
         _report = validate_build.run_validation(items, o, health, _vmeta, sys.modules[__name__],
                                                 rendered_html=_rendered)
