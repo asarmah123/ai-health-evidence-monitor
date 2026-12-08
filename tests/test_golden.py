@@ -4791,6 +4791,26 @@ def test_ai_phrase_only_inside_a_quoted_billing_code_descriptor_does_not_qualify
     assert len(_CN.items_from_rule(_OPPS_DOC, ok, _CMS_RULES_SRC)) == 1
 
 
+def test_cms_comment_solicitation_reads_comment_solicitation_no_proposal():
+    # decision 3 (2026-12-08): a comment solicitation is not a proposal; its decision text says so, and even in a final
+    # rule it is a consultation, never a payment change
+    html = ('<h3 id="h-139">(g) Comment Solicitation on Payment Policy for Software as a Service</h3>'
+            "<p>More services have begun to include innovative technology such as software algorithms and AI. We are "
+            "seeking comment on how to pay for these services, as we are proposing to do in this proposed rule for "
+            "remote monitoring services, or set payment another way.</p>"
+            '<h3 id="h-140">(h) Other Policy</h3><p>x</p>')
+    pfs = dict(_OPPS_DOC, title="Medicare and Medicaid Programs; CY 2026 Payment Policies Under the Physician Fee "
+                                "Schedule", document_number="2025-13271")
+    for kind in ("Proposed Rule", "Rule"):
+        its = _CN.items_from_rule(dict(pfs, type=kind), html, _CMS_RULES_SRC)
+        assert len(its) == 1 and its[0]["decision_text"] == "Comment solicitation; no proposal", its
+        assert its[0]["fr_section_kind"] == "comment_solicitation"
+        got = build.classify_for_eval(dict(its[0], declared_layer="access"))
+        assert got["evidence_type"] == "Consultation / policy" and got["materiality"] == "proposed_decision", got
+    no_ai = html.replace("software algorithms and AI", "software").replace("Software as a Service", "Telehealth")
+    assert _CN.items_from_rule(pfs, no_ai, _CMS_RULES_SRC) == []
+
+
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
     # reuse the cached extraction and download nothing but the listing

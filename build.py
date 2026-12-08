@@ -3045,8 +3045,8 @@ def _classify_core(i):
     if i.get("native_payer"):
         # G4 (2.66): a native CMS item's type comes from its provenance, never from words in its (templated) text:
         # a PROPOSED rule is a consultation (never a payment change); a final rule / NCD / LCD is a payment decision
-        if i.get("fr_doc_type") == "proposed":
-            return "Consultation / policy", "Policy signal"
+        if i.get("fr_doc_type") == "proposed" or i.get("fr_section_kind") == "comment_solicitation":
+            return "Consultation / policy", "Policy signal"     # a comment solicitation, even in a final rule
         return "Payment / coverage", "Policy signal"
     if _LITIGATION_RE.search(ti):
         # cross-cutting signal — a court case about coverage/regulation is NOT itself a coverage or
