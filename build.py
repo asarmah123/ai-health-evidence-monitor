@@ -3596,10 +3596,9 @@ def _digest(o):
 
 def select_featured(o):
     """Pick the single featured 'top story' by rule. Returns (why, item) or None.
-    2026-12-08 decision 7: when any primary-source (non-Google-News link) item is among the ranked digest
-    candidates, the pick is made from the primary items only; a Google-News item is featured only when no
-    primary candidate exists. Within that pool: fresh+open, then open, then fresh, then the top item.
-    Shared by the Home render and the build validator, so both judge the exact same pick."""
+    G3 (2026-12-08): an OPEN primary-source (non-Google-News link) candidate first; else an OPEN Google-News
+    candidate; a paywalled item is never featured (None: the page shows its quiet-day state). Within each pool
+    a fresh item comes first. Shared by the Home render and the build validator, so both judge the same pick."""
     hpicks = _digest(o)
     if not hpicks:
         return None
@@ -3618,14 +3617,10 @@ def select_featured(o):
     def _open(it):     # not paywalled — a marquee click shouldn't land on a paywall
         return not _PAYWALL_RE.search(it.get("title", ""))
 
-    # Primary first (decision 7, replacing the 2.57 "open outranks primary" order): the featured card links
-    # the body's own page whenever one is a candidate, even a paywalled one; Google News only when none is.
-    pool = [(w, it) for w, it in hpicks if _primary(it)] or hpicks
-    #   fresh+open → open → fresh → any, within the pool
-    for cand in ([(w, it) for w, it in pool if _fresh(it) and _open(it)],
-                 [(w, it) for w, it in pool if _open(it)],
-                 [(w, it) for w, it in pool if _fresh(it)],
-                 pool):
+    # open primary → open Google News; never paywalled (G3, replacing decision 7's "primary even if paywalled")
+    opened = [(w, it) for w, it in hpicks if _open(it)]
+    pool = [(w, it) for w, it in opened if _primary(it)] or opened
+    for cand in ([(w, it) for w, it in pool if _fresh(it)], pool):
         if cand:
             return cand[0]
     return None
