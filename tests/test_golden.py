@@ -3892,5 +3892,126 @@ def test_validator_recomputes_source_health():
                                                                                          build).issues}
 
 
+# --- Source coverage page + CSV (2026-12-08 review, stage 2) ------------------------------------------------------
+# docs/coverage.html and docs/data/source-coverage.csv are generated from feeds.yaml at build time. Source names,
+# official site origins, jurisdictions and cadence are public; news-search QUERY STRINGS never are.
+_COV_CFG = {
+    "settings": {"lookback_days": 10},
+    "rss": [{"name": "MHRA — GOV.UK (primary)", "layer": "regulation", "tier": "weekly",
+             "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=mhra&api_key=s3cr3t"},
+            {"name": "EU CTR (EudraCT) — AI trials", "layer": "clinical", "tier": "weekly",
+             "url": "https://www.clinicaltrialsregister.eu/ctr-search/rest/feed/bydates?query=artificial+intelligence"},
+            {"name": "OpenAI News", "layer": "research", "tier": "daily", "url": "https://openai.com/news/rss.xml"}],
+    "scrape": [{"name": "NICE — News", "layer": "access", "tier": "monthly", "url": "https://www.nice.org.uk/news?x=1",
+                "match": "ai"}],
+    "federal_register": [{"name": "FDA — AI guidance & notices", "layer": "regulation", "tier": "weekly",
+                          "agency": "food-and-drug-administration", "term": "artificial intelligence"}],
+    "pubmed": [{"name": "NEJM AI", "layer": "clinical", "tier": "monthly", "query": '"NEJM AI"[Journal] AND secretterm'}],
+    "ctgov": [{"name": "AI/ML intervention trials", "layer": "clinical", "tier": "weekly", "query": "deep learning xyz"}],
+    "gnews": [{"name": "Germany — G-BA & IQWiG", "layer": "access", "tier": "weekly",
+               "query": '("G-BA" OR "IQWiG") AND privatequeryterm site:example.org'},
+              {"name": "APAC reimbursement — HIRA / PBAC / MSAC / Japan", "layer": "access", "tier": "weekly",
+               "query": "HIRA OR Chuikyo hiddenterm"},
+              {"name": "A brand-new search", "layer": "access", "tier": "weekly", "query": "unmapped secret query"}],
+    "arxiv": {"categories": ["cs.AI"]}, "openfda": {"terms": ["algorithm"], "max": 5},
+}
+_COV_PRIVATE = ("privatequeryterm", "site:example.org", "hiddenterm", "Chuikyo hiddenterm", "secretterm",
+                "deep learning xyz", "unmapped secret query", "s3cr3t", "api_key", "organisations", "query=",
+                "artificial+intelligence", "ctr-search", "news-and-communications", "?x=1")
+_COV_OFFICIAL = {"https://www.gov.uk", "https://www.clinicaltrialsregister.eu", "https://openai.com",
+                 "https://www.nice.org.uk", "https://www.federalregister.gov", "https://pubmed.ncbi.nlm.nih.gov",
+                 "https://clinicaltrials.gov", "https://arxiv.org", "https://open.fda.gov"}
+
+
+def _cov_write(history=None, health=None):
+    docs = Path(tempfile.mkdtemp())
+    saved = build.DOCS
+    try:
+        build.DOCS = docs
+        rows, summary = build.write_coverage(_COV_CFG, health or {"failed": []}, history or [],
+                                             "2026-12-08T07:13:00Z", "08 Dec 2026 07:13 UTC")
+    finally:
+        build.DOCS = saved
+    return (docs / "coverage.html").read_text(encoding="utf-8"), \
+        (docs / "data" / "source-coverage.csv").read_text(encoding="utf-8-sig"), rows, summary
+
+
+def test_coverage_rows_one_per_source_with_jurisdiction_body_kind():
+    _, csv_text, rows, _ = _cov_write()
+    by = {r["source"]: r for r in rows}
+    assert len(rows) == 12 and set(by) >= {"arXiv", "FDA — AI device authorisations"}
+    assert by["Germany — G-BA & IQWiG"]["monitored_via"] == "news search (query private)"
+    assert by["Germany — G-BA & IQWiG"]["jurisdiction"].startswith("Germany") and by["Germany — G-BA & IQWiG"]["official_url"] == ""
+    assert by["MHRA — GOV.UK (primary)"]["official_url"] == "https://www.gov.uk"
+    assert by["MHRA — GOV.UK (primary)"]["body"] == "regulator" and by["MHRA — GOV.UK (primary)"]["monitored_via"] == "RSS feed"
+    assert by["FDA — AI device authorisations"]["monitored_via"].startswith("API / database")
+    assert by["A brand-new search"]["jurisdiction"] == "Unclassified"
+    assert by["OpenAI News"]["cadence"] == "daily" and by["OpenAI News"]["last_successful_retrieval"] == "2026-12-08T07:13:00Z"
+    header = csv_text.splitlines()[0]
+    assert header == ",".join(build.COVERAGE_CSV_COLS)
+    for col in ("jurisdiction", "body", "monitored_via", "cadence", "last_successful_retrieval", "known_limits"):
+        assert col in header
+
+
+def test_coverage_page_and_csv_carry_no_queries_tokens_or_private_urls():
+    import re as _re
+    page, csv_text, _, _ = _cov_write()
+    for text, where in ((page, "page"), (csv_text, "csv")):
+        for bad in _COV_PRIVATE:
+            assert bad not in text, (where, bad)
+        urls = set(_re.findall(r"https?://[^\s\"'<>,]+", text))
+        assert urls and urls <= _COV_OFFICIAL, (where, urls - _COV_OFFICIAL)
+        assert "news search (query private)" in text
+    assert 'href="data/source-coverage.csv"' in page and 'href="index.html"' in page
+
+
+def test_coverage_jurisdiction_summary_labels_depth_honestly():
+    _, _, _, summary = _cov_write()
+    s = {r["key"]: r for r in summary}
+    assert s["us-fda"]["authorisations"] == "database" and s["us-fda"]["guidance"] == "database"
+    assert s["us-fda"]["payer"] == "not monitored"
+    assert s["uk-mhra"]["guidance"] == "feed only" and s["uk-mhra"]["authorisations"] == "not monitored"
+    assert s["uk-nice"]["hta"] == "feed only"
+    assert s["de"]["hta"] == "news search only" and s["de"]["authorisations"] == "not monitored"
+    assert s["jp"]["payer"] == "news search only" and s["jp"]["hta"] == "not monitored"
+    assert s["fr"]["sources"] == 0 and all(s["fr"][c] == "not monitored" for c, _ in build.COV_CATS)
+    assert "InEK" in s["de"]["not_monitored"]
+    # US sub-rows count once; global is not a jurisdiction: uk (mhra + nice), us (fda), eu, de, kr, au, jp = 7
+    assert build.coverage_jurisdiction_count(summary) == 7, [r["key"] for r in summary if r["sources"]]
+
+
+def test_coverage_last_successful_retrieval_uses_history_when_failed_now():
+    hist = [{"date": "2026-12-05", "health": {"failed": []}},
+            {"date": "2026-12-06", "health": {"failed": ["OpenAI News"]}},
+            {"date": "2026-12-07", "health": {"failed": ["OpenAI News", "Germany — G-BA & IQWiG (via Google News)"]}}]
+    _, _, rows, _ = _cov_write(hist, {"failed": ["OpenAI News", "Germany — G-BA & IQWiG (via Google News)",
+                                                 "openFDA 510(k)"]})
+    by = {r["source"]: r for r in rows}
+    assert by["OpenAI News"]["last_successful_retrieval"] == "2026-12-05"
+    assert by["Germany — G-BA & IQWiG"]["last_successful_retrieval"] == "2026-12-06"
+    assert by["FDA — AI device authorisations"]["last_successful_retrieval"] == "2026-12-07"
+    _, _, rows, _ = _cov_write([], {"failed": ["OpenAI News"]})
+    assert {r["source"]: r for r in rows}["OpenAI News"]["last_successful_retrieval"] == ""
+
+
+def test_workflow_publishes_the_coverage_page():
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    add = [ln for ln in wf.splitlines() if ln.strip().startswith("git add docs/")]
+    assert add and "docs/coverage.html" in add[0] and "docs/data/" in add[0], add
+
+
+def test_methodology_links_the_coverage_page():
+    items, o = _pipeline()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []}, o=o)
+        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+    assert 'href="coverage.html"' in page
+    assert "full list and exact queries are maintained privately" not in page
+
+
 if __name__ == "__main__":
     sys.exit(_run())

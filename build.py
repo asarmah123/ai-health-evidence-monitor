@@ -4912,6 +4912,314 @@ def write_manifest(items, health, feed_log=None):
     print(f"  build.json written (taxonomy v{TAXONOMY_VERSION})")
 
 
+# ---- Source coverage page (docs/coverage.html + docs/data/source-coverage.csv) — 2026-12-08 -----------------------
+# Built from the live feeds.yaml at build time: one row per configured source with its jurisdiction, body, WHAT is
+# monitored (RSS feed / web page / API or database / news search), cadence, last successful retrieval and known
+# limits, plus a per-jurisdiction summary of what is and is NOT monitored. Source NAMES, official site URLs,
+# jurisdictions and cadence are published deliberately. News-search QUERY STRINGS are never published: a news search
+# appears as "news search (query private)" with its topic label only, and no source URL is published with a path or
+# query string (only the site's origin, e.g. https://www.gov.uk).
+COV_CATS = (("authorisations", "Authorisations"), ("guidance", "Guidance & policy"),
+            ("hta", "HTA decisions"), ("payer", "Payer / coverage decisions"))
+COV_JURISDICTIONS = (
+    ("us-fda", "United States — FDA"),
+    ("us-cms", "United States — CMS"),
+    ("us-other", "United States — other HTA & payers (ICER, commercial payers)"),
+    ("eu", "European Union — EMA & EU HTA"),
+    ("uk-mhra", "United Kingdom — MHRA"),
+    ("uk-nice", "England — NICE & NHS England"),
+    ("de", "Germany — BfArM / G-BA / IQWiG / InEK"),
+    ("fr", "France — HAS / ANSM"),
+    ("ca", "Canada"),
+    ("au", "Australia"),
+    ("jp", "Japan"),
+    ("cn", "China"),
+    ("kr", "South Korea"),
+    ("in", "India"),
+    ("it", "Italy"),
+    ("se", "Sweden"),
+    ("nl", "Netherlands"),
+    ("eu-other", "Other Europe (BE, IE, PL, ES, Nordics, CH, AT)"),
+    ("apac-other", "Other Asia-Pacific (Singapore, Thailand)"),
+    ("latam", "Latin America (Brazil, Mexico, Argentina)"),
+    ("mea", "Middle East & Africa (Saudi Arabia, UAE, South Africa)"),
+    ("global", "Global / multilateral (WHO, OECD, IMDRF, HTA networks)"),
+)
+# Known gaps worth naming, per jurisdiction (what a reader might assume is covered but is not).
+COV_NOT_MONITORED = {
+    "us-fda": "De Novo decisions (openFDA query covers 510(k) and PMA); FDA web news outside the Federal Register",
+    "us-cms": "Medicare Coverage Database (NCD/LCD) records and MAC bulletins (news search only); HCPCS/CPT code "
+              "files",
+    "us-other": "Commercial payer medical policies are not read directly (news search only)",
+    "eu": "Notified-body CE certificates and EUDAMED (EU device authorisation is not by EMA); JCA reports are found "
+          "by news search only",
+    "uk-mhra": "MHRA device registrations (PARD) database",
+    "uk-nice": "NICE guidance database (only the NICE news page and news searches)",
+    "de": "BfArM DiGA directory, InEK NUB lists and G-BA decision database (news search only)",
+    "fr": "ANSM (not monitored); HAS opinions found by news search only",
+    "ca": "Health Canada MDALL licence database; CDA-AMC reports found by site-scoped news search only",
+    "au": "ARTG (TGA) database; PBAC/MSAC outcomes found by news search only",
+    "jp": "PMDA approvals database and Chuikyo minutes (news search only)",
+    "cn": "NMPA approvals database (news search only)",
+    "kr": "MFDS approvals database; HIRA decisions found by news search only",
+    "in": "CDSCO device registration database (news search only)",
+    "it": "AIFA/regional HTA decisions (news search only)",
+    "se": "TLV decisions database (news search only)",
+    "nl": "Zorginstituut package advice database (news search only)",
+    "eu-other": "National HTA and payer databases (news search only)",
+    "apac-other": "HSA (Singapore) register; HITAP reports via its own feed only",
+    "latam": "ANVISA, COFEPRIS and ANMAT registers; CONITEC reports (news search only)",
+    "mea": "SFDA, SAHPRA and MOHAP registers (news search only)",
+    "global": "—",
+}
+# (regex on the source name, body, {jurisdiction: [categories]}) — first match wins. Categories are the four
+# COV_CATS; sources that feed evidence, trials, research or trade news carry no category (they appear in the
+# source table, not as regulatory coverage).
+_COV_RULES = (
+    (r"^EU CTR", "registry", {"eu": []}),
+    (r"^(Interconnects|Ahead of AI|TLDR AI|Import AI|The Batch|Ground Truths)", "research newsletter", {"global": []}),
+    (r"^(Google DeepMind Blog|OpenAI News)$", "AI lab blog", {"global": []}),
+    (r"^(npj Digital Medicine|Nature Medicine|NEJM AI|Lancet Digital Health|JAMIA|JAMA Network|BMJ|Cochrane|"
+     r"Value in Health|PharmacoEconomics|Health Affairs|PubMed)", "journal", {"global": []}),
+    (r"^MHRA — device & drug safety", "regulator", {"uk-mhra": []}),
+    (r"^MHRA — GOV\.UK", "regulator", {"uk-mhra": ["guidance"]}),
+    (r"^MHRA \(UK\)", "regulator", {"uk-mhra": ["authorisations", "guidance"]}),
+    (r"^NHS England", "payer", {"uk-nice": ["payer"]}),
+    (r"^DHSC", "government", {"uk-nice": ["guidance"]}),
+    (r"^medRxiv|^arXiv$", "preprint server", {"global": []}),
+    (r"^(OHDSI|PCORnet)", "research network", {"global": []}),
+    (r"^(STAT|Endpoints News|Fierce Healthcare|MedTech Dive|MobiHealthNews|Healthcare IT News|MassDevice|RAPS)",
+     "trade press", {"global": []}),
+    (r"^ICER$", "HTA", {"us-other": ["hta"]}),
+    (r"^(HTAi|INAHTA)", "HTA network", {"global": ["hta"]}),
+    (r"^HITAP", "HTA", {"apac-other": ["hta"]}),
+    (r"^FDA Sentinel", "regulator", {"us-fda": []}),
+    (r"^EMA", "regulator", {"eu": ["authorisations", "guidance"]}),
+    (r"^ISPOR", "professional society", {"global": ["guidance"]}),
+    (r"^NICE — News", "HTA", {"uk-nice": ["hta", "guidance"]}),
+    (r"^NICE — policy", "HTA", {"uk-nice": ["guidance"]}),
+    (r"^NICE", "HTA", {"uk-nice": ["hta"]}),
+    (r"^FDA — AI device authorisations$", "regulator", {"us-fda": ["authorisations"]}),
+    (r"^FDA", "regulator", {"us-fda": ["guidance"]}),
+    (r"^CMS — ", "payer", {"us-cms": ["payer"]}),
+    (r"^CMS coverage", "payer", {"us-cms": ["payer"]}),
+    (r"^(AI/ML intervention trials|Digital therapeutic & device trials)$", "registry", {"global": []}),
+    (r"^AI in HTA", "news (mixed)", {"global": ["hta"]}),
+    (r"^AI device reimbursement", "news (mixed)", {"us-cms": ["payer"], "global": ["payer"]}),
+    (r"^Digital therapeutics & DiGA", "news (mixed)", {"de": ["payer"]}),
+    (r"^AI-enabled device clearances", "news (mixed)", {"us-fda": ["authorisations"], "eu": ["authorisations"]}),
+    (r"^Regulatory science", "news (mixed)", {"global": ["guidance"]}),
+    (r"^APAC AI device", "news (mixed)", {"jp": ["authorisations"], "au": ["authorisations", "payer"],
+                                          "kr": ["authorisations", "payer"], "cn": ["authorisations"],
+                                          "apac-other": ["authorisations", "hta"]}),
+    (r"^MEA ", "news (mixed)", {"mea": ["authorisations", "guidance", "hta"]}),
+    (r"^APACMed", "industry association", {"apac-other": ["guidance"]}),
+    (r"^EU Joint Clinical", "HTA", {"eu": ["hta"]}),
+    (r"^Canada — CADTH", "news (mixed)", {"ca": ["authorisations", "hta", "guidance"]}),
+    (r"^Canada — CDA-AMC", "HTA", {"ca": ["hta", "guidance"]}),
+    (r"^Germany", "HTA", {"de": ["hta", "payer"]}),
+    (r"^France", "HTA", {"fr": ["hta", "payer"]}),
+    (r"^Italy", "payer", {"it": ["hta", "payer"]}),
+    (r"^Sweden", "payer", {"se": ["hta", "payer"]}),
+    (r"^Netherlands", "payer", {"nl": ["hta", "payer"]}),
+    (r"^Additional European HTA", "HTA", {"eu-other": ["hta", "payer", "authorisations"]}),
+    (r"^LATAM — device", "regulator", {"latam": ["authorisations"]}),
+    (r"^LATAM — HTA", "HTA", {"latam": ["hta", "payer"]}),
+    (r"^India — device", "regulator", {"in": ["authorisations", "guidance"]}),
+    (r"^India — digital", "payer", {"in": ["payer"]}),
+    (r"^US commercial payer", "payer", {"us-other": ["payer"]}),
+    (r"^Procurement", "news (mixed)", {"global": []}),
+    (r"^APAC reimbursement", "payer", {"kr": ["payer", "hta"], "au": ["payer", "hta"], "jp": ["payer"]}),
+    (r"^Digital-health reimbursement programmes", "payer", {"de": ["payer"], "fr": ["payer"]}),
+    (r"^AI health funding", "news (mixed)", {"global": []}),
+    (r"^AI policy & guidance", "news (mixed)", {"us-fda": ["guidance"], "us-cms": ["guidance"],
+                                                "eu": ["guidance"], "uk-nice": ["guidance"]}),
+    (r"^(WHO|IMDRF)", "multilateral body", {"global": ["guidance"]}),
+    (r"^China — device", "regulator", {"cn": ["authorisations", "guidance"]}),
+    (r"^China — reimbursement", "payer", {"cn": ["payer"]}),
+    (r"^China — deployment", "news (mixed)", {"cn": []}),
+    (r"^NIST", "standards body", {"us-other": ["guidance"]}),
+)
+_COV_API_SITES = {"federal_register": "https://www.federalregister.gov", "pubmed": "https://pubmed.ncbi.nlm.nih.gov",
+                  "ctgov": "https://clinicaltrials.gov", "arxiv": "https://arxiv.org", "openfda": "https://open.fda.gov"}
+_COV_KIND = {"rss": "RSS feed", "scrape": "web page (link list)", "federal_register": "API / database (Federal Register)",
+             "pubmed": "API / database (PubMed)", "ctgov": "API / database (ClinicalTrials.gov)",
+             "arxiv": "API / database (arXiv; RSS fallback)", "openfda": "API / database (openFDA 510(k) and PMA)",
+             "gnews": "news search (query private)"}
+_COV_LIMITS = {
+    "rss": "Only what the publisher puts in its feed; kept only if the title or summary matches AI terms.",
+    "scrape": "Links read from one page; items are often undated; a page redesign can break it.",
+    "federal_register": "Formal notices and rules only, not agency web news.",
+    "pubmed": "Indexed articles only; indexing lags publication by days to weeks.",
+    "ctgov": "Trial registrations, not results; keyword search.",
+    "arxiv": "Preprints, not peer reviewed; when the API fails the RSS feed is read and dates are announcement dates.",
+    "openfda": "510(k) and PMA decisions matched by device-name terms; De Novo not queried; FDA publishes with a lag of "
+               "about 30 days.",
+    "gnews": "News discovery only: depends on what news sites publish and Google indexes, mostly English; links go "
+             "through a Google redirect.",
+}
+# depth of one source for its categories, strongest first
+_COV_DEPTH_RANK = {"database": 3, "official feed": 2, "news search only": 1}
+_OFFICIAL_BODIES = {"regulator", "HTA", "payer", "government", "HTA network", "multilateral body", "standards body",
+                    "professional society", "registry"}
+
+
+def _cov_rule(name):
+    for rx, body, jur in _COV_RULES:
+        if re.search(rx, name):
+            return body, jur
+    return "unclassified", {}
+
+
+def _cov_origin(url):
+    """The site's origin only (scheme + host): never a path or a query string."""
+    m = re.match(r"(https?://[^/?#]+)", url or "")
+    return m.group(1) if m else ""
+
+
+def _cov_depth(group, body):
+    if group in ("federal_register", "pubmed", "ctgov", "arxiv", "openfda"):
+        return "database"
+    if group == "gnews":
+        return "news search only"
+    return "official feed" if body in _OFFICIAL_BODIES else "feed"
+
+
+def _cov_failed_base(n):
+    n = re.sub(r"\s*\(via Google News\)$", "", n)
+    return "FDA — AI device authorisations" if n.startswith("openFDA") else n
+
+
+def _cov_last_success(name, failed_now, built_iso, history):
+    """ISO time of the last build in which the source did not error: this build, else the newest history row
+    whose health.failed does not list it. '' = no such build on record."""
+    if name not in failed_now:
+        return built_iso
+    for row in reversed(history or []):
+        failed = {_cov_failed_base(f) for f in ((row.get("health") or {}).get("failed") or [])}
+        if row.get("date") and name not in failed:
+            return row["date"]
+    return ""
+
+
+def source_coverage(cfg, health=None, history=None, built_iso=""):
+    """(rows, summary) for the coverage page. rows: one dict per configured source. summary: one dict per
+    jurisdiction, {category: depth label} plus the named gaps."""
+    failed_now = {_cov_failed_base(f) for f in (health or {}).get("failed", [])}
+    srcs = []
+    for grp in ("rss", "scrape", "federal_register", "pubmed", "ctgov", "gnews"):
+        for e in cfg.get(grp, []):
+            srcs.append((grp, e))
+    if cfg.get("arxiv"):
+        srcs.append(("arxiv", {"name": "arXiv", "tier": "daily", "layer": "research"}))
+    if cfg.get("openfda"):
+        srcs.append(("openfda", {"name": "FDA — AI device authorisations", "tier": "weekly", "layer": "regulation"}))
+    rows = []
+    for grp, e in srcs:
+        body, jur = _cov_rule(e["name"])
+        rows.append({
+            "source": e["name"],
+            "jurisdiction": "; ".join(dict(COV_JURISDICTIONS)[j] for j in jur) or "Unclassified",
+            "body": body,
+            "monitored_via": _COV_KIND[grp],
+            "cadence": e.get("tier", "weekly"),
+            "stage": e.get("layer", ""),
+            "last_successful_retrieval": _cov_last_success(e["name"], failed_now, built_iso, history),
+            "official_url": _cov_origin(e.get("url")) if grp in ("rss", "scrape") else _COV_API_SITES.get(grp, ""),
+            "known_limits": _COV_LIMITS[grp],
+            "_jur": jur, "_depth": _cov_depth(grp, body),
+        })
+    summary = []
+    for key, label in COV_JURISDICTIONS:
+        cells = {}
+        for cat, _ in COV_CATS:
+            best = None
+            for r in rows:
+                if cat in r["_jur"].get(key, []):
+                    if best is None or _COV_DEPTH_RANK.get(r["_depth"], 2) > _COV_DEPTH_RANK.get(best, 2):
+                        best = r["_depth"]
+            cells[cat] = {"feed": "feed only", "official feed": "feed only"}.get(best, best) or "not monitored"
+        n = sum(1 for r in rows if key in r["_jur"])
+        summary.append({"key": key, "jurisdiction": label, "sources": n, **cells,
+                        "not_monitored": COV_NOT_MONITORED.get(key, "")})
+    return rows, summary
+
+
+def coverage_jurisdiction_count(summary):
+    """Jurisdictions (or regional groups) with at least one source, counting the US and UK sub-rows once and
+    leaving out the global / multilateral row. This is the N in "across N jurisdictions"."""
+    return len({s["key"].split("-")[0] if s["key"].startswith(("us-", "uk-")) else s["key"]
+                for s in summary if s["sources"] and s["key"] != "global"})
+
+
+COVERAGE_CSV_COLS = ("source", "jurisdiction", "body", "monitored_via", "cadence", "stage",
+                     "last_successful_retrieval", "official_url", "known_limits")
+
+
+def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
+    """docs/coverage.html + docs/data/source-coverage.csv (public)."""
+    import csv
+    import io
+    rows, summary = source_coverage(cfg, health, history, built_iso)
+    esc = html.escape
+    depth_cls = {"database": "d3", "feed only": "d2", "news search only": "d1", "not monitored": "d0"}
+    srows = "".join(
+        f'<tr><th scope="row">{esc(s["jurisdiction"])}</th>'
+        + "".join(f'<td class="{depth_cls[s[c]]}">{esc(s[c])}</td>' for c, _ in COV_CATS)
+        + f'<td>{s["sources"]}</td><td class="gap">{esc(s["not_monitored"])}</td></tr>' for s in summary)
+    def _src_tr(r):
+        link = (f'<a href="{esc(r["official_url"])}" rel="noopener">{esc(r["official_url"].split("://", 1)[1])}</a>'
+                if r["official_url"] else "—")
+        return (f'<tr><td>{esc(r["source"])}</td><td>{esc(r["jurisdiction"])}</td><td>{esc(r["body"])}</td>'
+                f'<td>{esc(r["monitored_via"])}</td><td>{esc(r["cadence"])}</td>'
+                f'<td>{esc(r["last_successful_retrieval"][:16].replace("T", " ")) or "no record"}</td>'
+                f'<td>{link}</td><td class="gap">{esc(r["known_limits"])}</td></tr>')
+    trows = "".join(_src_tr(r) for r in sorted(rows, key=lambda r: (r["jurisdiction"], r["source"])))
+    n_jur = coverage_jurisdiction_count(summary)
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
+<title>Source coverage — AI in Health</title>
+<meta name="description" content="Which regulators, HTA bodies, payers, journals and registries the AI in Health monitor reads, how, and what it does not cover.">
+<style>{CSS}
+.cov{{border-collapse:collapse;width:100%;font-size:12.5px;margin:8px 0 22px}}
+.cov th,.cov td{{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}}
+.cov thead th{{font-size:11.5px;color:#555;font-weight:600;background:#fafafa}}
+.cov .d3{{color:#14532d;font-weight:600}} .cov .d2{{color:#1e3a8a}} .cov .d1{{color:#8a5a00}} .cov .d0{{color:#999}}
+.cov .gap{{color:#666}}
+.covwrap{{max-width:1180px}}
+</style>
+</head><body><div class="wrap covwrap">
+<header><h1>Source coverage</h1>
+<div class="sub">Built {esc(built)} from the live source list · {len(rows)} sources · {n_jur} jurisdictions or regional groups with at least one source · <a href="index.html">back to the monitor</a> · <a href="data/source-coverage.csv" download>CSV</a></div>
+</header>
+<div class="abt">Depth varies by jurisdiction. <b>database</b>: the monitor queries an official API or database.
+<b>feed only</b>: it reads the body's own RSS feed or news page. <b>news search only</b>: it finds items through a
+Google News search (the query itself is kept private). <b>not monitored</b>: no source covers it. A news search finds
+what news sites report; it is not a register of decisions.</div>
+<div class="sec">By jurisdiction</div>
+<table class="cov"><thead><tr><th>Jurisdiction</th>{"".join(f"<th>{esc(l)}</th>" for _, l in COV_CATS)}<th>Sources</th><th>Notably not monitored</th></tr></thead>
+<tbody>{srows}</tbody></table>
+<div class="sec">Every source</div>
+<div class="abt">Last successful retrieval is the last build in which the source answered without an error; a quiet source
+answers with nothing new. Only the site's address is shown, never a query.</div>
+<table class="cov"><thead><tr><th>Source</th><th>Jurisdiction</th><th>Body</th><th>Monitored via</th><th>Cadence</th><th>Last successful retrieval (UTC)</th><th>Official site</th><th>Known limits</th></tr></thead>
+<tbody>{trows}</tbody></table>
+</div></body></html>"""
+    DOCS.mkdir(parents=True, exist_ok=True)
+    (DOCS / "coverage.html").write_text(page, encoding="utf-8")
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=COVERAGE_CSV_COLS)
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: _csv_safe(r[k]) for k in COVERAGE_CSV_COLS})
+    (DOCS / "data").mkdir(parents=True, exist_ok=True)
+    (DOCS / "data" / "source-coverage.csv").write_text(buf.getvalue(), encoding="utf-8-sig")
+    print(f"  coverage: docs/coverage.html + data/source-coverage.csv ({len(rows)} sources, {n_jur} jurisdictions)")
+    return rows, summary
+
+
 def write_export(items):
     """Machine-readable export of the current build — docs/data/feed-latest.{json,csv}.
     One row per published item, the same deterministic, rule-classified dataset the site
@@ -5386,7 +5694,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <div class="pstep"><div class="pstep-n">5</div><div class="pstep-b"><div class="pstep-t">Publish</div><div class="pstep-d">Rebuilt automatically every morning as a static site.</div></div></div>
   </div>
   <div class="sec">What we monitor</div>
-  <div class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Representative examples by type; the full list and exact queries are maintained privately.</div>
+  <div class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Representative examples by type below. <a href="coverage.html"><b>Source coverage</b></a> lists every source, and what is and is not monitored in each jurisdiction; only the news-search query strings are kept private.</div>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
   <details class="faqi"><summary>HTA &amp; payer bodies</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
   <details class="faqi"><summary>Trials, evidence &amp; journals</summary>ClinicalTrials.gov, EU CTR (EudraCT), PubMed (E-utilities), NEJM AI, Lancet Digital Health, Nature Medicine, JAMIA, medRxiv, Value in Health, PharmacoEconomics</details>
@@ -5402,7 +5710,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <li><b>Headlines, linked to their origin.</b> We surface titles, links and short factual metadata with attribution — never full articles. All content remains © its original publisher; open the linked source to read and cite it.</li>
   </ul>
   <div class="sec">Privacy &amp; technical details</div>
-  <div class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source; the curated source list and ranking configuration are maintained privately.</div>
+  <div class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source; the <a href="coverage.html">source list</a> is published, while the news-search query strings and ranking configuration are maintained privately.</div>
   <div class="sec">Coverage &amp; cadence</div>
   <div class="panels">
     <div class="panel"><div class="ph">Coverage philosophy</div><div class="psub">Healthcare AI adoption depends on clinical evidence, regulatory clearance and payment pathways. We therefore prioritise primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</div></div>
@@ -5411,7 +5719,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <div class="sec">Frequently asked</div>
   <div class="faq">
     <details class="faqi"><summary>How often does it update?</summary>Once each morning, rebuilt automatically. Most updates are a day or two old; FDA device authorisations reflect the agency’s ~30-day publishing lag.</details>
-    <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. The full list and exact queries are maintained privately.</details>
+    <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. The full source list is on the <a href="coverage.html">source coverage</a> page; the news-search query strings are kept private.</details>
     <details class="faqi"><summary>How is each item classified?</summary>By transparent, deterministic rules based on source, terminology and lifecycle signals — no machine-learning model decides an item’s stage, region or body. Every ranking exposes its own “Why ranked” breakdown.</details>
     <details class="faqi"><summary>Why does an item show “date unknown”?</summary>Dates are read from the source. When a source exposes no usable date, the item is shown as “date unknown” rather than guessed, and it is excluded from any date-based figure.</details>
     <details class="faqi"><summary>Does it use AI to write or interpret the feed?</summary>No. No language model writes summaries, scores impact, or interprets any item. Classification, ranking, dating and every count come from transparent rules with no model, so the same inputs reproduce the same output.</details>
@@ -5959,6 +6267,7 @@ def main():
     write_rss(items)
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s)
+    write_coverage(cfg, health, history, now.strftime("%Y-%m-%dT%H:%M:%SZ"), now.strftime("%d %b %Y %H:%M UTC"))
     write_export(items)   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
 
     # ---- post-build validation (deterministic, non-blocking) ----------------------------------
