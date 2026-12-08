@@ -278,7 +278,11 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       (evidence type Consultation / policy read at a Regulator or HTA / payer source, e.g. a PROPOSED CMS rule or a
 #       regulator's own consultation) is proposed_decision, never coverage_or_payment_change. The same type from
 #       any other source (press, news search) stays `other`. Gold has no Consultation / policy row: unchanged.
-TAXONOMY_VERSION = "2.67"
+# 2.68: (2026-12-08 decision 4) a proposal / consultation (Consultation / policy) reported by the press, a news search
+#       or any non-official publisher is news_commentary (was other); read at the body's own source it stays
+#       proposed_decision. Also (decision 3): a native CMS comment-solicitation section is Consultation / policy even
+#       in a final rule. Gold has no Consultation / policy row: unchanged.
+TAXONOMY_VERSION = "2.68"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -2904,7 +2908,7 @@ def _payer_type(source, text):
 #   2. opinion (evidence_type Commentary / HTA perspective)                     -> news_commentary
 #   2b. a proposal or consultation (evidence_type Consultation / policy) FROM an official source (Regulator or
 #      HTA / payer), e.g. a PROPOSED CMS rule                                   -> proposed_decision (2.67)
-#      (never a decision; from any other source it is "other" at step 9)
+#      (never a decision; reported by the press, a news search or any other publisher it is news_commentary, 2.68)
 #   3. coverage / payment (decision_type Coverage, Payment / coding; or evidence_type Payment / coverage)
 #      FROM an official source (Regulator or HTA / payer)                       -> coverage_or_payment_change
 #   4. HTA output (decision_type HTA recommendation, or evidence_type HTA report) FROM an HTA / payer source
@@ -2921,7 +2925,7 @@ def _payer_type(source, text):
 #   7. a study, trial, review or economic evaluation (evidence strength Primary / Secondary evidence types)
 #                                                                               -> new_evidence
 #   8. news, commercial and company events                                     -> news_commentary
-#   9. anything else (consultations, programmes, governance, generic market access) -> other
+#   9. anything else (programmes, governance, generic market access) -> other
 # decision_type is only set on access-stage items, so steps 3-5 come from the headline of an access item or
 # from the evidence type; source_type (the body role) decides whether an HTA or regulatory item is "formal". The label says what KIND of event an item reports; it is not a verdict on its impact.
 MATERIALITY_LABEL = {"formal_regulatory_decision": "Formal regulatory decision",
@@ -2952,7 +2956,7 @@ def materiality_from(stage, source_type, evidence_type, decision_type):
     official = source_type in _MAT_OFFICIAL_ST
     if evidence_type == "Consultation / policy":
         # 2.66 / 2.67: a proposal or consultation (e.g. a proposed CMS rule) is never a decision
-        return "proposed_decision" if official else "other"
+        return "proposed_decision" if official else "news_commentary"     # 2.68: reported, not the body's own
     if decision_type in _MAT_COVERAGE_DT or evidence_type == "Payment / coverage":
         return "coverage_or_payment_change" if official else "news_commentary"
     if (decision_type in _MAT_HTA_DT or evidence_type == "HTA report") and source_type == "HTA / payer":

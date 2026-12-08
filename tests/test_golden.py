@@ -4228,7 +4228,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4285,7 +4285,7 @@ def test_materiality_rules():
         (("access", "HTA / payer", "Market access", "Procurement"), "adoption_procurement"),
         (("access", "Regulator", "Market access", "Funding programme"), "adoption_procurement"),
         (("regulation", "Regulator", "Consultation / policy", ""), "proposed_decision"),     # 2.67
-        (("regulation", "Industry press", "Consultation / policy", ""), "other"),
+        (("regulation", "Industry press", "Consultation / policy", ""), "news_commentary"),   # 2.68
         (("regulation", "Other", "AI governance", ""), "other"),
         (("access", "Other", "Market access", "Unknown"), "other"),
         (("(excluded)", "Journal / evidence", "Commentary", ""), ""),
@@ -4743,7 +4743,7 @@ def test_proposed_decision_materiality_for_formal_proposals_in_filter_and_export
     assert m("access", "HTA / payer", "Consultation / policy", "Payment / coding") == "proposed_decision"
     assert m("access", "HTA / payer", "Consultation / policy", "Coverage") == "proposed_decision"
     assert m("regulation", "Regulator", "Consultation / policy", "") == "proposed_decision"
-    assert m("regulation", "Google News", "Consultation / policy", "") == "other"      # reported, not the body's own
+    assert m("regulation", "Google News", "Consultation / policy", "") == "news_commentary"   # 2.68: reported
     assert m("access", "HTA / payer", "Payment / coverage", "Payment / coding") == "coverage_or_payment_change"
     assert build.MATERIALITY_LABEL["proposed_decision"] == "Proposed decision / consultation"
     assert "proposed_decision" in validate_build._MATERIALITY_VOCAB
@@ -4876,8 +4876,21 @@ def test_fr_cache_lives_in_private_storage_or_local_data_never_the_site():
         build.ROOT, build.DOCS = saved
 
 
-def test_taxonomy_bumped_to_2_67_for_proposed_decision():
-    assert build.TAXONOMY_VERSION == "2.67"
+def test_reported_consultation_is_news_commentary_not_other():
+    # decision 4 (2026-12-08, taxonomy 2.68): a proposal / consultation reported by the press, a news search, a law
+    # firm or any other non-official publisher is news_commentary; read at the body's own source it is proposed_decision
+    m = build.materiality_from
+    for st in ("Industry press", "Google News", "Other", "Journal / evidence"):
+        assert m("regulation", st, "Consultation / policy", "") == "news_commentary", st
+        assert m("access", st, "Consultation / policy", "Payment / coding") == "news_commentary", st
+    for st in ("Regulator", "HTA / payer"):
+        assert m("regulation", st, "Consultation / policy", "") == "proposed_decision", st
+    assert m("regulation", "Other", "AI governance", "") == "other"                    # unrelated "other" unchanged
+    assert m("(excluded)", "Google News", "Consultation / policy", "") == ""
+
+
+def test_taxonomy_bumped_to_2_68_for_reported_consultations():
+    assert build.TAXONOMY_VERSION == "2.68"
 
 
 if __name__ == "__main__":
