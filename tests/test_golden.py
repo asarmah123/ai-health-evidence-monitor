@@ -4102,6 +4102,19 @@ def test_readme_and_sources_point_to_coverage_not_25_markets():
     assert "depth varies by jurisdiction" in readme
 
 
+def test_readme_states_no_fixed_jurisdiction_count_and_points_to_coverage():
+    """Decision 4 (2026-12-08): the site computes N each build; a fixed number in the README drifts."""
+    import re as _re
+    for name in ("README.md", "SOURCES.md"):
+        text = (_ROOT / name).read_text(encoding="utf-8")
+        bad = _re.findall(r"[^.\n]*\b\d+\+?\s+(?:jurisdictions|markets|countries)\b", text)
+        assert not bad, (name, bad)
+    readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+    for ln in readme.splitlines():
+        if "jurisdictions" in ln:
+            assert "coverage" in ln, ln                                  # every jurisdiction claim links coverage
+
+
 def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
     page = _render_page(n_jurisdictions=18)
     trust = page[page.index('id="trust"'):page.index("Privacy &amp; technical details")]
