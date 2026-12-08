@@ -2552,10 +2552,10 @@ def test_verify_deploy_is_fresh():
     assert verify_deploy.is_fresh(loc, {}) is False
 
 
-def test_featured_prefers_open_over_paywalled_primary():
-    """A marquee click must not land on a paywall: an OPEN item (even via a Google-News redirect) is
-    featured over a fresh PAYWALLED primary-source item. Only if nothing open exists is a paywalled
-    item allowed into the featured slot."""
+def test_featured_prefers_primary_even_paywalled_over_open_google_news():
+    """2026-12-08 decision 7 (replaces the 2.57 rule "open outranks primary"): when any primary-source item is
+    among the top-ranked candidates it is featured instead of a Google-News item, even if it is paywalled.
+    Among primary items an open one still comes first (test_minor_audit_fixes #4)."""
     o = {"clears": [], "econ": [], "reg": [
         {"id": "paywalled", "layer": "regulation", "summary": "", "date": "2026-08-24",
          "url": "https://www.statnews.com/x",
@@ -2564,8 +2564,10 @@ def test_featured_prefers_open_over_paywalled_primary():
          "url": "https://news.google.com/rss/articles/CBMabc",
          "title": "NICE Listens: hearing the public's views on AI in health and care"}]}
     feat = build.select_featured(o)
-    assert feat is not None and feat[1]["id"] == "open"
-    # but if the ONLY candidate is paywalled, it may still be featured (better than nothing)
+    assert feat is not None and feat[1]["id"] == "paywalled"
+    o1 = {"clears": [], "econ": [], "reg": [o["reg"][1]]}           # no primary at all: Google News is allowed
+    assert build.select_featured(o1)[1]["id"] == "open"
+    # and if the ONLY candidate is paywalled, it may still be featured (better than nothing)
     o2 = {"clears": [], "econ": [], "reg": [o["reg"][0]]}
     feat2 = build.select_featured(o2)
     assert feat2 is not None and feat2[1]["id"] == "paywalled"
@@ -3014,7 +3016,9 @@ def test_featured_prefers_resolvable_primary_link():
 
 def test_mut_h04_judges_the_link_actually_rendered():
     """H04 must judge the href the page renders (link_url), not the raw redirect: a featured item whose
-    Google-News redirect resolved to the publisher is not a Google-News link. Unresolved → still warns."""
+    Google-News redirect resolved to the publisher is not a Google-News link. 2026-12-08 decision 7: a
+    primary candidate is always featured over Google News; H04 only WARNs when no primary candidate exists,
+    and a Google-News feature over an available primary (a broken rule) is an ERROR."""
     import validate_build, datetime as _dt
     today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
     gn = _vmk(10, title="Bracco and Avicenna.AI announce FDA clearance for UPTUNITY", layer="regulation",
@@ -3024,14 +3028,40 @@ def test_mut_h04_judges_the_link_actually_rendered():
                 url="https://www.gov.uk/x", source="MHRA — GOV.UK (primary)", date="2026-01-02")   # stale primary
     items = [gn, prim]
 
-    def codes(resolved):
+    def issues(resolved, with_primary=True):
         gn["resolved_url"] = resolved
         o = build.overview_stats(items)
-        o["clears"], o["reg"], o["econ"] = [gn], [prim], []
-        return {i.code for i in validate_build.run_validation(
-            items, o, {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False}, build).issues}
-    assert "H04_featured_gnews" in codes(None)
-    assert "H04_featured_gnews" not in codes("https://www.prnewswire.com/news-releases/uptunity.html")
+        o["clears"], o["reg"], o["econ"] = [gn], ([prim] if with_primary else []), []
+        return {(i.code, i.level) for i in validate_build.run_validation(
+            items, o, {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False}, build).issues
+            if i.code.startswith("H04")}
+    assert issues(None) == set()                                   # the stale primary is featured, not the redirect
+    assert issues(None, with_primary=False) == {("H04_featured_gnews", "WARN")}
+    assert issues("https://www.prnewswire.com/news-releases/uptunity.html", with_primary=False) == set()
+    saved = build.select_featured
+    try:                                                           # the rule broken: Google News over a primary
+        build.select_featured = lambda o: ("Device authorisations", gn)
+        assert issues(None) == {("H04_featured_gnews_over_primary", "ERROR")}
+    finally:
+        build.select_featured = saved
+
+
+def test_featured_is_a_primary_source_whenever_one_is_among_the_top_candidates():
+    """Decision 7 (2026-12-08): any primary-source item among the ranked digest candidates is featured instead of a
+    Google-News item, fresh or not; Google News leads only when no primary candidate exists."""
+    import datetime as _dt
+    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    gn1 = {"id": "gn1", "layer": "regulation", "summary": "", "date": today, "gnews": True,
+           "url": "https://news.google.com/rss/articles/CBM1", "title": "FDA clears AI aneurysm detection software"}
+    gn2 = dict(gn1, id="gn2", url="https://news.google.com/rss/articles/CBM2",
+               title="CMS finalises payment for AI-assisted imaging")
+    old_primary = {"id": "p1", "layer": "regulation", "summary": "", "date": "2025-01-02",
+                   "url": "https://www.gov.uk/government/news/x", "title": "MHRA clarifies regulatory status of AI scribes"}
+    feat = build.select_featured({"clears": [gn1], "econ": [], "reg": [gn2, old_primary]})
+    assert feat is not None and feat[1]["id"] == "p1", feat
+    assert "news.google.com" not in build.link_url(feat[1])
+    only_gn = build.select_featured({"clears": [gn1], "econ": [], "reg": [gn2]})
+    assert only_gn is not None and only_gn[1]["id"] in {"gn1", "gn2"}
 
 
 def test_specialty_follow_topics_share_the_specialty_matcher():

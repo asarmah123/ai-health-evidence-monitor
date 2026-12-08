@@ -609,11 +609,17 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 R.err("Home", "H03_featured_drug", "Featured story is a drug approval", hi.get("title", "")[:90])
             # judge the href the page actually renders (link_url: the resolved publisher article when the
             # Google-News redirect was decoded), not the raw redirect — A-13
-            if "news.google.com" in B.link_url(hi) and any(
-                    "news.google.com" not in B.link_url(it) for _, it in B._digest(o)):
-                R.warn("Home", "H04_featured_gnews",
-                       "Featured story uses a Google-News link while a primary source was available",
-                       hi.get("title", "")[:90])
+            # 2026-12-08 decision 7: a primary candidate must be featured over Google News (ERROR if not);
+            # a Google-News feature when no primary candidate exists is allowed and only WARNs
+            if "news.google.com" in B.link_url(hi):
+                if any("news.google.com" not in B.link_url(it) for _, it in B._digest(o)):
+                    R.err("Home", "H04_featured_gnews_over_primary",
+                          "Featured story uses a Google-News link while a primary source was available",
+                          hi.get("title", "")[:90])
+                else:
+                    R.warn("Home", "H04_featured_gnews",
+                           "Featured story uses a Google-News link (no primary-source candidate today)",
+                           hi.get("title", "")[:90])
         exp_reg = sum(1 for i in items if i.get("layer") == "regulation")
         exp_clin = sum(1 for i in items if i.get("layer") == "clinical")
         if o["layers"].get("regulation", 0) != exp_reg:

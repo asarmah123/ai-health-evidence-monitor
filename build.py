@@ -3588,9 +3588,10 @@ def _digest(o):
 
 def select_featured(o):
     """Pick the single featured 'top story' by rule. Returns (why, item) or None.
-    Prefers a FRESH primary-source (non-Google-News) digest item; falls back to any primary-source
-    digest item, then the freshest, then the top digest item. Shared by the Home render and the build
-    validator, so both judge the exact same pick."""
+    2026-12-08 decision 7: when any primary-source (non-Google-News link) item is among the ranked digest
+    candidates, the pick is made from the primary items only; a Google-News item is featured only when no
+    primary candidate exists. Within that pool: fresh+open, then open, then fresh, then the top item.
+    Shared by the Home render and the build validator, so both judge the exact same pick."""
     hpicks = _digest(o)
     if not hpicks:
         return None
@@ -3609,18 +3610,14 @@ def select_featured(o):
     def _open(it):     # not paywalled — a marquee click shouldn't land on a paywall
         return not _PAYWALL_RE.search(it.get("title", ""))
 
-    fresh_picks = [(w, it) for w, it in hpicks if _fresh(it)]
-    # Preference order — OPEN outranks primary-source: a marquee click that lands on a paywall is a
-    # worse first impression than one that lands on the article via a Google-News redirect, so a
-    # paywalled item is featured ONLY when nothing open is available.
-    #   fresh+open+primary → fresh+open → open+primary → open → fresh+primary → primary → freshest → any
-    for cand in ([(w, it) for w, it in fresh_picks if _open(it) and _primary(it)],
-                 [(w, it) for w, it in fresh_picks if _open(it)],
-                 [(w, it) for w, it in hpicks if _open(it) and _primary(it)],
-                 [(w, it) for w, it in hpicks if _open(it)],
-                 [(w, it) for w, it in fresh_picks if _primary(it)],
-                 [(w, it) for w, it in hpicks if _primary(it)],
-                 fresh_picks, hpicks):
+    # Primary first (decision 7, replacing the 2.57 "open outranks primary" order): the featured card links
+    # the body's own page whenever one is a candidate, even a paywalled one; Google News only when none is.
+    pool = [(w, it) for w, it in hpicks if _primary(it)] or hpicks
+    #   fresh+open → open → fresh → any, within the pool
+    for cand in ([(w, it) for w, it in pool if _fresh(it) and _open(it)],
+                 [(w, it) for w, it in pool if _open(it)],
+                 [(w, it) for w, it in pool if _fresh(it)],
+                 pool):
         if cand:
             return cand[0]
     return None
