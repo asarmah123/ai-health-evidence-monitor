@@ -5431,7 +5431,7 @@ def overtime_html(history):
     )
 
 
-def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", health=None, o=None, history=None, show_coverage=True, analysis_extra=""):
+def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", health=None, o=None, history=None, show_coverage=True, analysis_extra="", n_jurisdictions=None):
     order = {t: n for n, t in enumerate(TIERS)}
     # dated items first (newest first); undated ("") sort naturally to the bottom
     items.sort(key=lambda i: i["date"], reverse=True)
@@ -5472,6 +5472,13 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     topic_library = topic_library_html(items)
     coverage_tab = '  <div class="tab" data-tab="coverage">Coverage</div>\n' if show_coverage else ''
     coverage_view = f'<div id="view-coverage" class="view">{cov_html}</div>' if show_coverage else ''
+
+    # 2026-12-08: the reach claim is computed from the coverage page's own jurisdiction count (no "25+ markets")
+    reach = ("regulators, HTA and payer bodies across "
+             + (f"{n_jurisdictions} jurisdictions" if n_jurisdictions else "several jurisdictions")
+             + "; depth varies by jurisdiction")
+    meta_desc = ("Daily market intelligence on how AI moves through healthcare — from clinical evidence and regulatory "
+                 f"authorisation to reimbursement and market adoption. Built from curated public sources: {reach}.")
 
     # fresh, stateless build-status object baked into the page each run
     undated = sum(1 for i in items if not i.get("date"))
@@ -5598,10 +5605,10 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'">
 <title>AI in Health — Clinical, Regulatory &amp; Market Access Evidence Monitor</title>
-<meta name="description" content="Daily market intelligence on how AI moves through healthcare — from clinical evidence and regulatory authorisation to reimbursement and market adoption. Built from curated public sources.">
+<meta name="description" content="{html.escape(meta_desc)}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="AI in Health — Clinical, Regulatory &amp; Market Access Evidence Monitor">
-<meta property="og:description" content="Daily market intelligence on how AI moves through healthcare — from clinical evidence and regulatory authorisation to reimbursement and market adoption. Built from curated public sources.">
+<meta property="og:description" content="{html.escape(meta_desc)}">
 <meta property="og:url" content="https://asarmah123.github.io/ai-health-evidence-monitor/">
 <meta property="og:image" content="https://asarmah123.github.io/ai-health-evidence-monitor/preview.png">
 <meta property="og:image:width" content="1200">
@@ -5694,7 +5701,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <div class="pstep"><div class="pstep-n">5</div><div class="pstep-b"><div class="pstep-t">Publish</div><div class="pstep-d">Rebuilt automatically every morning as a static site.</div></div></div>
   </div>
   <div class="sec">What we monitor</div>
-  <div class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Representative examples by type below. <a href="coverage.html"><b>Source coverage</b></a> lists every source, and what is and is not monitored in each jurisdiction; only the news-search query strings are kept private.</div>
+  <div class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples by type below. <a href="coverage.html"><b>Source coverage</b></a> lists every source, and what is and is not monitored in each jurisdiction; only the news-search query strings are kept private.</div>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
   <details class="faqi"><summary>HTA &amp; payer bodies</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
   <details class="faqi"><summary>Trials, evidence &amp; journals</summary>ClinicalTrials.gov, EU CTR (EudraCT), PubMed (E-utilities), NEJM AI, Lancet Digital Health, Nature Medicine, JAMIA, medRxiv, Value in Health, PharmacoEconomics</details>
@@ -5706,6 +5713,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <li><b>No causal claims.</b> We report what changed and how unusual it is — never why, beyond what the counts support.</li>
     <li><b>Ranking is priority, not confidence.</b> Order follows explicit additive rules; every item shows its own “Why ranked” breakdown.</li>
     <li><b>Informational only — automated classification.</b> Evidence stages, primary/secondary strength and market-access facets (decision and payer type) are generated by rules and a fixed taxonomy for triage — they are automated intelligence signals, not authoritative determinations, and may contain errors.</li>
+    <li><b>What can be missed.</b> Classification reads titles and metadata (source, date, a short summary where the source gives one), not full text. Items that don’t mention AI, use other terminology, are in local languages, or appear only in databases, payer bulletins or procurement notices can be missed. Depth of monitoring varies by jurisdiction: see <a href="coverage.html">source coverage</a>.</li>
+    <li><b>A signal, not proof.</b> A code, an HTA recommendation, an authorisation or a trial registration is a signal, not proof of reimbursement, implementation, superiority or efficacy.</li>
     <li><b>Verify against the source.</b> An automated monitor can miss, misclassify or fail to date an item, and sources may change or retract. Nothing here is medical, regulatory, reimbursement, legal or investment advice, and inclusion of an item implies no endorsement.</li>
     <li><b>Headlines, linked to their origin.</b> We surface titles, links and short factual metadata with attribution — never full articles. All content remains © its original publisher; open the linked source to read and cite it.</li>
   </ul>
@@ -5738,7 +5747,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <div class="sec">How it stays credible</div>
   <div class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. <span class="lnk" data-goto="sources">Full methodology →</span></div>
   <div class="sec">Contact &amp; source</div>
-  <div class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. The curated source list and ranking configuration are maintained separately.</div>
+  <div class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. The <a href="coverage.html">source list</a> is published; the news-search query strings and ranking configuration are kept private.</div>
 </div>
 </main>
 
@@ -6259,15 +6268,16 @@ def main():
         if token:
             ci_annotate("error", "Feed-log write FAILED", f"log_detections raised {type(e).__name__}")
 
+    _cov_rows, _cov_summary = write_coverage(cfg, health, history, now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                             now.strftime("%d %b %Y %H:%M UTC"))
     home_html, analysis_extra = overview_html(items, cov_pub, o, history, take)
     render(items, cfg["hubs"], dead, now.strftime("%d %b %Y %H:%M UTC"),
            home_html, coverage_public_html(cov_pub), trends_html(items, history),
            health=health, o=o, history=history, show_coverage=have_cov,
-           analysis_extra=analysis_extra)
+           analysis_extra=analysis_extra, n_jurisdictions=coverage_jurisdiction_count(_cov_summary))
     write_rss(items)
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s)
-    write_coverage(cfg, health, history, now.strftime("%Y-%m-%dT%H:%M:%SZ"), now.strftime("%d %b %Y %H:%M UTC"))
     write_export(items)   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
 
     # ---- post-build validation (deterministic, non-blocking) ----------------------------------

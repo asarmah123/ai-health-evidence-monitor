@@ -4013,5 +4013,51 @@ def test_methodology_links_the_coverage_page():
     assert "full list and exact queries are maintained privately" not in page
 
 
+# --- Wording: N jurisdictions with depth caveat, not "25+ markets"; limits of title-based monitoring (stage 3) -----
+def _render_page(**kw):
+    items, o = _pipeline()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []},
+                     o=o, **kw)
+        return (build.DOCS / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+
+
+def test_site_claims_n_jurisdictions_with_depth_caveat_not_25_markets():
+    import re as _re
+    page = _render_page(n_jurisdictions=18)
+    assert "25+" not in page and "25 markets" not in page
+    for prop in ('name="description"', 'property="og:description"'):
+        m = _re.search(r'<meta ' + prop + r' content="([^"]*)"', page)
+        assert m and "across 18 jurisdictions" in m.group(1) and "depth varies by jurisdiction" in m.group(1), prop
+    assert "regulators, HTA and payer bodies across 18 jurisdictions; depth varies by jurisdiction" in page
+    assert page.count('href="coverage.html"') >= 3
+    assert "maintained separately" not in page
+
+
+def test_readme_and_sources_point_to_coverage_not_25_markets():
+    for name in ("README.md", "SOURCES.md"):
+        text = (_ROOT / name).read_text(encoding="utf-8")
+        assert "25+" not in text, name
+        assert "coverage.html" in text, name
+        assert "full source and query set is maintained privately" not in text, name
+        assert "complete set of sources, exact queries" not in text and "complete set of sources, the exact" not in text, name
+    readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "depth varies by jurisdiction" in readme
+
+
+def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
+    page = _render_page(n_jurisdictions=18)
+    trust = page[page.index('id="trust"'):page.index("Privacy &amp; technical details")]
+    for want in ("titles and metadata", "don’t mention AI", "other terminology", "local languages",
+                 "databases, payer bulletins or procurement notices"):
+        assert want in trust, want
+    assert ("a code, an HTA recommendation, an authorisation or a trial registration is a signal, not proof of "
+            "reimbursement, implementation, superiority or efficacy").lower() in trust.lower()
+
+
 if __name__ == "__main__":
     sys.exit(_run())

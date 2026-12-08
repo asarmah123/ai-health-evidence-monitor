@@ -4,7 +4,9 @@
 
 Daily intelligence on how AI technologies move through healthcare — from research and clinical validation to regulation, health technology assessment, reimbursement and adoption.
 
-`Curated public sources` · `regulators, HTA & payer bodies across 25+ markets` · `North America · Europe · APAC · LATAM · MEA`
+`Curated public sources` · `regulators, HTA & payer bodies across 18 jurisdictions` · `North America · Europe · APAC · LATAM · MEA`
+
+Regulators, HTA and payer bodies across 18 jurisdictions; depth varies by jurisdiction (official database, the body's own feed, or a news search only): see the **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page.
 
 It pulls public signals from regulators, journals, trial registries and industry press into one briefing that refreshes every morning — framed the way a market-access team thinks, around two questions: **can it be sold?** (authorisation) and **will it be paid for?** (coverage).
 
@@ -29,7 +31,7 @@ Built for **HEOR and market-access professionals** who need regulatory, evidenti
 - **Spot what's unusual** — stage activity and term mentions compared against their own recent baseline (attention, not importance).
 - **Track the two gates** — *can it be sold?* (authorisation) vs *will it be paid?* (coverage).
 - **Read leading indicators** — trials registering an economic endpoint, peer-reviewed value papers.
-- **Compare activity across regions and countries** — regulators, HTA and payer bodies across 25+ markets.
+- **Compare activity across regions and countries** — regulators, HTA and payer bodies across 18 jurisdictions; depth varies by jurisdiction, see [coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html).
 - **Explore and filter** — search and filter the feed by stage, region, source type and date.
 - **Follow topics** — subscribe to curated evidence streams (FDA authorisations, CMS coverage, NICE evaluations, oncology AI, digital therapeutics…) via a shareable link and a per-topic RSS feed.
 - **Subscribe via RSS** — the top-ranked items as a standard feed, plus a feed per Follow topic.
@@ -75,7 +77,7 @@ Everything runs on a schedule and renders to a single static page, so there is n
 
 ## Data sources
 
-*Representative examples by layer — not the full list. The complete set of sources, exact queries and ranking configuration are maintained privately. A fuller inventory is in **[SOURCES.md](SOURCES.md)**.*
+*Representative examples by layer. Every source, with its jurisdiction, cadence and known limits, is listed on the **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page, rebuilt each day from the live source list. The news-search query strings and the ranking configuration are kept private. A fuller inventory is in **[SOURCES.md](SOURCES.md)**.*
 
 | Layer | Examples |
 |---|---|

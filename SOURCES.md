@@ -1,8 +1,8 @@
 # Sources
 
-Representative list. The full source and query set is maintained privately.
+Representative list. Every source is listed, by jurisdiction, on the [source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html) page (rebuilt each day from the live source list); only the news-search query strings are kept private.
 
-Representative sources by layer. **This is not the full list** — the complete set of sources, the exact queries and the ranking configuration are maintained privately.
+Representative sources by layer. **This is not the full list** — see the [source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html) page for every source. The news-search query strings and the ranking configuration are kept private.
 
 | Layer | Sources |
 |---|---|
