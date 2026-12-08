@@ -4811,6 +4811,118 @@ def test_cms_comment_solicitation_reads_comment_solicitation_no_proposal():
     assert _CN.items_from_rule(pfs, no_ai, _CMS_RULES_SRC) == []
 
 
+def _fda_index():
+    return _CN.fda_index(_CN.parse_fda_ai_csv(_fx("fda_ai_devices_synthetic.csv")))
+
+
+def test_fda_ai_device_list_parsed_from_its_public_page_and_csv():
+    # decision 1 (2026-12-08): the FDA's public AI-enabled device list is captured as a source (page -> CSV link)
+    assert _CN.fda_csv_url(_fx("fda_ai_devices_page_synthetic.html")) == \
+        "https://www.fda.gov/media/900001/download?attachment"
+    assert _CN.fda_csv_url("<html>no buttons</html>") == ""
+    rows = _CN.parse_fda_ai_csv(_fx("fda_ai_devices_synthetic.csv"))
+    assert len(rows) == 8 and rows[0] == {"date": "2026-06-29", "number": "K990001",
+                                          "device": "LungRisk Virtual Nodule Clinic, LungRisk software",
+                                          "company": "LungRisk Ltd", "panel": "Radiology", "product_code": "QDQ"}
+    calls = []
+
+    def get(url, **kw):
+        calls.append(url)
+        assert kw["headers"]["User-Agent"].startswith("AI-in-Health-Monitor")
+        return _CmsResp(text=_fx("fda_ai_devices_page_synthetic.html") if url == _CN.FDA_AI_PAGE
+                        else _fx("fda_ai_devices_synthetic.csv"))
+    rows2, csv_url, err = _CN.fetch_fda_ai_list(get=get, ua=build.UA, sleep=0)
+    assert err == "" and rows2 == rows and calls == [_CN.FDA_AI_PAGE, csv_url]
+    rows3, _, err = _CN.fetch_fda_ai_list(get=lambda u, **k: _CmsResp("boom"), sleep=0)
+    assert rows3 == [] and err.startswith("OSError")
+
+
+def test_fda_ai_list_match_is_on_a_distinctive_product_name_word():
+    idx = _fda_index()
+    m = _CN.fda_match
+    assert m("LungRisk Prediction (LRP)", idx)["number"] == "K990001"        # brand word in the product name
+    assert m("FibroQuant", idx)["number"] in {"DEN990002", "K990003"}         # one company across its entries
+    assert m("Cardiowave Solution", idx) is None                              # only the COMPANY matches: no
+    assert m("Quantitative Magnetic Resonance (QMR)", idx) is None             # a generic first word is not a brand
+    assert m("Vista Retina Service", idx) is None                             # "Vista": two companies, not distinctive
+    assert m("Command Center Glycemic System", idx) is None                   # not on the list
+    assert m("Command Center Glycemic System", None) is None                  # no list: nothing matches
+
+
+def test_cms_algorithm_only_items_qualify_only_on_the_fda_ai_device_list():
+    # decision 1: a technology CMS describes only as algorithm-based / "algorithmic analysis" (its own words, or listed
+    # under a SaMS / algorithm heading) qualifies ONLY if its product name is on the FDA AI-enabled device list;
+    # explicit AI language still qualifies on its own; a policy without a named technology needs explicit AI
+    html = ('<h3 id="h-1">B. OPPS Payments for SaMS Diagnostic Services</h3><p>Intro.</p>'
+            '<h4 id="h-2">a. LungRisk Prediction (LRP)</h4>'
+            "<p>The LungRisk service applies an algorithm to a CT scan. We are assigning the code to APC 1508 with a "
+            "payment rate of $650.50.</p>"
+            '<h4 id="h-3">b. Cardiowave Solution</h4>'
+            "<p>Cardiowave provides algorithmic analysis of heart sounds. We are assigning the code to APC 1503 with "
+            "a payment rate of $150.50.</p>"
+            '<h4 id="h-4">c. FibroQuant</h4>'
+            "<p>FibroQuant analyzes CT images. We are assigning the code to APC 1508 with a payment rate of $650.50.</p>"
+            '<h4 id="h-5">d. DermaNet AI System</h4>'
+            "<p>We are assigning the code to APC 1504 with a payment rate of $250.50.</p>"
+            '<h3 id="h-6">C. Other</h3><p>x</p>')
+    names = lambda its: sorted(i["title"].split("payment rate for ", 1)[1] for i in its)
+    assert names(_CN.items_from_rule(_OPPS_DOC, html, _CMS_RULES_SRC)) == ["DermaNet AI System"]   # no list
+    its = _CN.items_from_rule(_OPPS_DOC, html, _CMS_RULES_SRC, fda=_fda_index())
+    assert names(its) == ["DermaNet AI System", "FibroQuant", "LungRisk Prediction (LRP)"], names(its)
+    by = {i["title"].split("payment rate for ", 1)[1]: i for i in its}
+    assert by["LungRisk Prediction (LRP)"]["ai_basis"] == "algorithm"
+    assert by["LungRisk Prediction (LRP)"]["fda_ai_list"] == "LungRisk Virtual Nodule Clinic, LungRisk software (K990001)"
+    assert by["DermaNet AI System"]["ai_basis"] == "explicit" and "fda_ai_list" not in by["DermaNet AI System"]
+    # NTAP: "algorithm-based" alone needs the list (TriSense is on it; GlucoCalc is not)
+    ntap = ('<h4 id="h-13">5. FY 2027 Applications for New Technology Add-On Payments (Traditional Pathway)</h4>'
+            '<h4 id="h-14">a. TriSense Test</h4><p>SenseDx, Inc. submitted a FY 2027 application for the TriSense Test. '
+            "According to the applicant, the TriSense Test uses an algorithm to score immune response. We are "
+            "approving new technology add-on payments for the TriSense Test for FY 2027.</p>"
+            '<h4 id="h-15">b. GlucoCalc System</h4><p>Gluco Co. submitted a FY 2027 application for GlucoCalc. The '
+            "applicant stated that GlucoCalc is an intelligent, algorithm-based dosing technology. We are approving "
+            "new technology add-on payments for GlucoCalc System for FY 2027.</p>"
+            '<h2 id="h-30">III. Wage Index</h2><p>x</p>')
+    got = [i["title"] for i in _CN.items_from_rule(_IPPS_DOC, ntap, _CMS_RULES_SRC, fda=_fda_index())]
+    assert got == ["CMS FY2027 IPPS final rule: NTAP decision for TriSense Test"], got
+    # the download cache keeps the UNGATED extraction: a list refresh re-gates without a download
+    import datetime as _dt
+    cache, calls = {}, []
+
+    def get(url, **kw):
+        calls.append(url)
+        return _CmsResp({"results": [_OPPS_DOC]}) if url == _CN.FR_API else _CmsResp(text=html)
+    run = lambda fda: _CN.fetch_cms_payment_rules([_CMS_RULES_SRC], 10, get=get, sleep=0, cache=cache, fda=fda,
+                                                  today=_dt.date(2026, 11, 20))[0]
+    assert len(run(None)) == 1 and len(run(_fda_index())) == 3
+    assert calls.count(_OPPS_DOC["body_html_url"]) == 1
+
+
+def test_fda_ai_list_capture_refreshed_weekly_and_kept_on_failure():
+    import datetime as _dt
+    saved = (build.ROOT, build.DOCS)
+    root = Path(tempfile.mkdtemp())
+    calls = []
+
+    def ok(url, **kw):
+        calls.append(url)
+        return _CmsResp(text=_fx("fda_ai_devices_page_synthetic.html") if url == _CN.FDA_AI_PAGE
+                        else _fx("fda_ai_devices_synthetic.csv"))
+    try:
+        build.ROOT, build.DOCS = root, root / "docs"
+        cap, status = build.load_fda_ai_list(None, get=ok, today=_dt.date(2026, 12, 1))
+        assert status == "refreshed (8 devices)" and len(cap["rows"]) == 8 and len(calls) == 2
+        assert (root / "data" / "fda-ai-devices.json").exists() and not (root / "docs").exists()
+        cap, status = build.load_fda_ai_list(None, get=ok, today=_dt.date(2026, 12, 7))
+        assert status.startswith("cached") and len(calls) == 2                   # < 7 days old: no request
+        boom = lambda u, **k: _CmsResp("boom")
+        cap, status = build.load_fda_ai_list(None, get=boom, today=_dt.date(2026, 12, 9))
+        assert status.startswith("refresh failed") and len(cap["rows"]) == 8     # the last capture is kept
+        cap, status = build.load_fda_ai_list(None, get=ok, today=_dt.date(2026, 12, 9))
+        assert status == "refreshed (8 devices)" and cap["retrieved_at"] == "2026-12-09"
+    finally:
+        build.ROOT, build.DOCS = saved
+
+
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
     # reuse the cached extraction and download nothing but the listing
@@ -4830,12 +4942,14 @@ def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     cache, stats = {}, {}
     first, dead = run()
     assert dead == [] and calls == [_CN.FR_API, _IPPS_DOC["body_html_url"]]
-    assert stats == {"listed": 1, "downloaded": 1, "cached": 0, "bytes": len(body.encode("utf-8"))}, stats
+    _k = ("listed", "downloaded", "cached", "bytes")
+    assert {k: stats[k] for k in _k} == {"listed": 1, "downloaded": 1, "cached": 0,
+                                         "bytes": len(body.encode("utf-8"))}, stats
     assert set(cache["docs"]) == {_IPPS_DOC["document_number"]}
     calls.clear(); stats = {}
     second, dead = run()
     assert dead == [] and calls == [_CN.FR_API]                                   # no full-text download
-    assert stats == {"listed": 1, "downloaded": 0, "cached": 1, "bytes": 0}, stats
+    assert {k: stats[k] for k in _k} == {"listed": 1, "downloaded": 0, "cached": 1, "bytes": 0}, stats
     assert second == first
     renamed = dict(_CMS_RULES_SRC, name="CMS — renamed group", layer="access")
     calls.clear(); stats = {}

@@ -2184,6 +2184,48 @@ def log_history(items, terms, token=None, health=None, o=None):
 FR_CACHE_FILE = "fr-cache.json"
 
 
+# ---- FDA AI-enabled device list (decision 1, 2026-12-08) -----------------------------------------------------------
+# The FDA's public list of AI-enabled devices, captured from its page (CSV link) and kept in private storage
+# (fda-ai-devices.json) or, without a token, the local data/ folder; refreshed when the capture is 7+ days old. A failed
+# refresh keeps the last capture. It decides only one thing: whether a CMS technology described ONLY as algorithm-based
+# counts as AI (its product name must be on the list; see payer_sources.fda_match). Never written to docs/.
+FDA_AI_FILE = "fda-ai-devices.json"
+FDA_AI_REFRESH_DAYS = 7
+
+
+def load_fda_ai_list(token, get=None, today=None):
+    """(capture, status): capture = {page, csv_url, retrieved_at, n, rows} (empty dict if none was ever captured)."""
+    today = today or datetime.now(timezone.utc).date()
+    text, sha = private_get(FDA_AI_FILE, token)
+    path = ROOT / "data" / FDA_AI_FILE
+    if text is None and not token and path.exists():
+        text = path.read_text(encoding="utf-8")
+    try:
+        cap = json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        cap = {}
+    cap = cap if isinstance(cap, dict) else {}
+    try:
+        age = (today - datetime.strptime(cap.get("retrieved_at", ""), "%Y-%m-%d").date()).days
+    except ValueError:
+        age = None
+    if age is not None and 0 <= age < FDA_AI_REFRESH_DAYS and cap.get("rows"):
+        return cap, f"cached ({len(cap['rows'])} devices, captured {cap['retrieved_at']})"
+    rows, csv_url, err = payer_sources.fetch_fda_ai_list(get=get, ua=UA, sleep=0 if get else 1.0)
+    if err:
+        return cap, (f"refresh failed ({err}); using the capture of {cap['retrieved_at']}" if cap.get("rows")
+                     else f"refresh failed ({err}); no capture: algorithm-only CMS items are dropped")
+    cap = {"page": payer_sources.FDA_AI_PAGE, "csv_url": csv_url, "retrieved_at": today.isoformat(), "n": len(rows),
+           "rows": rows}
+    out = json.dumps(cap, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    if token:
+        private_put(FDA_AI_FILE, out, token, sha, f"fda-ai-devices {today.isoformat()} ({len(rows)} devices)")
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(out, encoding="utf-8")
+    return cap, f"refreshed ({len(rows)} devices)"
+
+
 def load_fr_cache(token):
     """(cache dict, sha, text as loaded) from private storage, else the local data/ copy, else empty."""
     text, sha = private_get(FR_CACHE_FILE, token)
@@ -5260,8 +5302,9 @@ _COV_LIMITS = {
     "gnews": "News discovery only: depends on what news sites publish and Google indexes, mostly English; links go "
              "through a Google redirect.",
     "cms_payment_rules": "Only technologies and policies whose own text names AI, machine learning, deep learning, a "
-                         "neural network or CADe / CADx (\"algorithm-based\" alone is not enough); NTAP continuation "
-                         "tables and correction notices are not read; a proposed rule is a proposal.",
+                         "neural network or CADe / CADx; a technology described only as algorithm-based counts only "
+                         "if its product name is on the FDA AI-enabled device list; NTAP continuation tables and "
+                         "correction notices are not read; a proposed rule is a proposal.",
     "cms_coverage_database": "NCDs matched on their text; LCDs on their title only (LCD text needs a CPT licence); "
                              "billing articles and MAC bulletins are not read.",
 }
@@ -6442,14 +6485,20 @@ def main():
     print(f"  {len(fr)} documents")
 
     print("fetching CMS payment rules (Federal Register)…")
+    fda_cap, fda_status = load_fda_ai_list(token) if cfg.get("cms_payment_rules") else ({}, "not needed")
+    print(f"  FDA AI-enabled device list: {fda_status}")
+    if fda_status.startswith("refresh failed"):
+        ci_annotate("warning", "FDA AI device list", fda_status)
     fr_cache, fr_sha, fr_before = load_fr_cache(token)
     frs = {}
     cr, d9 = payer_sources.fetch_cms_payment_rules(cfg.get("cms_payment_rules", []), st["lookback_days"], ua=UA,
-                                                cache=fr_cache, stats=frs)
+                                                cache=fr_cache, stats=frs,
+                                                fda=payer_sources.fda_index(fda_cap.get("rows") or []) or None)
     items += cr; dead += d9
     fr_saved = save_fr_cache(fr_cache, token, fr_sha, fr_before) if frs.get("listed") or fr_before else "unchanged"
     print(f"  {len(cr)} rule sections from {frs.get('listed', 0)} rules: {frs.get('downloaded', 0)} downloaded "
-          f"({frs.get('bytes', 0) / 1e6:.1f} MB), {frs.get('cached', 0)} from cache; cache {fr_saved}")
+          f"({frs.get('bytes', 0) / 1e6:.1f} MB), {frs.get('cached', 0)} from cache; cache {fr_saved}; "
+          f"algorithm-only: {frs.get('algorithm_kept', 0)} on the FDA AI list, {frs.get('algorithm_dropped', 0)} not")
 
     print("fetching Medicare Coverage Database…")
     mc, d10 = payer_sources.fetch_medicare_coverage(cfg.get("cms_coverage_database", []), st["lookback_days"], ua=UA)
