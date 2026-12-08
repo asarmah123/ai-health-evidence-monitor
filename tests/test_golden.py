@@ -4092,6 +4092,34 @@ def test_methodology_links_the_coverage_page():
     assert "full list and exact queries are maintained privately" not in page
 
 
+def test_feeds_yaml_is_read_as_utf8_on_every_path():
+    """Decision 6 (2026-12-08): a local build without a token read feeds.yaml with the platform default encoding
+    (cp1252 on Windows), turning "—" into mojibake so the coverage name rules missed. Every path reads UTF-8."""
+    import re as _re
+    root = Path(tempfile.mkdtemp())
+    (root / "feeds.yaml").write_bytes("settings: {lookback_days: 10}\nrss:\n  - {name: \"MHRA — GOV.UK (primary)\", "
+                                      "layer: regulation, tier: weekly, url: \"https://www.gov.uk/x\"}\n"
+                                      .encode("utf-8"))
+    real_read_text = Path.read_text
+
+    def cp1252_default(self, encoding=None, errors=None):       # what Windows does when no encoding is given
+        return real_read_text(self, encoding=encoding or "cp1252", errors=errors)
+    saved = (build.ROOT, build.private_get, Path.read_text, build.yaml)
+    try:                                       # yaml may be a stub here: hand back the decoded text to inspect
+        build.ROOT, build.private_get = root, (lambda path, token=None: (None, None))
+        build.yaml = types.SimpleNamespace(safe_load=lambda text: text)
+        Path.read_text = cp1252_default
+        text = build.load_feeds_config(None)
+    finally:
+        build.ROOT, build.private_get, Path.read_text, build.yaml = saved
+    assert '"MHRA — GOV.UK (primary)"' in text, text
+    for name in ("build.py", "sample_for_review.py", "run_precision.py", "validate_build.py", "promote_reviews.py"):
+        src = (_ROOT / name).read_text(encoding="utf-8")
+        for ln in src.splitlines():                              # any line that reads feeds.yaml names UTF-8
+            if ("feeds" in ln and ("read_text(" in ln or "open(" in ln) and not ln.lstrip().startswith("#")):
+                assert 'encoding="utf-8"' in ln, (name, ln.strip())
+
+
 # --- Wording: N jurisdictions with depth caveat, not "25+ markets"; limits of title-based monitoring (stage 3) -----
 def _render_page(**kw):
     items, o = _pipeline()

@@ -6295,6 +6295,19 @@ def validate_or_abort(items):
     return clean
 
 
+def load_feeds_config(token):
+    """The curated source list: private store first (decoded as UTF-8 by private_get), else the local feeds.yaml,
+    read explicitly as UTF-8 (2026-12-08 decision 6: the platform default, cp1252 on Windows, turned "—" into
+    mojibake and the coverage name rules missed)."""
+    cfg_text, _ = private_get("feeds.yaml", token)      # curated source list = your work
+    if cfg_text:
+        print("config: private store")
+    else:
+        cfg_text = (ROOT / "feeds.yaml").read_text(encoding="utf-8")
+        print("config: local feeds.yaml")
+    return yaml.safe_load(cfg_text)
+
+
 # --------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -6302,13 +6315,7 @@ def main():
 
     token = os.environ.get("PRIVATE_DATA_TOKEN")  # private-repo access (source config + history)
 
-    cfg_text, _ = private_get("feeds.yaml", token)      # curated source list = your work
-    if cfg_text:
-        print("config: private store")
-    else:
-        cfg_text = (ROOT / "feeds.yaml").read_text()
-        print("config: local feeds.yaml")
-    cfg = yaml.safe_load(cfg_text)
+    cfg = load_feeds_config(token)
     st = cfg["settings"]
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=st["lookback_days"])   # default window; arXiv uses it directly
