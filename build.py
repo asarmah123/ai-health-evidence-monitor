@@ -2172,6 +2172,50 @@ def log_history(items, terms, token=None, health=None, o=None):
 
 
 # ── Prospective evidence corpus (schema 2) ───────────────────────────────────────────────────────
+# ---- Federal Register full-text cache (H3) -----------------------------------------------------------------------
+# payer_sources re-lists the same 1-3 CMS rules (2-8 MB of full text each) on every run of a 60-day window. The extraction
+# of each rule is cached by FR document number with the signature of its API metadata and the parser version, in
+# private storage (fr-cache.json next to the feed-log) or, without a token, in the local data/ folder (gitignored).
+# It is never written to docs/ (the public site). Losing it only costs one re-download.
+FR_CACHE_FILE = "fr-cache.json"
+
+
+def load_fr_cache(token):
+    """(cache dict, sha, text as loaded) from private storage, else the local data/ copy, else empty."""
+    text, sha = private_get(FR_CACHE_FILE, token)
+    path = ROOT / "data" / FR_CACHE_FILE
+    if text is None and not token and path.exists():
+        text = path.read_text(encoding="utf-8")
+    try:
+        cache = json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        cache = {}
+    return (cache if isinstance(cache, dict) else {}), sha, text
+
+
+def _fr_cache_text(cache):
+    return json.dumps(cache, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def save_fr_cache(cache, token, sha, before):
+    """Write the cache back only when it changed. Never fatal: a failed write costs one re-download next run."""
+    out = _fr_cache_text(cache)
+    if before is not None:
+        try:
+            if _fr_cache_text(json.loads(before)) == out:
+                return "unchanged"
+        except json.JSONDecodeError:
+            pass
+    if token:
+        ok = private_put(FR_CACHE_FILE, out, token, sha,
+                         f"fr-cache {datetime.now(timezone.utc).strftime('%Y-%m-%d')} ({len(cache.get('docs', {}))} rules)")
+        return "written (private)" if ok else "write failed"
+    path = ROOT / "data" / FR_CACHE_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(out, encoding="utf-8")
+    return "written (local)"
+
+
 # feed-log.jsonl is the DURABLE, item-level prospective dataset — not a rolling view. Each published item
 # is retained once with its full CONTEMPORANEOUS classification and provenance. The classifier's verdict
 # at first detection is frozen; a genuine later reclassification appends a dated snapshot, so history is
@@ -6394,9 +6438,14 @@ def main():
     print(f"  {len(fr)} documents")
 
     print("fetching CMS payment rules (Federal Register)…")
-    cr, d9 = payer_sources.fetch_cms_payment_rules(cfg.get("cms_payment_rules", []), st["lookback_days"], ua=UA)
+    fr_cache, fr_sha, fr_before = load_fr_cache(token)
+    frs = {}
+    cr, d9 = payer_sources.fetch_cms_payment_rules(cfg.get("cms_payment_rules", []), st["lookback_days"], ua=UA,
+                                                cache=fr_cache, stats=frs)
     items += cr; dead += d9
-    print(f"  {len(cr)} rule sections")
+    fr_saved = save_fr_cache(fr_cache, token, fr_sha, fr_before) if frs.get("listed") or fr_before else "unchanged"
+    print(f"  {len(cr)} rule sections from {frs.get('listed', 0)} rules: {frs.get('downloaded', 0)} downloaded "
+          f"({frs.get('bytes', 0) / 1e6:.1f} MB), {frs.get('cached', 0)} from cache; cache {fr_saved}")
 
     print("fetching Medicare Coverage Database…")
     mc, d10 = payer_sources.fetch_medicare_coverage(cfg.get("cms_coverage_database", []), st["lookback_days"], ua=UA)

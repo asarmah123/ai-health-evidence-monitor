@@ -4773,6 +4773,71 @@ def test_proposed_decision_materiality_for_formal_proposals_in_filter_and_export
     assert {r["materiality"] for r in js["items"] if r["title"].startswith("CMS FY2027 IPPS proposed")} ==         {"proposed_decision"}
 
 
+def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
+    # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
+    # reuse the cached extraction and download nothing but the listing
+    import datetime as _dt
+    calls = []
+    listing = {"results": [dict(_IPPS_DOC, page_length=479, start_page=70284, end_page=70762, corrections=[])]}
+    body = _fx("cms_ipps_final_synthetic.html")
+
+    def get(url, **kw):
+        calls.append(url)
+        if url == _CN.FR_API:
+            assert {"page_length", "start_page", "end_page", "corrections"} <= set(kw["params"]["fields[]"])
+            return _CmsResp(listing)
+        return _CmsResp(text=body)
+    run = lambda src=_CMS_RULES_SRC: _CN.fetch_cms_payment_rules([src], 10, get=get, sleep=0, cache=cache,
+                                                                  stats=stats, today=_dt.date(2026, 8, 20))
+    cache, stats = {}, {}
+    first, dead = run()
+    assert dead == [] and calls == [_CN.FR_API, _IPPS_DOC["body_html_url"]]
+    assert stats == {"listed": 1, "downloaded": 1, "cached": 0, "bytes": len(body.encode("utf-8"))}, stats
+    assert set(cache["docs"]) == {_IPPS_DOC["document_number"]}
+    calls.clear(); stats = {}
+    second, dead = run()
+    assert dead == [] and calls == [_CN.FR_API]                                   # no full-text download
+    assert stats == {"listed": 1, "downloaded": 0, "cached": 1, "bytes": 0}, stats
+    assert second == first
+    renamed = dict(_CMS_RULES_SRC, name="CMS — renamed group", layer="access")
+    calls.clear(); stats = {}
+    third, _ = run(renamed)                                                       # the source is re-stamped
+    assert calls == [_CN.FR_API] and {i["source"] for i in third} == {"CMS — renamed group"}
+    calls.clear(); stats = {}
+    listing["results"][0]["corrections"] = ["https://www.federalregister.gov/d/2026-99999"]
+    run()
+    assert calls == [_CN.FR_API, _IPPS_DOC["body_html_url"]] and stats["downloaded"] == 1   # metadata changed
+    calls.clear(); stats = {}
+    saved = _CN.PARSER_VERSION
+    try:
+        _CN.PARSER_VERSION = "changed"
+        run()
+    finally:
+        _CN.PARSER_VERSION = saved
+    assert calls == [_CN.FR_API, _IPPS_DOC["body_html_url"]]                      # new extraction rules: re-read
+    cache["docs"]["2020-00001"] = {"publication_date": "2020-01-01", "sig": "x", "parser": "x", "items": []}
+    run()
+    assert "2020-00001" not in cache["docs"]                                       # older than every window: pruned
+
+
+def test_fr_cache_lives_in_private_storage_or_local_data_never_the_site():
+    saved = (build.ROOT, build.DOCS)
+    root = Path(tempfile.mkdtemp())
+    try:
+        build.ROOT, build.DOCS = root, root / "docs"
+        cache, sha, before = build.load_fr_cache(None)
+        assert cache == {} and sha is None
+        cache.setdefault("docs", {})["2026-00001"] = {"sig": "s", "parser": "p", "items": [], "bytes": 5,
+                                                     "publication_date": "2026-08-04"}
+        assert build.save_fr_cache(cache, None, sha, before) == "written (local)"
+        assert (root / "data" / "fr-cache.json").exists() and not (root / "docs").exists()
+        again, _, before2 = build.load_fr_cache(None)
+        assert again == cache
+        assert build.save_fr_cache(again, None, None, before2) == "unchanged"
+    finally:
+        build.ROOT, build.DOCS = saved
+
+
 def test_taxonomy_bumped_to_2_67_for_proposed_decision():
     assert build.TAXONOMY_VERSION == "2.67"
 
