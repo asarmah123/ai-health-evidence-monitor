@@ -973,8 +973,13 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             by_src[i.get("source")] = by_src.get(i.get("source"), 0) + 1
         daily = [n for n, t in tiers.items() if t == "daily"]
         periodic = [n for n, t in tiers.items() if t != "daily"]
+        searches_daily = sorted(n for n in (health.get("news_searches") or []) if tiers.get(n) == "daily")
+        if searches_daily:                            # decision 1 (2026-12-08): news searches are never "daily"
+            R.err("Build health", "B01_source_health_mismatch", "A news search is counted as a daily source",
+                  f"{len(searches_daily)} news search(es) with daily health cadence")
         mine = {"daily_updated": sum(1 for n in daily if by_src.get(n)), "daily_expected": len(daily),
-                "weekly_monthly": len(periodic), "weekly_monthly_updated": sum(1 for n in periodic if by_src.get(n)),
+                "weekly_monthly_search": len(periodic),
+                "weekly_monthly_search_updated": sum(1 for n in periodic if by_src.get(n)),
                 "failed": len(health.get("failed", [])), "fallback": len(health.get("fallback", []))}
         diff = {k: (sh.get(k), v) for k, v in mine.items() if sh.get(k) != v}
         if diff:
@@ -993,8 +998,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             except (OSError, ValueError):
                 man = {}
             pairs = (("daily_sources_updated", "daily_updated"), ("daily_sources_expected", "daily_expected"),
-                     ("weekly_monthly_sources", "weekly_monthly"),
-                     ("weekly_monthly_sources_updated", "weekly_monthly_updated"),
+                     ("weekly_monthly_search_sources", "weekly_monthly_search"),
+                     ("weekly_monthly_search_sources_updated", "weekly_monthly_search_updated"),
                      ("failed_sources", "failed"), ("fallback_sources", "fallback"))
             bad = [f"{k}={man.get(k)} vs {mine[f]}" for k, f in pairs if k in man and man.get(k) != mine[f]]
             if bad:

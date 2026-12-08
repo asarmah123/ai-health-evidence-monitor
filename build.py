@@ -4961,8 +4961,8 @@ def write_topic_feeds(items):
 
 
 _MANIFEST_SOURCE_HEALTH = (("daily_sources_updated", "daily_updated"), ("daily_sources_expected", "daily_expected"),
-                           ("weekly_monthly_sources", "weekly_monthly"),
-                           ("weekly_monthly_sources_updated", "weekly_monthly_updated"),
+                           ("weekly_monthly_search_sources", "weekly_monthly_search"),
+                           ("weekly_monthly_search_sources_updated", "weekly_monthly_search_updated"),
                            ("failed_sources", "failed"))
 
 
@@ -4982,7 +4982,8 @@ def write_manifest(items, health, feed_log=None):
         "silent_sources": len(health.get("zero_steady", [])),
         "errored_sources": len(health.get("failed", [])),
         "fallback_sources": len(health.get("fallback", [])),       # count only; the detail stays in history
-        # 2026-12-08: the headline health line (daily sources against daily sources; weekly/monthly quiet is normal)
+        # 2026-12-08: the headline health line (native daily sources against native daily sources; weekly and
+        # monthly feeds and news searches, quiet is normal)
         **{k: (health.get("source_health") or {}).get(f) for k, f in _MANIFEST_SOURCE_HEALTH},
         "undated_items": health.get("undated"),
         "geography_placed": sum(1 for i in items if i.get("region")),
@@ -5587,7 +5588,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     sh = (health or {}).get("source_health")
     if not sh:
         _n = len({i["source"] for i in items})
-        sh = {"daily_updated": _n, "daily_expected": _n, "weekly_monthly": 0, "weekly_monthly_updated": 0,
+        sh = {"daily_updated": _n, "daily_expected": _n, "weekly_monthly_search": 0, "weekly_monthly_search_updated": 0,
               "failed": len((health or {}).get("failed", {d.split(":")[0].strip() for d in dead})),
               "fallback": len((health or {}).get("fallback", []))}
     status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} daily sources updated"
@@ -5601,15 +5602,16 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         '<div class="bh">'
         f'<div class="bh-m"><div class="bh-v">{sh["daily_updated"]}/{sh["daily_expected"]}</div>'
         f'<div class="bh-l">daily sources updated</div></div>'
-        f'<div class="bh-m"><div class="bh-v">{sh["weekly_monthly"]}</div><div class="bh-l">weekly &amp; monthly '
-        f'sources (quiet is normal) · {sh["weekly_monthly_updated"]} updated</div></div>'
+        f'<div class="bh-m"><div class="bh-v">{sh["weekly_monthly_search"]}</div><div class="bh-l">weekly, monthly '
+        f'&amp; news-search sources (quiet is normal) · {sh["weekly_monthly_search_updated"]} updated</div></div>'
         f'<div class="bh-m"><div class="bh-v">{sh["failed"]}</div><div class="bh-l">failed</div></div>'
         f'<div class="bh-m"><div class="bh-v">{sh["fallback"]}</div><div class="bh-l">served from fallback</div></div>'
         f'<div class="bh-m"><div class="bh-v">{undated}</div><div class="bh-l">undated \u00b7 shown as \u201cdate unknown\u201d</div></div>'
         f'<div class="bh-m"><div class="bh-v" style="font-size:13px;font-weight:600">{built}</div><div class="bh-l">last built</div></div>'
         '</div>'
-        '<div class="seccap">Daily sources are expected to update every build. Weekly and monthly feeds and news '
-        'searches are often quiet for days; that is normal, not a failure. Failed sources returned an error this '
+        '<div class="seccap">Daily sources are native feeds and APIs with a daily cadence; they are expected to '
+        'update every build. Weekly and monthly feeds and news searches are often quiet for days; that is normal, '
+        'not a failure. Failed sources returned an error this '
         'build; a fallback source was read from its backup endpoint.</div>'
         '<div class="abt" style="margin-top:2px"><b>Publication safeguards.</b> Every build must pass automated '
         'data-quality and source-coverage checks — required fields and a primary-source link on every item, '
@@ -5995,25 +5997,34 @@ def diagnostics(items, cfg, dead, fallback=()):
         "undated": len(undated),
         "undated_by_src": dict(undated_by_src.most_common()),
         "by_layer": dict(by_layer),
-        # 2026-12-08: the configured cadence of every expected source, and the headline health numbers built
-        # from it (daily sources are the only ones expected to update every build; weekly/monthly feeds and
-        # searches are quiet by design). validate_build recomputes source_health from items + source_tiers.
-        "source_tiers": {n: tier_of.get(n, "weekly") for n in sorted(expected)},
-        "source_health": source_health_counts(by_src, {n: tier_of.get(n, "weekly") for n in expected},
+        # 2026-12-08: the health cadence of every expected source, and the headline health numbers built from
+        # it. Decision 1 (2026-12-08): a "daily source" is a NATIVE feed or API with a daily tier, exactly the
+        # set _steady() watches for silence; a Google-News search is "news search" and counts with weekly and
+        # monthly feeds (quiet is normal), whatever its configured tier. validate_build recomputes source_health
+        # from items + source_tiers and checks no news search is counted daily.
+        "source_tiers": {n: health_cadence(n, tier_of, gnews_names) for n in sorted(expected)},
+        "news_searches": sorted(gnews_names & set(expected)),
+        "source_health": source_health_counts(by_src, {n: health_cadence(n, tier_of, gnews_names) for n in expected},
                                               failed, fell_back),
     }
     _emit_ci_health(health)
     return health
 
 
+def health_cadence(name, tier_of, gnews_names):
+    """The cadence a source is judged by in the headline health line: "news search" for every Google-News search
+    (often empty in the window, so never expected daily), else its configured tier (2026-12-08 decision 1)."""
+    return "news search" if name in gnews_names else tier_of.get(name, "weekly")
+
+
 def source_health_counts(by_src, tiers, failed, fallback):
-    """Headline source health: daily sources updated / expected, weekly & monthly sources (quiet is normal),
-    failed and fallback. `tiers` maps every expected source to its configured cadence."""
+    """Headline source health: daily sources updated / expected, weekly, monthly & news-search sources (quiet is
+    normal), failed and fallback. `tiers` maps every expected source to its health cadence (health_cadence)."""
     daily = [n for n, t in tiers.items() if t == "daily"]
     periodic = [n for n, t in tiers.items() if t != "daily"]
     return {"daily_updated": sum(1 for n in daily if by_src.get(n, 0) > 0), "daily_expected": len(daily),
-            "weekly_monthly": len(periodic),
-            "weekly_monthly_updated": sum(1 for n in periodic if by_src.get(n, 0) > 0),
+            "weekly_monthly_search": len(periodic),
+            "weekly_monthly_search_updated": sum(1 for n in periodic if by_src.get(n, 0) > 0),
             "failed": len(failed), "fallback": len(fallback)}
 
 

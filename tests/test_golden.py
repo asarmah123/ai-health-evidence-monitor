@@ -3792,8 +3792,10 @@ def test_ci_annotation_messages_carry_no_urls_or_query_strings():
 
 # --- Source health: daily sources vs weekly/monthly (2026-12-08 review, stage 1) -------------------------------------
 # "44/103 source feeds updated" read as failure: weekly/monthly feeds and searches are quiet by design. The page,
-# build.json and validate_build now report daily sources updated / expected, the weekly & monthly count (quiet is
-# normal), failed and fallback, from one definition: the configured `tier` of each source.
+# build.json and validate_build report daily sources updated / expected, the weekly, monthly & news-search count
+# (quiet is normal), failed and fallback, from one definition.
+# 2026-12-08 decision 1: a "daily source" is a NATIVE feed or API with a daily cadence (the set the silent-feed check
+# already calls steady). A Google-News search counts with weekly/monthly, whatever its configured tier.
 _SH_CFG = {"settings": {"lookback_days": 10},
            "rss": [{"name": "D1", "layer": "industry", "tier": "daily"},
                    {"name": "D2", "layer": "industry", "tier": "daily"},
@@ -3801,13 +3803,15 @@ _SH_CFG = {"settings": {"lookback_days": 10},
                    {"name": "M1", "layer": "heor", "tier": "monthly"}],
            "gnews": [{"name": "Q1", "layer": "access", "tier": "weekly"},
                      {"name": "QD", "layer": "access", "tier": "daily"}]}
-# expected = 6 configured + arXiv (daily) + FDA — AI device authorisations (weekly) = 8: daily D1 D2 QD arXiv, periodic 4
+# expected = 6 configured + arXiv (daily) + FDA — AI device authorisations (weekly) = 8:
+# daily D1 D2 arXiv (3); weekly, monthly & news searches W1 M1 Q1 QD FDA (5)
 
 
 def _sh_items():
     mk = lambda n, s, layer: {"id": n, "source": s, "layer": layer, "title": n, "url": f"https://example.org/{n}",
                               "date": "2026-12-07"}
-    return [mk("a", "D1", "industry"), mk("b", "D1", "industry"), mk("c", "W1", "heor"), mk("d", "arXiv", "research")]
+    return [mk("a", "D1", "industry"), mk("b", "D1", "industry"), mk("c", "W1", "heor"), mk("d", "arXiv", "research"),
+            mk("e", "QD", "access")]
 
 
 def _sh_health():
@@ -3819,10 +3823,21 @@ def _sh_health():
 
 def test_source_health_counts_daily_against_daily():
     h = _sh_health()
-    assert h["source_health"] == {"daily_updated": 2, "daily_expected": 4, "weekly_monthly": 4,
-                                  "weekly_monthly_updated": 1, "failed": 1, "fallback": 1}, h["source_health"]
-    assert h["source_tiers"]["QD"] == "daily" and h["source_tiers"]["Q1"] == "weekly"
-    assert h["contributing"] == 3 and h["expected"] == 8                       # old numbers kept
+    assert h["source_health"] == {"daily_updated": 2, "daily_expected": 3, "weekly_monthly_search": 5,
+                                  "weekly_monthly_search_updated": 2, "failed": 1, "fallback": 1}, h["source_health"]
+    assert h["source_tiers"]["QD"] == "news search" and h["source_tiers"]["Q1"] == "news search"
+    assert h["source_tiers"]["D1"] == "daily" and h["source_tiers"]["W1"] == "weekly"
+    assert h["news_searches"] == ["Q1", "QD"]
+    assert h["contributing"] == 4 and h["expected"] == 8                       # old numbers kept
+
+
+def test_daily_sources_are_exactly_the_silent_feed_checks_steady_set():
+    """Decision 1: the headline "daily sources" are the native daily feeds/APIs the silent-feed check watches."""
+    h = _sh_health()
+    daily = {n for n, t in h["source_tiers"].items() if t == "daily"}
+    assert daily == {"D1", "D2", "arXiv"}, daily
+    out, h2 = _stdout_of(lambda: build.diagnostics([], _SH_CFG, [], []))
+    assert set(h2["zero_steady"]) == daily                     # nothing produced: exactly the daily set is "silent"
 
 
 def test_page_shows_daily_health_line_not_the_all_source_ratio():
@@ -3836,10 +3851,12 @@ def test_page_shows_daily_health_line_not_the_all_source_ratio():
     finally:
         build.DOCS = saved
     assert "source feeds updated" not in page, "the all-source ratio reads as failure"
-    for want in (">2/4<", "daily sources updated", "weekly &amp; monthly sources", "quiet is normal",
-                 ">1<", "failed", "served from fallback"):
+    for want in (">2/3<", "daily sources updated", "weekly, monthly &amp; news-search sources", "quiet is normal",
+                 ">5<", "2 updated", ">1<", "failed", "served from fallback",
+                 "Daily sources are native feeds and APIs"):
         assert want in page, want
-    assert "Built 08 Dec 2026 07:13 UTC · 2 of 4 daily sources updated" in page
+    assert "weekly &amp; monthly sources (quiet" not in page
+    assert "Built 08 Dec 2026 07:13 UTC · 2 of 3 daily sources updated" in page
 
 
 def test_build_json_carries_new_health_keys_and_keeps_old():
@@ -3852,10 +3869,11 @@ def test_build_json_carries_new_health_keys_and_keeps_old():
     finally:
         build.DOCS = saved
     m = _j.loads((docs / "build.json").read_text(encoding="utf-8"))
-    assert m["daily_sources_updated"] == 2 and m["daily_sources_expected"] == 4
-    assert m["weekly_monthly_sources"] == 4 and m["weekly_monthly_sources_updated"] == 1
+    assert m["daily_sources_updated"] == 2 and m["daily_sources_expected"] == 3
+    assert m["weekly_monthly_search_sources"] == 5 and m["weekly_monthly_search_sources_updated"] == 2
+    assert "weekly_monthly_sources" not in m and "weekly_monthly_sources_updated" not in m   # renamed: now incl. searches
     assert m["failed_sources"] == 1 and m["fallback_sources"] == 1
-    assert m["sources_contributing"] == 3 and m["sources_expected"] == 8 and m["errored_sources"] == 1
+    assert m["sources_contributing"] == 4 and m["sources_expected"] == 8 and m["errored_sources"] == 1
 
 
 def test_validator_recomputes_source_health():
@@ -3874,21 +3892,27 @@ def test_validator_recomputes_source_health():
     bad = copy.deepcopy(good)
     bad["source_health"]["fallback"] = 0
     assert "B01_source_health_mismatch" in codes(bad)
-    page = ('<div class="bh-m"><div class="bh-v">3/4</div><div class="bh-l">daily sources updated</div></div>')
+    bad = copy.deepcopy(good)                                                 # a news search counted as daily
+    bad["source_tiers"]["QD"] = "daily"
+    bad["source_health"].update(daily_updated=3, daily_expected=4, weekly_monthly_search=4,
+                                weekly_monthly_search_updated=1)
+    assert "B01_source_health_mismatch" in codes(bad)
+    page = ('<div class="bh-m"><div class="bh-v">3/3</div><div class="bh-l">daily sources updated</div></div>')
     assert "B01_source_health_mismatch" in codes(good, page)                  # the page disagrees
-    page = page.replace("3/4", "2/4")
+    page = page.replace("3/3", "2/3")
     assert "B01_source_health_mismatch" not in codes(good, page)
     assert "B01_source_health_mismatch" not in codes({"contributing": 3, "expected": 5, "failed": []})  # old shape
     import json as _j
     docs = Path(tempfile.mkdtemp())
-    (docs / "build.json").write_text(_j.dumps({"daily_sources_updated": 2, "daily_sources_expected": 4,
+    (docs / "build.json").write_text(_j.dumps({"daily_sources_updated": 2, "daily_sources_expected": 3,
+                                               "weekly_monthly_search_sources": 5,
                                                "fallback_sources": 1}), encoding="utf-8")
     meta["docs_dir"] = str(docs)
     r = validate_build.run_validation(items, o, good, meta, build)
     assert "B01_source_health_mismatch" not in {i.code for i in r.issues}, [(i.code, i.detail) for i in r.issues]
     assert not [i for i in r.issues if i.code == "V00_check_error"]
-    (docs / "build.json").write_text(_j.dumps({"daily_sources_updated": 4, "daily_sources_expected": 4}),
-                                     encoding="utf-8")
+    (docs / "build.json").write_text(_j.dumps({"daily_sources_updated": 2, "daily_sources_expected": 3,
+                                               "weekly_monthly_search_sources": 4}), encoding="utf-8")
     assert "B01_source_health_mismatch" in {i.code for i in validate_build.run_validation(items, o, good, meta,
                                                                                          build).issues}
 
