@@ -4162,5 +4162,54 @@ def test_validator_flags_unknown_materiality():
     assert "F05_materiality_vocab" in {i.code for i in r.issues}
 
 
+# --- Freshness: staggered schedule slots + "Updated … (n h ago)" and a >36 h stale notice (stage 5) ----------------
+def test_daily_workflow_staggered_slots_keep_the_idempotency_gate():
+    import re as _re
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    crons = _re.findall(r'cron:\s*"([^"]+)"', wf)
+    assert crons == ["13 7 * * *", "23 11 * * *", "41 15 * * *", "7 19 * * *"], crons
+    assert 'if [ "$built" = "$today" ]; then' in wf and 'echo "run=false"' in wf      # every slot no-ops once built
+    assert "group: build-feed" in wf and "cancel-in-progress: false" in wf
+
+
+def test_page_shows_updated_time_and_hidden_stale_notice():
+    page = _render_page(built_iso="2026-12-08T07:13:00Z")
+    assert 'id="fresh" data-built="2026-12-08T07:13:00Z"' in page
+    assert "Updated 08 Dec 2026 07:13 UTC" in page and 'id="fresh-ago"' in page
+    assert '<div id="stale" class="stalenote" role="status" hidden>' in page
+    assert "older than 36 hours" in page
+    assert build.FRESHNESS_FN in page
+
+
+def _freshness_js(cases):
+    import json as _j, shutil, subprocess
+    node = shutil.which("node")
+    if not node:
+        return None
+    script = build.FRESHNESS_FN + "\nconst C=" + _j.dumps(cases) + ";console.log(JSON.stringify(C.map(c=>freshness(c[0],Date.parse(c[1])))));"
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return _j.loads(out.stdout)
+
+
+def test_freshness_notice_logic():
+    b = "2026-12-08T07:13:00Z"
+    cases = [(b, "2026-12-08T07:40:00Z"), (b, "2026-12-08T12:13:00Z"), (b, "2026-12-09T19:12:00Z"),
+             (b, "2026-12-09T19:13:00Z"), (b, "2026-12-09T19:14:00Z"), (b, "2026-12-11T07:13:00Z"),
+             (b, "2026-12-08T06:00:00Z"), ("not a date", "2026-12-08T07:13:00Z")]
+    got = _freshness_js(cases)
+    if got is None:                       # no node on this machine: the JS itself cannot be run here
+        print("node not found: freshness JS not executed")
+        return
+    assert got[0] == {"hours": 0, "stale": False, "label": "less than 1 h ago"}, got[0]
+    assert got[1] == {"hours": 5, "stale": False, "label": "5 h ago"}, got[1]
+    assert got[2]["hours"] == 35 and got[2]["stale"] is False
+    assert got[3]["hours"] == 36 and got[3]["stale"] is False           # exactly 36 h: not yet "older than"
+    assert got[4]["hours"] == 36 and got[4]["stale"] is True
+    assert got[5] == {"hours": 72, "stale": True, "label": "72 h ago"}, got[5]
+    assert got[6] == {"hours": 0, "stale": False, "label": "less than 1 h ago"}, got[6]   # clock skew
+    assert got[7] is None
+
+
 if __name__ == "__main__":
     sys.exit(_run())

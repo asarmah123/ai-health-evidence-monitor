@@ -4207,6 +4207,8 @@ h1{font-size:28px;margin:0 0 3px;letter-spacing:-.022em;font-weight:700}
 .tagline{font-size:17.5px;font-weight:500;color:#232323;margin:4px 0 10px;line-height:1.35;letter-spacing:-.008em}
 .forwhom{font-size:12.5px;color:#707070;margin:0 0 9px}
 .sub{color:#9a9a9a;font-size:12px;margin:0 0 16px;font-variant-numeric:tabular-nums}
+.sub.fresh{color:#4a4a4a;font-size:13px}
+.stalenote{background:#fff4e5;border:1px solid #f0c27b;color:#6b4300;border-radius:6px;padding:8px 12px;margin:-6px 0 16px;font-size:13px}
 /* tabs */
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:20px;
  position:sticky;top:0;background:#fff;z-index:10;padding-top:2px}
@@ -4541,6 +4543,18 @@ abbr[title]{text-decoration:underline dotted;text-decoration-color:#c9b3b3;text-
 .briefing-h{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#2f2f2f;margin:6px 0 12px}
 .briefing{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
 """
+
+# 2026-12-08: freshness. The page is static, so "n h ago" is computed in the browser from the build time baked into
+# the header (data-built). A build older than 36 h shows a visible notice: the daily build may be delayed or failing.
+FRESHNESS_FN = ("function freshness(builtIso,nowMs){const b=Date.parse(builtIso);if(isNaN(b))return null;"
+                "const ms=Math.max(0,nowMs-b);const h=Math.floor(ms/3600000);"
+                "return {hours:h,stale:ms>36*3600000,label:h<1?'less than 1 h ago':h+' h ago'};}")
+FRESHNESS_JS = FRESHNESS_FN + (
+    "(function(){const el=document.getElementById('fresh');if(!el)return;"
+    "const f=freshness(el.dataset.built,Date.now());if(!f)return;"
+    "const a=document.getElementById('fresh-ago');if(a)a.textContent='('+f.label+')';"
+    "const s=document.getElementById('stale');"
+    "if(s&&f.stale){const n=s.querySelector('.stale-h');if(n)n.textContent=f.hours;s.hidden=false;}})();")
 
 JS = """
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -5511,7 +5525,7 @@ def overtime_html(history):
     )
 
 
-def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", health=None, o=None, history=None, show_coverage=True, analysis_extra="", n_jurisdictions=None):
+def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", health=None, o=None, history=None, show_coverage=True, analysis_extra="", n_jurisdictions=None, built_iso=None):
     order = {t: n for n, t in enumerate(TIERS)}
     # dated items first (newest first); undated ("") sort naturally to the bottom
     items.sort(key=lambda i: i["date"], reverse=True)
@@ -5559,6 +5573,12 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
              + "; depth varies by jurisdiction")
     meta_desc = ("Daily market intelligence on how AI moves through healthcare — from clinical evidence and regulatory "
                  f"authorisation to reimbursement and market adoption. Built from curated public sources: {reach}.")
+
+    if not built_iso:                                    # derive the ISO build time from the display string
+        try:
+            built_iso = datetime.strptime(built, "%d %b %Y %H:%M UTC").strftime("%Y-%m-%dT%H:%M:00Z")
+        except (ValueError, TypeError):
+            built_iso = ""
 
     # fresh, stateless build-status object baked into the page each run
     undated = sum(1 for i in items if not i.get("date"))
@@ -5707,7 +5727,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <h1>AI in Health</h1>
 <div class="tagline">Track the evidence, regulatory and reimbursement signals shaping healthcare AI adoption.</div>
 <div class="forwhom">Daily intelligence for market-access, HEOR, regulatory, clinical and investment teams.</div>
-<div class="sub">Updated {built} · {len(items)} updates</div>
+<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {len(items)} updates</div>
+<div id="stale" class="stalenote" role="status" hidden><b>This page is older than 36 hours</b> (last updated {built}, <span class="stale-h">36+</span> h ago). The daily build may be delayed or failing, so recent items may be missing.</div>
 </header>
 
 <nav class="tabs" aria-label="Sections">
@@ -5840,7 +5861,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <span class="lnk" data-goto="sources">Methodology</span><span class="fdot">&#160;·&#160;</span><details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details><span class="fdot">&#160;·&#160;</span><span class="lnk" data-goto="sources" data-anchor="trust">Disclaimer</span>
 </footer>
 </div>
-<script>const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};{JS}</script>
+<script>const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};{JS}{FRESHNESS_JS}</script>
 </body></html>""", encoding="utf-8")
 
 
@@ -6359,7 +6380,8 @@ def main():
     render(items, cfg["hubs"], dead, now.strftime("%d %b %Y %H:%M UTC"),
            home_html, coverage_public_html(cov_pub), trends_html(items, history),
            health=health, o=o, history=history, show_coverage=have_cov,
-           analysis_extra=analysis_extra, n_jurisdictions=coverage_jurisdiction_count(_cov_summary))
+           analysis_extra=analysis_extra, n_jurisdictions=coverage_jurisdiction_count(_cov_summary),
+           built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_rss(items)
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s)

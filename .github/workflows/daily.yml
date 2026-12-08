@@ -4,10 +4,14 @@ on:
   schedule:
     # A-21: the old "0 13 * * *" (top of the hour = GitHub's busiest slot) started a median 5 h late, up to
     # 10-12 h; twice (11-23, 11-30) so late it crossed midnight UTC and that calendar day had no build.
-    # Off-the-hour primary + a later fallback. The `gate` job below makes the fallback (and a primary that
-    # runs after it) a no-op when today's build (UTC) is already on main, so at most one build lands per day.
-    - cron: "23 11 * * *"   # primary  (11:23 UTC)
-    - cron: "47 17 * * *"   # fallback (17:47 UTC) — builds only if today's build is missing
+    # 2026-12-08: four staggered off-the-hour slots. The first (07:13 UTC) gives a morning build; the others
+    # are retries spread across the day, so one dropped or very late scheduled run no longer costs the day.
+    # The `gate` job below makes every slot a no-op once today's build (UTC) is on main, so at most one
+    # build lands per day, and the concurrency group runs overlapping slots one after the other.
+    - cron: "13 7 * * *"    # first   (07:13 UTC)
+    - cron: "23 11 * * *"   # retry   (11:23 UTC) — builds only if today's build is missing
+    - cron: "41 15 * * *"   # retry   (15:41 UTC) — builds only if today's build is missing
+    - cron: "7 19 * * *"    # retry   (19:07 UTC) — builds only if today's build is missing
   workflow_dispatch:        # lets you trigger a build by hand from the Actions tab
     inputs:
       reset_history:
