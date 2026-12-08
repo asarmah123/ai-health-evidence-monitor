@@ -4867,6 +4867,12 @@ def write_topic_feeds(items):
     print(f"  topic feeds written: {len(TOPICS)}")
 
 
+_MANIFEST_SOURCE_HEALTH = (("daily_sources_updated", "daily_updated"), ("daily_sources_expected", "daily_expected"),
+                           ("weekly_monthly_sources", "weekly_monthly"),
+                           ("weekly_monthly_sources_updated", "weekly_monthly_updated"),
+                           ("failed_sources", "failed"))
+
+
 def write_manifest(items, health, feed_log=None):
     """Machine-readable build manifest (docs/build.json): build metadata for debugging,
     telemetry and any future API/export. Not user-facing. A failed QA gate aborts before
@@ -4883,6 +4889,8 @@ def write_manifest(items, health, feed_log=None):
         "silent_sources": len(health.get("zero_steady", [])),
         "errored_sources": len(health.get("failed", [])),
         "fallback_sources": len(health.get("fallback", [])),       # count only; the detail stays in history
+        # 2026-12-08: the headline health line (daily sources against daily sources; weekly/monthly quiet is normal)
+        **{k: (health.get("source_health") or {}).get(f) for k, f in _MANIFEST_SOURCE_HEALTH},
         "undated_items": health.get("undated"),
         "geography_placed": sum(1 for i in items if i.get("region")),
         "geography_completeness_pct": (round(100 * sum(1 for i in items if i.get("region")) / len(items), 1)
@@ -5159,25 +5167,35 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 
     # fresh, stateless build-status object baked into the page each run
     undated = sum(1 for i in items if not i.get("date"))
-    if health:
-        contrib, exp, nfail = health["contributing"], health["expected"], len(health["failed"])
-    else:
-        contrib = len({i["source"] for i in items}); exp = contrib
-        nfail = len({d.split(":")[0].strip() for d in dead})
-    status_short = f"Built {built} · {contrib} of {exp} source feeds updated"
+    # 2026-12-08: daily sources against daily sources. Weekly/monthly feeds and searches are quiet by design, so
+    # the old "contributing / all expected" ratio read as failure on a normal day.
+    sh = (health or {}).get("source_health")
+    if not sh:
+        _n = len({i["source"] for i in items})
+        sh = {"daily_updated": _n, "daily_expected": _n, "weekly_monthly": 0, "weekly_monthly_updated": 0,
+              "failed": len((health or {}).get("failed", {d.split(":")[0].strip() for d in dead})),
+              "fallback": len((health or {}).get("fallback", []))}
+    status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} daily sources updated"
     _dead_names = sorted({d.split(":")[0].strip() for d in dead})
-    status_full = f"{nfail} returned nothing · {undated} undated this run"
+    status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
+                   f"{undated} undated this run")
     if _dead_names:
-        status_full += " — returned nothing: " + ", ".join(_dead_names)
+        status_full += " — failed: " + ", ".join(_dead_names)
     build_health = (
         '<div class="sec" style="margin-top:6px">Build health</div>'
         '<div class="bh">'
-        f'<div class="bh-m"><div class="bh-v">{contrib}/{exp}</div><div class="bh-l">source feeds updated</div></div>'
-        f'<div class="bh-m"><div class="bh-v">{nfail}</div><div class="bh-l">returned nothing</div></div>'
+        f'<div class="bh-m"><div class="bh-v">{sh["daily_updated"]}/{sh["daily_expected"]}</div>'
+        f'<div class="bh-l">daily sources updated</div></div>'
+        f'<div class="bh-m"><div class="bh-v">{sh["weekly_monthly"]}</div><div class="bh-l">weekly &amp; monthly '
+        f'sources (quiet is normal) · {sh["weekly_monthly_updated"]} updated</div></div>'
+        f'<div class="bh-m"><div class="bh-v">{sh["failed"]}</div><div class="bh-l">failed</div></div>'
+        f'<div class="bh-m"><div class="bh-v">{sh["fallback"]}</div><div class="bh-l">served from fallback</div></div>'
         f'<div class="bh-m"><div class="bh-v">{undated}</div><div class="bh-l">undated \u00b7 shown as \u201cdate unknown\u201d</div></div>'
         f'<div class="bh-m"><div class="bh-v" style="font-size:13px;font-weight:600">{built}</div><div class="bh-l">last built</div></div>'
         '</div>'
-        '<div class="seccap">Each build reports coverage status: updated, quiet and undated sources.</div>'
+        '<div class="seccap">Daily sources are expected to update every build. Weekly and monthly feeds and news '
+        'searches are often quiet for days; that is normal, not a failure. Failed sources returned an error this '
+        'build; a fallback source was read from its backup endpoint.</div>'
         '<div class="abt" style="margin-top:2px"><b>Publication safeguards.</b> Every build must pass automated '
         'data-quality and source-coverage checks — required fields and a primary-source link on every item, '
         'sane dates, and minimum source coverage. A build that fails these thresholds is withheld and the '
@@ -5554,9 +5572,26 @@ def diagnostics(items, cfg, dead, fallback=()):
         "undated": len(undated),
         "undated_by_src": dict(undated_by_src.most_common()),
         "by_layer": dict(by_layer),
+        # 2026-12-08: the configured cadence of every expected source, and the headline health numbers built
+        # from it (daily sources are the only ones expected to update every build; weekly/monthly feeds and
+        # searches are quiet by design). validate_build recomputes source_health from items + source_tiers.
+        "source_tiers": {n: tier_of.get(n, "weekly") for n in sorted(expected)},
+        "source_health": source_health_counts(by_src, {n: tier_of.get(n, "weekly") for n in expected},
+                                              failed, fell_back),
     }
     _emit_ci_health(health)
     return health
+
+
+def source_health_counts(by_src, tiers, failed, fallback):
+    """Headline source health: daily sources updated / expected, weekly & monthly sources (quiet is normal),
+    failed and fallback. `tiers` maps every expected source to its configured cadence."""
+    daily = [n for n, t in tiers.items() if t == "daily"]
+    periodic = [n for n, t in tiers.items() if t != "daily"]
+    return {"daily_updated": sum(1 for n in daily if by_src.get(n, 0) > 0), "daily_expected": len(daily),
+            "weekly_monthly": len(periodic),
+            "weekly_monthly_updated": sum(1 for n in periodic if by_src.get(n, 0) > 0),
+            "failed": len(failed), "fallback": len(fallback)}
 
 
 def _source_detail(dead, fallback, fell_back):

@@ -958,11 +958,50 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                    "are missing from the prospective corpus. Re-run the build (or the log step) once storage "
                    "is reachable.")
 
+    def check_source_health():
+        """B01 — the headline source-health numbers (page, build.json, health) must equal a recomputation from
+        the published items and each source's configured cadence (2026-12-08)."""
+        tiers, sh = (health or {}).get("source_tiers"), (health or {}).get("source_health")
+        if not tiers or not sh:
+            return                                    # older health shape: nothing to reconcile
+        by_src = {}
+        for i in items:
+            by_src[i.get("source")] = by_src.get(i.get("source"), 0) + 1
+        daily = [n for n, t in tiers.items() if t == "daily"]
+        periodic = [n for n, t in tiers.items() if t != "daily"]
+        mine = {"daily_updated": sum(1 for n in daily if by_src.get(n)), "daily_expected": len(daily),
+                "weekly_monthly": len(periodic), "weekly_monthly_updated": sum(1 for n in periodic if by_src.get(n)),
+                "failed": len(health.get("failed", [])), "fallback": len(health.get("fallback", []))}
+        diff = {k: (sh.get(k), v) for k, v in mine.items() if sh.get(k) != v}
+        if diff:
+            R.err("Build health", "B01_source_health_mismatch", "Source-health numbers differ from a recomputation",
+                  "; ".join(f"{k}: reported {a}, recomputed {b}" for k, (a, b) in diff.items()))
+        if rendered_html:
+            m = re.search(r'bh-v">(\d+)/(\d+)</div>\s*<div class="bh-l">daily sources updated', rendered_html)
+            if m and (int(m.group(1)), int(m.group(2))) != (mine["daily_updated"], mine["daily_expected"]):
+                R.err("Build health", "B01_source_health_mismatch", "Page daily-source line differs from a recomputation",
+                      f"page {m.group(1)}/{m.group(2)} vs {mine['daily_updated']}/{mine['daily_expected']}")
+        from pathlib import Path
+        bj = Path(meta["docs_dir"]) / "build.json" if meta.get("docs_dir") else None
+        if bj and bj.exists():
+            try:
+                man = json.loads(bj.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                man = {}
+            pairs = (("daily_sources_updated", "daily_updated"), ("daily_sources_expected", "daily_expected"),
+                     ("weekly_monthly_sources", "weekly_monthly"),
+                     ("weekly_monthly_sources_updated", "weekly_monthly_updated"),
+                     ("failed_sources", "failed"), ("fallback_sources", "fallback"))
+            bad = [f"{k}={man.get(k)} vs {mine[f]}" for k, f in pairs if k in man and man.get(k) != mine[f]]
+            if bad:
+                R.err("Build health", "B01_source_health_mismatch", "build.json source health differs from a recomputation",
+                      "; ".join(bad))
+
     # ---- layered execution with dependency short-circuit ----
     integrity = (check_fields, check_routes)
     scope_facets = (check_scope, check_facets, check_provenance, check_dates,
                     check_duplicates, check_classification_precision, check_boundary_queue,
-                    check_eval_freshness, check_feed_log_write)
+                    check_eval_freshness, check_feed_log_write, check_source_health)
     aggregates = (check_home, check_analysis, check_coherence, check_render, check_empty_states, check_topic_tags)
 
     for fn in integrity + scope_facets:

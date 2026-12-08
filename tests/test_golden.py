@@ -19,6 +19,7 @@ date-independent and these tests give the same result on any day.
 """
 import os
 import sys
+import tempfile
 import types
 import importlib.util
 from pathlib import Path
@@ -3786,6 +3787,109 @@ def test_ci_annotation_messages_carry_no_urls_or_query_strings():
             os.environ.pop(flag, None)
         else:
             os.environ[flag] = saved
+
+
+# --- Source health: daily sources vs weekly/monthly (2026-12-08 review, stage 1) -------------------------------------
+# "44/103 source feeds updated" read as failure: weekly/monthly feeds and searches are quiet by design. The page,
+# build.json and validate_build now report daily sources updated / expected, the weekly & monthly count (quiet is
+# normal), failed and fallback, from one definition: the configured `tier` of each source.
+_SH_CFG = {"settings": {"lookback_days": 10},
+           "rss": [{"name": "D1", "layer": "industry", "tier": "daily"},
+                   {"name": "D2", "layer": "industry", "tier": "daily"},
+                   {"name": "W1", "layer": "heor", "tier": "weekly"},
+                   {"name": "M1", "layer": "heor", "tier": "monthly"}],
+           "gnews": [{"name": "Q1", "layer": "access", "tier": "weekly"},
+                     {"name": "QD", "layer": "access", "tier": "daily"}]}
+# expected = 6 configured + arXiv (daily) + FDA — AI device authorisations (weekly) = 8: daily D1 D2 QD arXiv, periodic 4
+
+
+def _sh_items():
+    mk = lambda n, s, layer: {"id": n, "source": s, "layer": layer, "title": n, "url": f"https://example.org/{n}",
+                              "date": "2026-12-07"}
+    return [mk("a", "D1", "industry"), mk("b", "D1", "industry"), mk("c", "W1", "heor"), mk("d", "arXiv", "research")]
+
+
+def _sh_health():
+    dead = ["D2: HTTP 500 [example.org]"]
+    fb = ["arXiv: HTTP 403 [export.arxiv.org]; served from RSS fallback [rss.arxiv.org/rss/cs.AI]"]
+    out, h = _stdout_of(lambda: build.diagnostics(_sh_items(), _SH_CFG, dead, fb))
+    return h
+
+
+def test_source_health_counts_daily_against_daily():
+    h = _sh_health()
+    assert h["source_health"] == {"daily_updated": 2, "daily_expected": 4, "weekly_monthly": 4,
+                                  "weekly_monthly_updated": 1, "failed": 1, "fallback": 1}, h["source_health"]
+    assert h["source_tiers"]["QD"] == "daily" and h["source_tiers"]["Q1"] == "weekly"
+    assert h["contributing"] == 3 and h["expected"] == 8                       # old numbers kept
+
+
+def test_page_shows_daily_health_line_not_the_all_source_ratio():
+    import os
+    items, o = _pipeline()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.render(items, [], ["D2: HTTP 500 [example.org]"], "08 Dec 2026 07:13 UTC", health=_sh_health(), o=o)
+        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+    assert "source feeds updated" not in page, "the all-source ratio reads as failure"
+    for want in (">2/4<", "daily sources updated", "weekly &amp; monthly sources", "quiet is normal",
+                 ">1<", "failed", "served from fallback"):
+        assert want in page, want
+    assert "Built 08 Dec 2026 07:13 UTC · 2 of 4 daily sources updated" in page
+
+
+def test_build_json_carries_new_health_keys_and_keeps_old():
+    import json as _j
+    docs = Path(tempfile.mkdtemp())
+    saved = build.DOCS
+    try:
+        build.DOCS = docs
+        build.write_manifest(_sh_items(), _sh_health())
+    finally:
+        build.DOCS = saved
+    m = _j.loads((docs / "build.json").read_text(encoding="utf-8"))
+    assert m["daily_sources_updated"] == 2 and m["daily_sources_expected"] == 4
+    assert m["weekly_monthly_sources"] == 4 and m["weekly_monthly_sources_updated"] == 1
+    assert m["failed_sources"] == 1 and m["fallback_sources"] == 1
+    assert m["sources_contributing"] == 3 and m["sources_expected"] == 8 and m["errored_sources"] == 1
+
+
+def test_validator_recomputes_source_health():
+    import copy
+    items = _sh_items()
+    o = build.overview_stats(items)
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+            "check_links": False}
+    good = _sh_health()
+    codes = lambda h, html=None: {i.code for i in validate_build.run_validation(items, o, h, meta, build,
+                                                                              rendered_html=html).issues}
+    assert "B01_source_health_mismatch" not in codes(good)
+    bad = copy.deepcopy(good)
+    bad["source_health"]["daily_updated"] = 3
+    assert "B01_source_health_mismatch" in codes(bad)
+    bad = copy.deepcopy(good)
+    bad["source_health"]["fallback"] = 0
+    assert "B01_source_health_mismatch" in codes(bad)
+    page = ('<div class="bh-m"><div class="bh-v">3/4</div><div class="bh-l">daily sources updated</div></div>')
+    assert "B01_source_health_mismatch" in codes(good, page)                  # the page disagrees
+    page = page.replace("3/4", "2/4")
+    assert "B01_source_health_mismatch" not in codes(good, page)
+    assert "B01_source_health_mismatch" not in codes({"contributing": 3, "expected": 5, "failed": []})  # old shape
+    import json as _j
+    docs = Path(tempfile.mkdtemp())
+    (docs / "build.json").write_text(_j.dumps({"daily_sources_updated": 2, "daily_sources_expected": 4,
+                                               "fallback_sources": 1}), encoding="utf-8")
+    meta["docs_dir"] = str(docs)
+    r = validate_build.run_validation(items, o, good, meta, build)
+    assert "B01_source_health_mismatch" not in {i.code for i in r.issues}, [(i.code, i.detail) for i in r.issues]
+    assert not [i for i in r.issues if i.code == "V00_check_error"]
+    (docs / "build.json").write_text(_j.dumps({"daily_sources_updated": 4, "daily_sources_expected": 4}),
+                                     encoding="utf-8")
+    assert "B01_source_health_mismatch" in {i.code for i in validate_build.run_validation(items, o, good, meta,
+                                                                                         build).issues}
 
 
 if __name__ == "__main__":
