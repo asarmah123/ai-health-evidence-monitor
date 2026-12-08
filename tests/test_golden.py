@@ -4441,7 +4441,8 @@ def test_cms_ipps_final_rule_yields_one_item_per_ai_ntap_technology():
     base = "CMS FY2027 IPPS final rule: NTAP decision for "
     assert set(its) == {base + "GlycoDose Dosing Software", base + "SepsisScout Flagging Device",
                         base + "TriageCT: CARE (Clinical AI Reasoning Engine) Multi-Triage CT",
-                        base + "NeuroWatch Monitor System"}, sorted(its)          # the biologic and the stent: not AI
+                        base + "NeuroWatch Monitor System"}, sorted(its)
+    # the biologic and the stent are not AI; InfuseRight is only "intelligent, algorithm-based" (H2: not explicit AI)
     sep = its[base + "SepsisScout Flagging Device"]
     assert sep["decision_text"] == "NTAP approved for FY 2027; maximum $61.84 per case"   # never the commenter's $999.99
     assert sep["url"] == _IPPS_DOC["html_url"] + "#h-19" and sep["date"] == "2026-08-04"
@@ -4686,9 +4687,54 @@ def test_cms_ai_test_reads_sentences_about_the_technology_not_asides():
     assert not _CN.ai_describes("CellTx", aside)
     assert not _CN.ai_describes("CellTx", "Comment: A commenter said CellTx is like artificial intelligence.")
     assert _CN.ai_describes("SepsisScout Flagging Device", "The device is artificial intelligence based software.")
-    assert _CN.ai_describes("Nelli", "Cases will be identified by ICD-10-PCS procedure code XXE0X48 (Measurement of "
-                                     "brain electrical activity, computer-aided semiologic analysis).")
     assert _CN.ai_describes("DeepView AI System", "")
+
+
+def test_cms_ai_threshold_explicit_ai_language_or_cade_cadx_only():
+    # H2: an item qualifies only on explicit AI / artificial intelligence / machine learning / deep learning / neural
+    # network language, or computer-aided detection / diagnosis (CADe / CADx) named as the technology. Wording modelled
+    # on the FY 2026 / FY 2027 IPPS and CY 2026 PFS rules.
+    d = _CN.ai_describes
+    nelli = ("Nelli, Inc. submitted an application for the Nelli Seizure Monitoring System, a video-based seizure "
+             "monitor. Cases involving the use of the Nelli Seizure Monitoring System will be identified by ICD-10-PCS "
+             "procedure code XXE0X48 (Measurement of brain electrical activity, computer-aided semiologic analysis, "
+             "new technology group 8).")
+    assert not d("Nelli Seizure Monitoring System", nelli)
+    emily = ("Emily's Care submitted an application for the Nourish Test System. Cases involving the use of Emily's "
+             "Care Nourish Test System (Model 1) will be identified by ICD-10-PCS procedure code XXEZXAB (Measurement "
+             "of macronutrient content, computer-aided assessment for nutrition, new technology group 10).")
+    assert not d("Emily's Care Nourish Test System (Model 1)", emily)
+    assert not d("Command Center Electronic Glycemic Management System",
+                 "The applicant stated that Command Center is an intelligent, algorithm-based analytic technology.")
+    invision = ("According to the applicant, InVision PCA is a SaMD machine-learning disease detection algorithm to "
+                "identify high suspicion of cardiac amyloidosis from echocardiogram videos.")
+    assert d("InVision Precision Cardiac Amyloid", invision)
+    assert d("BriefCase-Triage: CARE (Clinical AI Reasoning Engine) Multi-Triage CT Body", "")      # Aidoc
+    bayes = ("According to the applicant, the Bayesian Health Sepsis Flagging Device is artificial intelligence and "
+             "machine learning-based Software as a Medical Device (SaMD).")
+    assert d("Bayesian Health Sepsis Flagging Device", bayes)
+    assert d("LungSpot", "The device is a computer-aided detection (CADe) software that marks lung nodules.")
+    assert d("BreastRead", "According to the applicant, BreastRead is a CADx system for mammography.")
+    assert d("EchoNet", "The applicant stated that the system uses a convolutional neural network.")
+    assert not d("ScanCalc", "The applicant stated that the software is a computer-aided measurement tool.")
+    # DMHT listed under a software-as-a-service heading, with no AI language: neither the policy nor the service
+    html = ('<h3 id="h-1">9. Payment Policy for Software as a Service (SaaS)</h3>'
+            "<p>We are finalizing our policy for SaaS add-on codes as proposed.</p>"
+            '<h4 id="h-2">a. Updates to Payment for DMHT</h4>'
+            "<p>We are finalizing payment for DMHT devices cleared under section 510(k) of the FD&amp;C Act.</p>"
+            '<h4 id="h-3">b. CardioNet Risk Score</h4>'
+            "<p>The CardioNet Risk Score uses deep learning on ECGs. We are finalizing payment for the service.</p>"
+            '<h3 id="h-4">10. Other</h3><p>x</p>')
+    doc = dict(_OPPS_DOC, title="Medicare and Medicaid Programs; CY 2026 Payment Policies Under the Physician Fee "
+                                "Schedule", document_number="2025-19787")
+    its = [i["title"] for i in _CN.items_from_rule(doc, html, _CMS_RULES_SRC)]
+    assert its == ["CMS CY2026 PFS final rule: payment rate for CardioNet Risk Score"], its
+    # an NCD by text and an LCD by title follow the same threshold
+    assert _CN.lcd_item({"title": "Algorithm-Based Fracture Risk Assessment", "document_id": 1, "document_version": 1},
+                        _CMS_MCD_SRC) is None
+    assert _CN.ncd_item({"document_id": 1, "document_version": 1}, {"title": "Remote Monitoring",
+                         "indications_limitations": "A computer-aided measurement of heart rhythm."},
+                        _CMS_MCD_SRC) is None
 
 def test_proposed_decision_materiality_for_formal_proposals_in_filter_and_export():
     # H1 (2.67): a formal body's proposal / consultation (evidence type Consultation / policy read at a Regulator or

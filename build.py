@@ -5211,8 +5211,9 @@ _COV_LIMITS = {
                "about 30 days.",
     "gnews": "News discovery only: depends on what news sites publish and Google indexes, mostly English; links go "
              "through a Google redirect.",
-    "cms_payment_rules": "Only sections whose heading or technology text names AI, machine learning or an algorithm; "
-                         "NTAP continuation tables and correction notices are not read; a proposed rule is a proposal.",
+    "cms_payment_rules": "Only technologies and policies whose own text names AI, machine learning, deep learning, a "
+                         "neural network or CADe / CADx (\"algorithm-based\" alone is not enough); NTAP continuation "
+                         "tables and correction notices are not read; a proposed rule is a proposal.",
     "cms_coverage_database": "NCDs matched on their text; LCDs on their title only (LCD text needs a CPT licence); "
                              "billing articles and MAC bulletins are not read.",
 }
