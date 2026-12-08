@@ -1006,6 +1006,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             pairs = (("daily_sources_updated", "daily_updated"), ("daily_sources_expected", "daily_expected"),
                      ("weekly_monthly_search_sources", "weekly_monthly_search"),
                      ("weekly_monthly_search_sources_updated", "weekly_monthly_search_updated"),
+                     ("weekly_monthly_sources", "weekly_monthly_search"),          # alias (G1)
+                     ("weekly_monthly_sources_updated", "weekly_monthly_search_updated"),
                      ("failed_sources", "failed"), ("fallback_sources", "fallback"))
             bad = [f"{k}={man.get(k)} vs {mine[f]}" for k, f in pairs if k in man and man.get(k) != mine[f]]
             if bad:

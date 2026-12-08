@@ -4968,6 +4968,9 @@ def write_topic_feeds(items):
 _MANIFEST_SOURCE_HEALTH = (("daily_sources_updated", "daily_updated"), ("daily_sources_expected", "daily_expected"),
                            ("weekly_monthly_search_sources", "weekly_monthly_search"),
                            ("weekly_monthly_search_sources_updated", "weekly_monthly_search_updated"),
+                           # pre-rename keys kept as aliases (same value) for a deprecation period (2026-12-08 G1)
+                           ("weekly_monthly_sources", "weekly_monthly_search"),
+                           ("weekly_monthly_sources_updated", "weekly_monthly_search_updated"),
                            ("failed_sources", "failed"))
 
 

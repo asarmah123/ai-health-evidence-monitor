@@ -3901,7 +3901,9 @@ def test_build_json_carries_new_health_keys_and_keeps_old():
     m = _j.loads((docs / "build.json").read_text(encoding="utf-8"))
     assert m["daily_sources_updated"] == 2 and m["daily_sources_expected"] == 3
     assert m["weekly_monthly_search_sources"] == 5 and m["weekly_monthly_search_sources_updated"] == 2
-    assert "weekly_monthly_sources" not in m and "weekly_monthly_sources_updated" not in m   # renamed: now incl. searches
+    # G1 (2026-12-08): the pre-rename key stays as an alias with the SAME value, for a deprecation period
+    assert m["weekly_monthly_sources"] == m["weekly_monthly_search_sources"] == 5
+    assert m["weekly_monthly_sources_updated"] == m["weekly_monthly_search_sources_updated"] == 2
     assert m["failed_sources"] == 1 and m["fallback_sources"] == 1
     assert m["sources_contributing"] == 4 and m["sources_expected"] == 8 and m["errored_sources"] == 1
 
@@ -3943,6 +3945,11 @@ def test_validator_recomputes_source_health():
     assert not [i for i in r.issues if i.code == "V00_check_error"]
     (docs / "build.json").write_text(_j.dumps({"daily_sources_updated": 2, "daily_sources_expected": 3,
                                                "weekly_monthly_search_sources": 4}), encoding="utf-8")
+    assert "B01_source_health_mismatch" in {i.code for i in validate_build.run_validation(items, o, good, meta,
+                                                                                         build).issues}
+    (docs / "build.json").write_text(_j.dumps({"daily_sources_updated": 2, "daily_sources_expected": 3,  # alias drifts
+                                               "weekly_monthly_search_sources": 5, "weekly_monthly_sources": 4}),
+                                     encoding="utf-8")
     assert "B01_source_health_mismatch" in {i.code for i in validate_build.run_validation(items, o, good, meta,
                                                                                          build).issues}
 
