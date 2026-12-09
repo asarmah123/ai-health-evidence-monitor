@@ -4923,6 +4923,65 @@ def test_fda_ai_list_capture_refreshed_weekly_and_kept_on_failure():
         build.ROOT, build.DOCS = saved
 
 
+class _FdaHTTPError(Exception):
+    def __init__(self, response):
+        super().__init__(f"HTTP {response.status_code}")
+        self.response = response
+
+
+class _FdaResp:
+    def __init__(self, payload, status=200):
+        self._p, self.status_code = payload, status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise _FdaHTTPError(self)
+
+    def json(self):
+        return self._p
+
+
+def test_openfda_adds_de_novo_decisions_as_regulator_items_with_the_same_name_terms():
+    # J1 (2026-12-09): De Novo decisions (DEN numbers, served by openFDA's 510(k) endpoint) are queried with the same
+    # device-name terms; a DEN record is never labelled 510(k)
+    calls = []
+    k510 = {"results": [
+        {"k_number": "K261111", "device_name": "LungFind Deep Learning CT", "applicant": "LungCo",
+         "decision_date": "2026-11-20"},
+        {"k_number": "DEN260001", "device_name": "SepsisWatch Machine Learning Monitor", "applicant": "WatchCo",
+         "decision_date": "2026-11-18"}]}
+    den = {"results": [{"k_number": "DEN260001", "device_name": "SepsisWatch Machine Learning Monitor",
+                        "applicant": "WatchCo", "decision_date": "2026-11-18"}]}
+
+    def get(url, params=None, **kw):
+        calls.append((url, params["search"]))
+        if url.endswith("/device/pma.json"):
+            return _FdaResp({"error": {"code": "NOT_FOUND"}}, 404)
+        return _FdaResp(den if "k_number:DEN*" in params["search"] else k510)
+    import types as _types
+    saved = build.requests, build.clean
+    build.requests = _types.SimpleNamespace(get=get, HTTPError=_FdaHTTPError)
+    build.clean = lambda t, limit=320: (t or "")[:limit]           # bs4 is stubbed in the offline test run
+    try:
+        items, dead = build.fetch_openfda({"terms": ["machine learning", "deep learning"], "max": 15}, 30)
+    finally:
+        build.requests, build.clean = saved
+    assert dead == [] and [u.rsplit("/", 1)[1] for u, _ in calls] == ["510k.json", "pma.json", "510k.json"]
+    assert all('device_name:"machine learning"' in q for u, q in calls if "510k" in u)     # the same name terms
+    assert "k_number:DEN*" in calls[2][1] and "k_number:DEN*" not in calls[0][1]
+    by = {i["title"]: i for i in items}
+    assert set(by) == {"FDA 510(k) cleared: LungFind Deep Learning CT",
+                       "FDA De Novo granted: SepsisWatch Machine Learning Monitor"}, sorted(by)
+    dn = by["FDA De Novo granted: SepsisWatch Machine Learning Monitor"]
+    assert dn["url"] == "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/denovo.cfm?id=DEN260001"
+    assert dn["date"] == "2026-11-18" and dn["source"] == "FDA — AI device authorisations" and dn["layer"] == "regulation"
+    got = build.classify_for_eval(dict(dn, declared_layer="regulation"))
+    assert got["source_type"] == "Regulator" and got["evidence_type"] == "Regulatory authorisation", got
+    assert got["materiality"] == "formal_regulatory_decision", got
+    assert "De Novo not queried" not in build._COV_LIMITS["openfda"] and "De Novo" in build._COV_LIMITS["openfda"]
+    assert "openFDA query covers 510(k) and PMA" not in build.COV_NOT_MONITORED["us-fda"]
+
+
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
     # reuse the cached extraction and download nothing but the listing
