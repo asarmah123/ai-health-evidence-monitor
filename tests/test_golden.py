@@ -4982,6 +4982,20 @@ def test_openfda_adds_de_novo_decisions_as_regulator_items_with_the_same_name_te
     assert "openFDA query covers 510(k) and PMA" not in build.COV_NOT_MONITORED["us-fda"]
 
 
+def test_feed_date_written_as_month_day_year_time_is_read_from_the_feed():
+    # J2 (2026-12-09, A14): Fierce Healthcare's RSS prints <pubDate>Dec 8, 2026 3:40pm</pubDate>, which is neither
+    # RFC 822 nor ISO 8601: the date IS in the source, so it is read as printed (calendar date unchanged); a string
+    # that is not a date still gives None (never inferred)
+    w = lambda raw: build.when_from({"published": raw})
+    assert w("Dec 8, 2026 3:40pm").strftime("%Y-%m-%d %H:%M") == "2026-12-08 15:40"
+    assert w("Dec 18, 2026 11:05am").strftime("%Y-%m-%d %H:%M") == "2026-12-18 11:05"
+    assert w("December 8, 2026").strftime("%Y-%m-%d") == "2026-12-08"
+    assert w("Sep 30, 2026 12:00 PM").strftime("%Y-%m-%d") == "2026-09-30"
+    assert w("Tue, 08 Dec 2026 15:40:00 GMT").strftime("%Y-%m-%d") == "2026-12-08"       # RFC 822 unchanged
+    assert w("2026-12-08T15:40:00Z").strftime("%Y-%m-%d") == "2026-12-08"                 # ISO unchanged
+    assert w("sometime last week") is None and w("") is None and build.when_from({}) is None
+
+
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
     # reuse the cached extraction and download nothing but the listing
