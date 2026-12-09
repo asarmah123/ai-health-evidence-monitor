@@ -465,6 +465,22 @@ def clean(text: str, limit: int = 320) -> str:
     return text[: limit - 1] + "…" if len(text) > limit else text
 
 
+# Written-out feed dates some publishers put in <pubDate> instead of RFC 822 (Fierce Healthcare: "Dec 8, 2026 3:40pm").
+# Read exactly as printed: the calendar date is the publisher's own, no timezone shift is applied (J2, 2026-12-09).
+_WRITTEN_DATE_FMTS = ("%b %d, %Y %I:%M%p", "%B %d, %Y %I:%M%p", "%b %d, %Y", "%B %d, %Y")
+
+
+def _written_date(raw):
+    s = re.sub(r"\s+", " ", str(raw)).strip()
+    s = re.sub(r"(?i)\s*([ap])\.?m\.?$", lambda m: m.group(1).upper() + "M", s)     # "3:40pm" / "3:40 p.m."
+    for fmt in _WRITTEN_DATE_FMTS:
+        try:
+            return datetime.strptime(s, fmt)
+        except ValueError:
+            continue
+    raise ValueError(f"not a written date: {raw!r}")
+
+
 def when_from(entry):
     """Aware datetime for a feed entry, or None if it carries no usable date.
     We never invent a date: undated items are marked, not stamped with 'today'.
@@ -483,7 +499,7 @@ def when_from(entry):
         if not raw:
             continue
         for parse in (parsedate_to_datetime,
-                      lambda r: datetime.fromisoformat(str(r).replace("Z", "+00:00"))):
+                      lambda r: datetime.fromisoformat(str(r).replace("Z", "+00:00")), _written_date):
             try:
                 dt = parse(raw)
                 if dt:
