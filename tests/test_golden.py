@@ -4995,6 +4995,35 @@ def test_rss_feeds_apply_the_front_page_rules():
         build.DOCS = saved
 
 
+def test_positioning_is_research_framed_without_commercial_wording():
+    # 2026-12-10: header, meta / og descriptions, RSS channel description and "Who it's for" use the research framing
+    import re as _re
+    lead = "An open, rule-based monitor of how AI in healthcare moves from evidence to decisions"
+    who = "For researchers and practitioners in HTA, HEOR, regulatory science and market access"
+    page = _render_page()
+    header = page.split("<header>", 1)[1].split("</header>", 1)[0]
+    assert lead in header and who in header
+    for prop in ('name="description"', 'property="og:description"'):
+        m = _re.search(r"<meta " + prop + r' content="([^"]*)"', page)
+        assert m and m.group(1).startswith(lead), (prop, m and m.group(1))
+    sec = page.split("Who it’s for</div>", 1)[1].split('<div class="sec">', 1)[0]
+    assert who in sec
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_rss([])
+        xml = (build.DOCS / "feed.xml").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+    assert f"<description>{lead}.</description>" in xml
+    readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+    for text, name in ((page, "page"), (xml, "feed.xml"), (readme, "README.md")):
+        low = text.lower()
+        for w in ("market intelligence", "investment teams", "daily intelligence", "investors"):
+            assert w not in low, (name, w)
+    assert lead in readme
+
+
 def _k3_log(rows):
     import json as _j
     return "\n".join(_j.dumps({"schema": 3, "id": i, "source": s, "first_detected": fd, "title": i, "url": i})

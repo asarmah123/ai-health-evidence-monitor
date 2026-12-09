@@ -5324,7 +5324,7 @@ def write_rss(items):
     ranked = rss_entries(items)
     (DOCS / "feed.xml").write_text(
         _rss_xml("AI in Health — Evidence Monitor",
-                 "Daily market intelligence on how AI advances toward authorisation, reimbursement and adoption.",
+                 "An open, rule-based monitor of how AI in healthcare moves from evidence to decisions.",
                  ranked), encoding="utf-8")
     (DOCS / "feed.xsl").write_text(FEED_XSL, encoding="utf-8")
 
@@ -5862,8 +5862,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     reach = ("regulators, HTA and payer bodies across "
              + (f"{n_jurisdictions} jurisdictions" if n_jurisdictions else "several jurisdictions")
              + "; depth varies by jurisdiction")
-    meta_desc = ("Daily market intelligence on how AI moves through healthcare — from clinical evidence and regulatory "
-                 f"authorisation to reimbursement and market adoption. Built from curated public sources: {reach}.")
+    meta_desc = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: clinical evidence, regulatory authorisation, HTA and reimbursement. "
+                 f"For researchers and practitioners in HTA, HEOR, regulatory science and market access. Built from curated public sources: {reach}.")
 
     if not built_iso:                                    # derive the ISO build time from the display string
         try:
@@ -6017,8 +6017,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 </head><body><div class="wrap">
 <header>
 <h1>AI in Health</h1>
-<div class="tagline">Track the evidence, regulatory and reimbursement signals shaping healthcare AI adoption.</div>
-<div class="forwhom">Daily intelligence for market-access, HEOR, regulatory, clinical and investment teams.</div>
+<div class="tagline">An open, rule-based monitor of how AI in healthcare moves from evidence to decisions.</div>
+<div class="forwhom">For researchers and practitioners in HTA, HEOR, regulatory science and market access.</div>
 <div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {len(items)} updates</div>
 <div id="stale" class="stalenote" role="status" hidden><b>This page is older than 36 hours</b> (last updated {built}, <span class="stale-h">36+</span> h ago). The daily build may be delayed or failing, so recent items may be missing.</div>
 </header>
@@ -6086,7 +6086,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 
 <div id="view-sources" class="view">
 {build_health}
-  <div class="sec">How the intelligence is built</div>
+  <div class="sec">How the monitor is built</div>
   <div class="pipeline">
     <div class="pstep"><div class="pstep-n">1</div><div class="pstep-b"><div class="pstep-t">Collect</div><div class="pstep-d">Curated primary sources — regulators, HTA bodies, journals and trial registries — supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by transparent keyword rules.</div></div></div>
     <div class="parrow">↓</div>
@@ -6138,11 +6138,11 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 
 <div id="view-about" class="view">
   <div class="sec">What this is</div>
-  <div class="abt">A daily monitor tracking how AI moves through healthcare — from research and clinical validation to regulation, HTA, reimbursement and adoption.</div>
+  <div class="abt">An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: from research and clinical validation to regulation, HTA, reimbursement and adoption, rebuilt daily.</div>
   <div class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing — framed around two adoption questions: <b>can it be sold?</b> (authorisation) and <b>will it be paid for?</b> (coverage).</div>
   <div class="abt scope">Scope: healthcare AI evidence, regulation, reimbursement and market signals — not a general AI news feed, investment advice or predictive analytics.</div>
   <div class="sec">Who it’s for</div>
-  <div class="abt">Built for market-access, HEOR, regulatory and clinical teams who need evidence, regulatory and payment signals in one place, with every item traceable to its source. Investors tracking healthcare AI adoption may also find it useful.</div>
+  <div class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</div>
   <div class="sec">How it stays credible</div>
   <div class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. <span class="lnk" data-goto="sources">Full methodology →</span></div>
   <div class="sec">Contact &amp; source</div>
