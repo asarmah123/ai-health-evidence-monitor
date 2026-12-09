@@ -2,10 +2,11 @@
   "ok": false,
   "email_trigger": false,
   "n_errors": 0,
-  "n_warnings": 1,
-  "generated_at": "2026-12-09T09:24:33Z",
+  "n_warnings": 2,
+  "generated_at": "2026-12-09T19:29:23Z",
   "taxonomy_version": "2.68",
   "codes": [
+    "B02_source_unclassified",
     "Q02_review_unpromoted"
   ],
   "layers_skipped": []
