@@ -1872,8 +1872,8 @@ def test_opinion_review_to_commentary():
 
 
 def test_export_uses_publisher_as_source():
-    """2.49 (#1): the export/display 'source' is the resolved publisher (accurate attribution); the
-    curated query it came from is preserved in 'feed'."""
+    """2.49 (#1): the export/display 'source' is the resolved publisher (accurate attribution). Since
+    2026-12-09 the curated query it came from is no longer published ('feed' is always empty)."""
     import tempfile, json
     from pathlib import Path
     it = {"id": "g1", "title": "Some AI story", "url": "https://news.google.com/x", "layer": "industry",
@@ -1885,7 +1885,7 @@ def test_export_uses_publisher_as_source():
         build.write_export([it])
         row = json.loads((tmp / "data" / "feed-latest.json").read_text(encoding="utf-8"))["items"][0]
         assert row["source"] == "El Universal"                       # publisher shown
-        assert row["feed"] == "LATAM — device authorisation (ANVISA)"  # curation context preserved
+        assert row["feed"] == ""            # 2026-12-09: the internal feed label is never published (column retired)
     finally:
         build.DOCS = orig
 
@@ -4181,6 +4181,74 @@ def test_workflow_publishes_the_coverage_page_and_no_source_csv():
     gi = (_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "docs/data/source-coverage.csv" in gi                     # can never be published again by `git add docs/data/`
     assert not (_ROOT / "docs" / "data" / "source-coverage.csv").exists()
+
+
+def test_publisher_name_comes_from_the_configuration_group_or_label_never_the_feed_label():
+    # 2026-12-09: published items name the publisher (e.g. "PubMed", "GOV.UK", "MHRA", "CMS"), never the internal
+    # feed label. Order: the item's own outlet (news search) > the entry's `publisher` field > the group default >
+    # the label's leading name.
+    saved = dict(build._PUBLISHER_BY_SOURCE)
+    try:
+        build.set_publishers({"rss": [{"name": "Feed label one (internal)", "publisher": "GOV.UK"},
+                                      {"name": "MHRA — GOV.UK (primary)"}],
+                              "pubmed": [{"name": "Some journal query — internal words"}],
+                              "ctgov": [{"name": "Trials query label"}],
+                              "gnews": [{"name": "Region — internal search label"}]})
+        pn = lambda **kw: build.publisher_name(dict({"title": "t", "url": "https://x"}, **kw))
+        assert pn(source="Feed label one (internal)") == "GOV.UK"
+        assert pn(source="MHRA — GOV.UK (primary)") == "MHRA"
+        assert pn(source="Some journal query — internal words") == "PubMed"
+        assert pn(source="Trials query label") == "ClinicalTrials.gov"
+        assert pn(source="Region — internal search label", publisher="Reuters") == "Reuters"
+        assert pn(source="Region — internal search label") == "Google News"
+        assert pn(source="medRxiv — Oncology") == "medRxiv"               # not configured: the label's leading name
+        assert pn(source="CMS — payer rules (test)") == "CMS"
+        assert pn(source="NEJM AI") == "NEJM AI"
+    finally:
+        build._PUBLISHER_BY_SOURCE.clear()
+        build._PUBLISHER_BY_SOURCE.update(saved)
+
+
+def test_published_pages_feeds_and_exports_carry_no_internal_feed_labels_or_private_fields():
+    # 2026-12-09: the page, its embedded items, the RSS feeds and the CSV / JSON exports show the publisher only;
+    # the export's `feed` column is retired (kept, always empty, so column positions do not move); the page's
+    # embedded items carry only the fields the page script uses (an extension's own fields never ship).
+    import html, json
+    items, o = _pipeline()
+    labels = {"g1": "Internal device search — label A", "g2": "Internal payer query — label B"}
+    for i in items:
+        if i["id"] in labels:
+            i["source"] = labels[i["id"]]
+            i["x_private_note"] = "private basis text"
+    saved, saved_pub = build.DOCS, dict(build._PUBLISHER_BY_SOURCE)
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.set_publishers({"rss": [{"name": labels["g1"], "publisher": "FDA"}],
+                              "gnews": [{"name": labels["g2"]}]})
+        build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []},
+                     o=o)
+        build.write_export(items)
+        build.write_rss(items)
+        build.write_topic_feeds(items)
+        out = {p.name: p.read_text(encoding="utf-8-sig") for p in build.DOCS.rglob("*") if p.is_file()
+               and p.suffix in (".html", ".xml", ".json", ".csv")}
+        for name, text in out.items():
+            for lab in labels.values():
+                assert lab not in text and html.escape(lab) not in text, (name, lab)
+            assert "private basis text" not in text and "x_private_note" not in text, name
+        page = out["index.html"]
+        st = page.index("const ITEMS=") + len("const ITEMS=")
+        client, _ = json.JSONDecoder().raw_decode(page[st:])
+        assert set().union(*client) <= set(build.CLIENT_FIELDS), set().union(*client) - set(build.CLIENT_FIELDS)
+        assert {c["source"] for c in client if c["id"] in labels} <= {"FDA", "Google News"} | {
+            i.get("publisher") for i in items if i["id"] in labels}
+        exp = json.loads(out["feed-latest.json"])
+        assert "feed" in exp["fields"] and all(r["feed"] == "" for r in exp["items"])
+        assert {r["source"] for r in exp["items"] if r["id"] == "g1"} == {"FDA"}
+    finally:
+        build.DOCS = saved
+        build._PUBLISHER_BY_SOURCE.clear()
+        build._PUBLISHER_BY_SOURCE.update(saved_pub)
 
 
 def test_methodology_links_the_coverage_page():

@@ -1902,6 +1902,41 @@ def resolve_gnews_urls(items, resolver=None, cache=None, max_failures=6):
     return resolved
 
 
+# ---- Publisher name (2026-12-09) -----------------------------------------------------------------------------------
+# Published items (page, embedded items, RSS, exports) name the PUBLISHER, never the internal feed label (the
+# source list is private). Order: the item's own outlet (a news-search item's publisher) > the source entry's
+# `publisher` field in the configuration > the group's default > the label's leading name ("MHRA — …" -> "MHRA").
+_PUBLISHER_GROUP_DEFAULT = {"pubmed": "PubMed", "ctgov": "ClinicalTrials.gov", "federal_register": "Federal Register",
+                            "arxiv": "arXiv", "openfda": "FDA", "gnews": "Google News"}
+_PUBLISHER_BY_SOURCE = {}
+# The item fields the page script reads; nothing else is embedded in the page (an extension's own fields never ship).
+CLIENT_FIELDS = ("id", "title", "url", "resolved_url", "source", "publisher", "gnews", "date", "summary", "why", "layer",
+                 "tier", "topics", "score", "region", "country", "stype", "etype", "strength", "relevance", "modality",
+                 "materiality", "maturity", "maturity_lab")
+
+
+def set_publishers(cfg):
+    """Fill the source-label -> publisher map from the configuration (called once per build)."""
+    _PUBLISHER_BY_SOURCE.clear()
+    for grp, entries in (cfg or {}).items():
+        if not isinstance(entries, list):
+            continue
+        for e in entries:
+            if isinstance(e, dict) and e.get("name"):
+                pub = e.get("publisher") or _PUBLISHER_GROUP_DEFAULT.get(grp) or _label_publisher(e["name"])
+                _PUBLISHER_BY_SOURCE[e["name"]] = pub
+
+
+def _label_publisher(label):
+    return re.split(r" — | – | \(|: ", label or "", maxsplit=1)[0].strip() or (label or "")
+
+
+def publisher_name(i):
+    """The name shown for an item's origin: its publisher, never the internal feed label."""
+    src = i.get("source", "") or ""
+    return i.get("publisher") or _PUBLISHER_BY_SOURCE.get(src) or _label_publisher(src)
+
+
 def link_url(item):
     """The card/export href: the resolved publisher ARTICLE URL when available, else the item's own `url`
     (a Google-News redirect for gnews items — article-specific, not the original source). NEVER the
@@ -3989,7 +4024,7 @@ def front_entry(members, score=None):
     the section anchor, Evidence search term that lists the group)."""
     score = score or (lambda i: rank_score(i)[0])
     best = max(members, key=score)
-    base = {"source": best.get("source", ""), "publisher": best.get("publisher") or best.get("source", ""),
+    base = {"source": best.get("source", ""), "publisher": publisher_name(best),
             "date": best.get("date", ""), "items": list(members), "score": score(best), "lead": best}
     if len(members) < 2:
         return {**base, "group": False, "title": best.get("title", ""), "url": link_url(best), "term": ""}
@@ -4187,7 +4222,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             grows = "".join(
                 f'<a class="dig" href="{safe_url(link_url(i))}" target="_blank" rel="noopener">'
                 f'<span class="dttl">{html.escape(i["title"])}</span>'
-                f'<span class="dsrc">{html.escape(i.get("publisher") or i["source"])} · {i["date"] or "date unknown"}{_via_gnews_html(i)}</span></a>'
+                f'<span class="dsrc">{html.escape(publisher_name(i))} · {i["date"] or "date unknown"}{_via_gnews_html(i)}</span></a>'
                 for i in gitems)
             wm = WHY_MATTERS.get(why, "")
             wm_html = f'<div class="digwhy"><b>Why it matters:</b> {wm}</div>' if wm else ""
@@ -4298,7 +4333,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         _fe = featured_entry(items, hi)          # K1: one entry per source document (a rule's items → the group)
         topstory = (f'<div class="topstory" data-open="{html.escape(safe_url(_fe["url"]))}"><div class="topstory-l">Featured story</div>'
                     f'<a class="topstory-t" href="{safe_url(_fe["url"])}" target="_blank" rel="noopener">{html.escape(_fe["title"])}</a>'
-                    f'<div class="topstory-m">{_kind_html}<span class="ts-src">{html.escape(hi.get("publisher") or hi["source"])}</span> · '
+                    f'<div class="topstory-m">{_kind_html}<span class="ts-src">{html.escape(publisher_name(hi))}</span> · '
                     f'<span class="ts-date">{_fmt_date(hi["date"])}</span>{_via_gnews_html(hi)}</div>'
                     f'<div class="topstory-why"><b>Why it matters:</b> {html.escape(why_text)}</div></div>')
     else:
@@ -4369,7 +4404,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             return (f'<a class="tbrow" href="{safe_url(link_url(i))}" target="_blank" rel="noopener">'
                     f'<span class="tbn">{n}</span>'
                     f'<span class="tbc"><span class="tbt">{html.escape(i["title"])}</span>'
-                    f'<span class="tbs">{html.escape(i.get("publisher") or i["source"])} · {i["date"] or "date unknown"}{_via_gnews_html(i)}</span></span></a>')
+                    f'<span class="tbs">{html.escape(publisher_name(i))} · {i["date"] or "date unknown"}{_via_gnews_html(i)}</span></span></a>')
         _rows = "".join(_trow(n, e) for n, e in enumerate(_ranked, 1))
         top_updates = ('<div class="sec">Top updates</div>'
                        '<div class="seccap">Ranked automatically by transparent rule. <span class="lnk" data-goto="sources" data-anchor="ranking">How ranking works</span></div>'
@@ -5249,7 +5284,7 @@ def _rss_xml(title, desc, subset):
         d = _pdate(i.get("date", ""))
         pub = f"<pubDate>{format_datetime(datetime(d.year, d.month, d.day, tzinfo=timezone.utc))}</pubDate>" if d else ""
         link = safe_url(link_url(i))
-        dsc = html.escape(i["source"] + sep + (i.get("date") or "date unknown"))
+        dsc = html.escape(publisher_name(i) + sep + (i.get("date") or "date unknown"))
         title_html = html.escape(i["title"])
         parts.append(
             f"<item><title>{title_html}</title>"
@@ -5573,10 +5608,10 @@ def write_export(items):
             "title": i.get("title", ""),
             "url": i.get("url", ""),                                # the item's own link (gnews → redirect)
             "resolved_url": i.get("resolved_url") or "",            # decoded article URL when available, else blank
-            "source": i.get("publisher") or i.get("source", ""),   # accurate attribution (real outlet)
+            "source": publisher_name(i),                            # the publisher, never the internal feed label
             "publisher_url": i.get("publisher_url", ""),            # publisher homepage (gnews items; else blank)
             "via_gnews": ("yes" if (i.get("gnews") or "news.google.com" in (i.get("url") or "")) else ""),
-            "feed": i.get("source", ""),                            # the curated query/feed it came from
+            "feed": "",                     # retired 2026-12-09 (the internal feed label is private); kept, empty
             "source_type": i.get("stype") or source_type(i),
             "stage": i.get("layer", ""),
             "evidence_type": _et,
@@ -5940,7 +5975,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 
     # strip internal underscore-prefixed keys (e.g. _declared_layer / _refine_trail from the boundary
     # trace) so nothing internal ships to the client
-    _client_items = [{k: v for k, v in i.items() if not k.startswith("_")} for i in items]
+    # 2026-12-09: only the fields the page script reads ship (CLIENT_FIELDS); `source` is the publisher name
+    _client_items = [{**{k: i[k] for k in CLIENT_FIELDS if k in i}, "source": publisher_name(i),
+                      "publisher": publisher_name(i)} for i in items]
     items_json = (json.dumps(_client_items).replace("<", "\\u003c").replace(">", "\\u003e")
                   .replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
     topic_labels_json = json.dumps({t["slug"]: t["label"] for t in TOPICS})
@@ -6537,6 +6574,7 @@ def main():
     token = os.environ.get("PRIVATE_DATA_TOKEN")  # private-repo access (source config + history)
 
     cfg = load_feeds_config(token)
+    set_publishers(cfg)                               # published items name the publisher, never the feed label
     global _PRIVATE_EXT
     _PRIVATE_EXT, _px_status = load_private_extensions()
     print(f"private extensions: {_px_status}")
