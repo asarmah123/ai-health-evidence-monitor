@@ -3987,7 +3987,7 @@ RANKING_RULES_HTML = f"""<div class="sec" id="ranking">How ranking works</div>
     <li>Reimbursement / coverage: +3, and +1 more for a formal payer or coverage decision. Regulatory / authorisation: +2. A court case earns neither.</li>
     <li>Trial with an economic endpoint: +4. Registered trial: +1. HEOR / value evidence: +2. High-cadence (daily) source: +1.</li>
     <li>Published in the last 2 days: +2; in the last 7 days: +1.</li>
-    <li><b>On the front page only</b> (Top updates): published more than {RECENCY_DAYS} days ago: −{RECENCY_PENALTY}; an undated item gets no penalty. The list shows one entry per source document (the AI items of one Federal Register rule appear as one entry) and at most {TOP_PER_SOURCE} of the top {TOP_N} from the same source.</li>
+    <li><b>On the front page only</b> (Top updates): published more than {RECENCY_DAYS} days ago: −{RECENCY_PENALTY}; an undated item gets no penalty. The list shows one entry per source document (the AI items of one Federal Register rule appear as one entry) and at most {TOP_PER_SOURCE} of the top {TOP_N} from the same source. The RSS feeds use the same order.</li>
     <li>Evidence, its filters and the CSV / JSON exports use the score without the front-page penalty, unchanged.</li>
   </ul>"""
 
@@ -4049,6 +4049,22 @@ def select_top_updates(items, n=TOP_N, per_source=TOP_PER_SOURCE, today=None, sc
         if len(out) == n:
             break
     return out
+
+
+def rss_entries(items, n=40, today=None):
+    """RSS order (2026-12-10): the front-page rules. One entry per source document, front-page score (recency
+    penalty), at most TOP_PER_SOURCE of the first TOP_N entries from one source; the rest follow by score."""
+    score = lambda i: front_score(i, today)[0]
+    ents = sorted((front_entry(m, score) for m in doc_groups(items).values()), key=lambda e: -e["score"])
+    head, per = [], {}
+    for e in ents:
+        if len(head) == TOP_N:
+            break
+        if per.get(e["source"], 0) < TOP_PER_SOURCE:
+            per[e["source"]] = per.get(e["source"], 0) + 1
+            head.append(e)
+    taken = {id(e) for e in head}
+    return (head + [e for e in ents if id(e) not in taken])[:n]
 
 
 def featured_entry(items, hi):
@@ -5281,12 +5297,12 @@ def _rss_xml(title, desc, subset):
     now_rfc = format_datetime(datetime.now(timezone.utc))
     sep = " · "
     parts = []
-    for i in subset:
-        d = _pdate(i.get("date", ""))
+    for e in subset:                                  # front-page entries (rss_entries): an item or a document group
+        d = _pdate(e.get("date", ""))
         pub = f"<pubDate>{format_datetime(datetime(d.year, d.month, d.day, tzinfo=timezone.utc))}</pubDate>" if d else ""
-        link = safe_url(link_url(i))
-        dsc = html.escape(publisher_name(i) + sep + (i.get("date") or "date unknown"))
-        title_html = html.escape(i["title"])
+        link = safe_url(e["url"])
+        dsc = html.escape(e["publisher"] + sep + (e.get("date") or "date unknown"))
+        title_html = html.escape(e["title"])
         parts.append(
             f"<item><title>{title_html}</title>"
             f"<link>{html.escape(link)}</link>"
@@ -5305,7 +5321,7 @@ def _rss_xml(title, desc, subset):
 
 def write_rss(items):
     """Static RSS 2.0 of the day's highest-ranked items — same data as the page, honest dates."""
-    ranked = sorted(items, key=lambda i: -rank_score(i)[0])[:40]
+    ranked = rss_entries(items)
     (DOCS / "feed.xml").write_text(
         _rss_xml("AI in Health — Evidence Monitor",
                  "Daily market intelligence on how AI advances toward authorisation, reimbursement and adoption.",
@@ -5316,8 +5332,7 @@ def write_rss(items):
 def write_topic_feeds(items):
     """One RSS feed per Follow topic (feed-<slug>.xml) — deterministic subsets of the build."""
     for t in TOPICS:
-        subset = sorted((i for i in items if t["slug"] in i.get("topics", [])),
-                        key=lambda i: -rank_score(i)[0])[:40]
+        subset = rss_entries([i for i in items if t["slug"] in i.get("topics", [])])
         title = "AI in Health — " + t["label"]
         desc = t["label"] + " — " + t["pillar"] + " signals from the AI in Health monitor."
         (DOCS / ("feed-" + t["slug"] + ".xml")).write_text(_rss_xml(title, desc, subset), encoding="utf-8")
