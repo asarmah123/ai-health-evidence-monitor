@@ -1935,8 +1935,10 @@ def fetch_federal_register(sources, lookback):
 
 
 def fetch_openfda(cfg, lookback):
-    """AI-enabled device authorisations via the openFDA device APIs.
-    Note: 510(k) searches device_name, PMA uses trade_name; a 404 means no matches."""
+    """AI-enabled device authorisations via the openFDA device APIs: 510(k), PMA and De Novo.
+    Note: 510(k) searches device_name, PMA uses trade_name; a 404 means no matches. De Novo decisions (DEN numbers)
+    are served by openFDA's 510(k) endpoint: they are queried there with the same device-name terms plus
+    `k_number:DEN*`, labelled "De Novo granted" and linked to the FDA De Novo database; the 510(k) pass skips them."""
     if not cfg:
         return [], []
     since = (datetime.now(timezone.utc) - timedelta(days=lookback * 3)).strftime("%Y%m%d")
@@ -1945,14 +1947,16 @@ def fetch_openfda(cfg, lookback):
 
     endpoints = [
         ("510k", "510(k)", "cleared", "device_name", "k_number",
-         "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID="),
+         "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=", ""),
         ("pma", "PMA", "approved", "trade_name", "pma_number",
-         "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?num="),
+         "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?num=", ""),
+        ("510k", "De Novo", "granted", "device_name", "k_number",
+         "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/denovo.cfm?id=", "k_number:DEN* AND "),
     ]
 
-    for ep, label, verb, name_field, id_field, base_link in endpoints:
+    for ep, label, verb, name_field, id_field, base_link, extra in endpoints:
         terms = " OR ".join(f'{name_field}:"{t}"' for t in cfg["terms"])
-        query = f'decision_date:[{since} TO {today}] AND ({terms})'
+        query = f'decision_date:[{since} TO {today}] AND {extra}({terms})'
         try:
             r = requests.get(f"https://api.fda.gov/device/{ep}.json", headers=UA, timeout=25,
                              params={"search": query, "limit": cfg.get("max", 15),
@@ -1970,6 +1974,8 @@ def fetch_openfda(cfg, lookback):
 
         for d in results:
             num = d.get(id_field, "")
+            if label == "510(k)" and str(num).upper().startswith("DEN"):
+                continue                      # a De Novo decision: reported by the De Novo pass, never as a 510(k)
             name = d.get(name_field) or d.get("device_name") or "(unnamed device)"
             who = d.get("applicant", "")
             raw = str(d.get("decision_date", ""))
@@ -5188,7 +5194,8 @@ COV_NOT_APPLICABLE = {
 }
 # Known gaps worth naming, per jurisdiction (what a reader might assume is covered but is not).
 COV_NOT_MONITORED = {
-    "us-fda": "De Novo decisions (openFDA query covers 510(k) and PMA); FDA web news outside the Federal Register",
+    "us-fda": "AI devices whose name carries none of the device-name terms (openFDA 510(k), PMA and De Novo are "
+              "matched on the device name only); FDA web news outside the Federal Register",
     "us-cms": "LCD text (licence-gated: LCDs are matched on their title only); MAC bulletins and billing articles; "
               "NTAP continuation tables; HCPCS/CPT code files",
     "us-other": "Commercial payer medical policies are not read directly (news search only)",
@@ -5297,8 +5304,8 @@ _COV_LIMITS = {
     "pubmed": "Indexed articles only; indexing lags publication by days to weeks.",
     "ctgov": "Trial registrations, not results; keyword search.",
     "arxiv": "Preprints, not peer reviewed; when the API fails the RSS feed is read and dates are announcement dates.",
-    "openfda": "510(k) and PMA decisions matched by device-name terms; De Novo not queried; FDA publishes with a lag of "
-               "about 30 days.",
+    "openfda": "510(k), PMA and De Novo decisions matched by device-name terms only (a device whose name does not "
+               "say AI is missed); FDA publishes with a lag of about 30 days.",
     "gnews": "News discovery only: depends on what news sites publish and Google indexes, mostly English; links go "
              "through a Google redirect.",
     "cms_payment_rules": "Only technologies and policies whose own text names AI, machine learning, deep learning, a "
