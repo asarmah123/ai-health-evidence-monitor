@@ -5029,6 +5029,21 @@ def test_cms_titles_read_payment_for_subject_without_repeated_words():
     assert "CMS FY2027 IPPS final rule: NTAP decision for SepsisScout Flagging Device" in ntap
 
 
+def test_workflows_send_mail_to_a_secret_never_a_hard_coded_address():
+    # J4 (2026-12-09, privacy): the report recipient comes from the REPORT_EMAIL_TO repository secret; the public repo
+    # carries no personal address (the bot's noreply commit identity is not a recipient)
+    import re as _re
+    wf = _ROOT / ".github" / "workflows"
+    for name in ("daily.yml", "weekly-review.yml"):
+        text = (wf / name).read_text(encoding="utf-8")
+        tos = _re.findall(r"^\s*to:\s*(.+)$", text, _re.M)
+        assert tos == ["${{ secrets.REPORT_EMAIL_TO }}"], (name, tos)
+    for p in sorted(wf.glob("*.yml")):
+        found = [a for a in _re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", p.read_text(encoding="utf-8"))
+                 if not a.endswith("@users.noreply.github.com")]
+        assert found == [], (p.name, found)
+
+
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
     # reuse the cached extraction and download nothing but the listing
