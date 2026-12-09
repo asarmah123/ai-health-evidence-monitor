@@ -2114,6 +2114,52 @@ def _history_wide_csv(hist):
     return "﻿" + buf.getvalue()
 
 
+# K3 (2026-12-09): backfill. A new source's first build, or an item published long before the monitor first
+# saw it, is catch-up, not activity: such items are listed as usual but left out of trend comparisons
+# (▲/▼ deltas, "highest in N builds", the Key-insights mover / body / term lines, trending terms) and out of
+# the feed-log's "new this build" count.
+BACKFILL_DAYS = 14
+
+
+def mark_backfill(items, feed_log_text, today):
+    """Set i["backfill"] to "new_source" (first detected in its source's first build), "published_before_detection"
+    (published more than BACKFILL_DAYS before first detection) or "". `feed_log_text` is the feed-log as read
+    before this build (first_detected per id and per source); an empty log marks no source as new. Undated
+    items are never backfill by date (no date is inferred)."""
+    first, src_first, start = {}, {}, None
+    for line in (feed_log_text or "").splitlines():
+        try:
+            r = json.loads(line)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        fd = (r.get("first_detected") or "")[:10]
+        if not fd or not r.get("id"):
+            continue
+        first[r["id"]] = fd
+        src = r.get("source") or ""
+        src_first[src] = min(src_first.get(src, fd), fd)
+        start = min(start or fd, fd)
+    for i in items:
+        fd = first.get(i.get("id"), today)
+        sf = src_first.get(i.get("source") or "", today)
+        d, f = _pdate(i.get("date", "")), _pdate(fd)
+        if start and sf > start and fd == sf:
+            i["backfill"] = "new_source"
+        elif d is not None and f is not None and (f - d).days > BACKFILL_DAYS:
+            i["backfill"] = "published_before_detection"
+        else:
+            i["backfill"] = ""
+    return items
+
+
+def trend_counts(h, key):
+    """A history row's counts for trend comparison: its backfill-free `trend` counts when recorded (K3),
+    else the plain counts (rows written before K3)."""
+    t = (h or {}).get("trend") or {}
+    v = t.get(key)
+    return v if isinstance(v, dict) else ((h or {}).get(key) or {})
+
+
 def log_history(items, terms, token=None, health=None, o=None):
     """One row per build: per-layer, per-region, per-clinical-area and per-topic counts,
     counts for each tracked term, the QA outcome, and a compact per-source health snapshot.
@@ -2168,6 +2214,16 @@ def log_history(items, terms, token=None, health=None, o=None):
         # QA outcome for this build — published/dropped/blanked + the pass flag. Only
         # validated builds reach log_history, so passed is always True here by construction.
         "qa": {**_QA_STATS, "passed": True},
+    }
+    # K3: the same layer / term / body counts without backfill items — what trend comparisons read
+    _fresh = [i for i in items if not i.get("backfill")]
+    _fblob = " ".join((i["title"] + " " + i.get("summary", "")).lower() for i in _fresh)
+    _fbc = _body_role_counts(_fresh)
+    row["backfill"] = len(items) - len(_fresh)
+    row["trend"] = {
+        "layers": {l: sum(1 for i in _fresh if i["layer"] == l) for l in LAYERS},
+        "terms": {t: len(re.findall(r"\b" + re.escape(t.lower()), _fblob)) for t in terms},
+        "bodies": {name: cnt for role in ("regulator", "payer") for name, cnt in _fbc.get(role, [])},
     }
     if health:
         # compact health footprint, so "dead 1 day vs dead 5 days" becomes visible over time
@@ -2484,7 +2540,7 @@ def _legacy_to_record(r):
     }
 
 
-def build_detection_records(existing_text, items, today, retrieved_at=None, registry=None):
+def build_detection_records(existing_text, items, today, retrieved_at=None, registry=None, stats=None):
     """Pure, network-free core of the prospective evidence corpus (schema 3). Append-only + WRITE-ONCE
     for classification; RE-DERIVABLE for observation matching:
       • a NEW item → a full record with its contemporaneous classification frozen as first_classification,
@@ -2527,7 +2583,7 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
                   "layer": layer}
         r.update(_observation_fields(pseudo, registry))
         r["schema"] = SCHEMA_VERSION
-    new = reclassified = 0
+    new = reclassified = new_backfill = 0
     for i in items:
         key = i.get("id")
         if not key:
@@ -2549,9 +2605,14 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
                 "classification_history": [snap],
             }
             rec.update(_observation_fields(i, registry))   # resolve on title + source (D1), as the refresh does
+            if "backfill" in i:                  # K3: catch-up items are logged, flagged, and not counted as new
+                rec["backfill"] = bool(i["backfill"])
             records.append(rec)
             index[key] = rec
-            new += 1
+            if i.get("backfill"):
+                new_backfill += 1
+            else:
+                new += 1
         else:                                    # EXISTING → append only on real change; never overwrite
             rec.update(_observation_fields(i, registry))   # re-derive resolution (title + source, D1)
             # INVARIANT: first_classification is immutable once written. A later classifier change can ONLY
@@ -2563,10 +2624,21 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
                 rec["classification_history"] = hist + [snap]   # append-only; first_classification frozen
                 reclassified += 1
     out = "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n"
+    if stats is not None:
+        stats["new_backfill"] = new_backfill
     return out, new, reclassified
 
 
-def log_detections(items, token=None):
+def read_feed_log(token=None):
+    """(text, sha) of the feed-log: private storage with a token, else the local data/ copy."""
+    text, sha = private_get("feed-log.jsonl", token)
+    path = ROOT / "data" / "feed-log.jsonl"
+    if not text and path.exists():
+        text = path.read_text(encoding="utf-8")
+    return text, sha
+
+
+def log_detections(items, token=None, preloaded=None):
     """Append-only PROSPECTIVE EVIDENCE CORPUS (schema 3) — the durable, item-level prospective dataset and
     resolution layer. Each newly published item is recorded ONCE with its full contemporaneous
     classification, provenance, THREE dates (publication `date`, `first_detected`, `retrieved_at`), and a
@@ -2578,14 +2650,14 @@ def log_detections(items, token=None):
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     retrieved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     path = ROOT / "data" / "feed-log.jsonl"
-    text, sha = private_get("feed-log.jsonl", token)
-    if not text and path.exists():
-        text = path.read_text(encoding="utf-8")
+    text, sha = preloaded if preloaded is not None else read_feed_log(token)
     try:
         registry = load_reference_list(token)
     except Exception:
         registry = []
-    out, new, reclassified = build_detection_records(text, items, today, retrieved_at, registry)
+    _st = {}
+    out, new, reclassified = build_detection_records(text, items, today, retrieved_at, registry, stats=_st)
+    new_backfill = _st.get("new_backfill", 0)
     # Resolution tally over the WHOLE corpus — the CI signal that the registry loaded and matched.
     resolved = ambiguous = unresolved = 0
     for _l in out.splitlines():
@@ -2602,7 +2674,7 @@ def log_detections(items, token=None):
             ambiguous += 1
         else:
             unresolved += 1
-    msg = (f"feed-log {today} (+{new} new, {reclassified} reclassified; "
+    msg = (f"feed-log {today} (+{new} new, +{new_backfill} backfill, {reclassified} reclassified; "
            f"resolved {resolved}/amb {ambiguous}/unres {unresolved}, registry {len(registry)})")
     # A-25: with a token (CI) the private repo is the ONLY destination. A failed PUT used to fall back to a local
     # data/ file that CI discards, so a day's new rows vanished with one stderr line. Now it is LOUD: a GitHub
@@ -2619,7 +2691,7 @@ def log_detections(items, token=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(out, encoding="utf-8")
         write_ok = None                      # local development: no private write attempted
-    return {"new": new, "reclassified": reclassified, "registry": len(registry),
+    return {"new": new, "new_backfill": new_backfill, "reclassified": reclassified, "registry": len(registry),
             "resolved": resolved, "ambiguous": ambiguous, "unresolved": unresolved,
             "write_ok": write_ok, "write_error": put.get("error"), "write_attempts": put.get("attempts", 0)}
 
@@ -4036,21 +4108,28 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     JLABEL = {"research": "Research", "clinical": "Clinical evidence",
               "regulation": "Regulatory", "heor": "HEOR",
               "access": "Market access", "industry": "Market activity"}
+    # K3: comparisons use each build's backfill-free counts (history rows' `trend`); displayed counts don't change
+    _tl_today = ((history or [{}])[-1].get("trend") or {}).get("layers") or o["layers"]
+
+    def _tnow(k):
+        return _tl_today.get(k, o["layers"].get(k, 0))
+
     def pdelta(k):
-        base = [h["layers"][k] for h in prior[-7:] if k in h.get("layers", {})]
+        base = [trend_counts(h, "layers")[k] for h in prior[-7:] if k in trend_counts(h, "layers")]
         if len(base) < 2:
             return ""
         avg = sum(base) / len(base)
-        d = o["layers"][k] - avg
+        d = _tnow(k) - avg
         if abs(d) < 1.5:
             return '<span class="pd flat">±0</span>'
         a, c = ("▲", "up") if d > 0 else ("▼", "down")
         return f'<span class="pd {c}">{a}{abs(d):.0f}</span>'
     def _rarity(k):
-        seq = [h["layers"][k] for h in prior if isinstance(h.get("layers"), dict) and k in h["layers"]]
+        seq = [trend_counts(h, "layers")[k] for h in prior
+               if isinstance(h.get("layers"), dict) and k in trend_counts(h, "layers")]
         if len(seq) < 5:
             return ""
-        cur = o["layers"][k]
+        cur = _tnow(k)
         run_hi = run_lo = 0
         for v in reversed(seq):
             if cur > v: run_hi += 1
@@ -4188,9 +4267,9 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     # biggest week-over-week mover (needs a little history)
     moves = []
     for k in LAYERS:
-        base = [h["layers"][k] for h in prior_h[-7:] if k in h.get("layers", {})]
+        base = [trend_counts(h, "layers")[k] for h in prior_h[-7:] if k in trend_counts(h, "layers")]
         if len(base) >= 2:
-            moves.append((o["layers"][k] - sum(base) / len(base), k))
+            moves.append((_tnow(k) - sum(base) / len(base), k))
     if moves:
         moves.sort(key=lambda x: -abs(x[0]))
         d, k = moves[0]
@@ -4201,7 +4280,10 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     allb = o["bodies"]["regulator"] + o["bodies"]["payer"]
     if allb:
         bname, bcnt = max(allb, key=lambda x: x[1])
-        bbase = [h["bodies"].get(bname, 0) for h in prior_h[-28:] if h.get("bodies")]
+        _tb_today = ((history or [{}])[-1].get("trend") or {}).get("bodies")
+        if isinstance(_tb_today, dict):          # K3: compare without backfill items
+            bcnt = _tb_today.get(bname, 0)
+        bbase = [trend_counts(h, "bodies").get(bname, 0) for h in prior_h[-28:] if h.get("bodies")]
         if len(bbase) >= 3:
             bavg = sum(bbase) / len(bbase)
             if bcnt - bavg >= 2:
@@ -4209,10 +4291,10 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                            f'({bcnt} vs ~{bavg:.0f})')
     # what's unusual: the biggest term riser vs its own recent baseline (works now — terms tracked)
     if history and len(prior_h) >= 3:
-        tt = history[-1].get("terms", {})
+        tt = trend_counts(history[-1], "terms")
         tmoves = []
         for term, tnow in tt.items():
-            tbase = [h.get("terms", {}).get(term, 0) for h in prior_h[-28:]]
+            tbase = [trend_counts(h, "terms").get(term, 0) for h in prior_h[-28:]]
             tavg = sum(tbase) / len(tbase) if tbase else 0
             if tnow > 0 and tnow - tavg >= 1.5 and (tavg == 0 or tnow / tavg >= 2):
                 tmoves.append((tnow - tavg, term, tnow, tavg))
@@ -4313,13 +4395,13 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     # ---- trending topics: tracked terms gaining mentions vs their recent baseline ----
     trending = ""
     if history and len(history) >= 4:
-        _tod = history[-1].get("terms", {})
+        _tod = trend_counts(history[-1], "terms")
         _pri = history[:-1]
         _mv = []
         for _t, _now in _tod.items():
             if _now <= 0:
                 continue
-            _base = [h.get("terms", {}).get(_t, 0) for h in _pri[-28:]]
+            _base = [trend_counts(h, "terms").get(_t, 0) for h in _pri[-28:]]
             _avg = sum(_base) / len(_base) if _base else 0
             _pct = 100.0 if _avg == 0 else ((_now - _avg) / _avg) * 100
             if _pct > 0:
@@ -4403,8 +4485,8 @@ def trends_html(items, history):
 
     movers = []
     if len(prior) >= 3:
-        for term, now in today.get("terms", {}).items():
-            base = [h["terms"].get(term, 0) for h in prior[-28:]]
+        for term, now in trend_counts(today, "terms").items():
+            base = [trend_counts(h, "terms").get(term, 0) for h in prior[-28:]]
             avg = sum(base) / len(base) if base else 0
             if now == 0 and avg < 0.5:
                 continue
@@ -5264,7 +5346,8 @@ def write_manifest(items, health, feed_log=None):
         "qa_passed": True,
         # A-25: the private feed-log write result. write_ok false = today's new rows were NOT logged (loud: also
         # an L01 WARN in validation). null = no private write attempted (local build without a token).
-        "feed_log": {k: (feed_log or {}).get(k) for k in ("write_ok", "write_error", "write_attempts", "new")},
+        "feed_log": {k: (feed_log or {}).get(k) for k in ("write_ok", "write_error", "write_attempts", "new",
+                                                           "new_backfill")},
     }
     (DOCS / "build.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"  build.json written (taxonomy v{TAXONOMY_VERSION})")
@@ -5828,11 +5911,14 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     counts = {k: sum(1 for i in items if i["layer"] == k) for k in LAYERS}
     prior_h = (history or [])[:-1]
     _overtime = overtime_html(history)   # Phase-2 'Over time' analytics section (Analysis tab)
+    _tl_now = ((history or [{}])[-1].get("trend") or {}).get("layers") or counts   # K3: without backfill
+
     def cat_delta(k):
-        base = [h["layers"][k] for h in prior_h[-7:] if isinstance(h.get("layers"), dict) and k in h["layers"]]
+        base = [trend_counts(h, "layers")[k] for h in prior_h[-7:]
+                if isinstance(h.get("layers"), dict) and k in trend_counts(h, "layers")]
         if len(base) < 2:
             return ""
-        d = counts.get(k, 0) - sum(base) / len(base)
+        d = _tl_now.get(k, counts.get(k, 0)) - sum(base) / len(base)
         if abs(d) < 1.5:
             return ""
         a, c = ("\u25B2", "up") if d > 0 else ("\u25BC", "down")
@@ -6695,12 +6781,25 @@ def main():
     # Key insights and the priority digest instead.
     take = ""
 
+    # K3: backfill (new source's first build / published >14 days before first detection) — read the feed-log
+    # once, before this build's rows are added; trend comparisons and the "new" count leave these items out
+    _fl = (None, None)
+    try:
+        _fl = read_feed_log(token)
+        mark_backfill(items, _fl[0], now.strftime("%Y-%m-%d"))
+    except Exception as e:
+        print(f"  backfill: not marked ({type(e).__name__})", file=sys.stderr)
+        _fl = None
+    print(f"  backfill: {sum(1 for i in items if i.get('backfill'))} item(s) "
+          f"(new source {sum(1 for i in items if i.get('backfill') == 'new_source')}, "
+          f"published >{BACKFILL_DAYS} days before detection "
+          f"{sum(1 for i in items if i.get('backfill') == 'published_before_detection')})")
     row, history = log_history(items, cfg.get("trend_terms", []), token, health, o)
     print(f"  history: {row['total']} items logged for {row['date']} ({len(history)} builds on record)")
     _s = {}
     try:                                     # item-level detection log — never blocks the build
-        _s = log_detections(items, token)
-        print(f"  feed-log: +{_s['new']} new, {_s['reclassified']} reclassified · "
+        _s = log_detections(items, token, preloaded=_fl)
+        print(f"  feed-log: +{_s['new']} new (+{_s['new_backfill']} backfill), {_s['reclassified']} reclassified · "
               f"resolved {_s['resolved']} / ambiguous {_s['ambiguous']} / unresolved {_s['unresolved']} "
               f"(registry {_s['registry']} techs)")
     except Exception as e:
