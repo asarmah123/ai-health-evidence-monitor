@@ -3967,24 +3967,61 @@ def test_validator_recomputes_source_health():
 # no per-source table and no source CSV are published.
 _COV_CFG = {
     "settings": {"lookback_days": 10},
+    # 2026-12-09: jurisdiction + body come from each source's own entry in the (private) configuration
     "rss": [{"name": "MHRA — GOV.UK (primary)", "layer": "regulation", "tier": "weekly",
-             "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=mhra&api_key=s3cr3t"},
+             "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=mhra&api_key=s3cr3t",
+             "jurisdiction": {"uk-mhra": ["guidance"]}, "body": "regulator"},
             {"name": "EU CTR (EudraCT) — AI trials", "layer": "clinical", "tier": "weekly",
-             "url": "https://www.clinicaltrialsregister.eu/ctr-search/rest/feed/bydates?query=artificial+intelligence"},
-            {"name": "OpenAI News", "layer": "research", "tier": "daily", "url": "https://openai.com/news/rss.xml"}],
+             "url": "https://www.clinicaltrialsregister.eu/ctr-search/rest/feed/bydates?query=artificial+intelligence",
+             "jurisdiction": {"eu": []}, "body": "registry"},
+            {"name": "OpenAI News", "layer": "research", "tier": "daily", "url": "https://openai.com/news/rss.xml",
+             "jurisdiction": {"global": []}, "body": "AI lab blog"}],
     "scrape": [{"name": "NICE — News", "layer": "access", "tier": "monthly", "url": "https://www.nice.org.uk/news?x=1",
-                "match": "ai"}],
+                "match": "ai", "jurisdiction": {"uk-nice": ["hta", "guidance"]}, "body": "HTA"}],
     "federal_register": [{"name": "FDA — AI guidance & notices", "layer": "regulation", "tier": "weekly",
-                          "agency": "food-and-drug-administration", "term": "artificial intelligence"}],
-    "pubmed": [{"name": "NEJM AI", "layer": "clinical", "tier": "monthly", "query": '"NEJM AI"[Journal] AND secretterm'}],
-    "ctgov": [{"name": "AI/ML intervention trials", "layer": "clinical", "tier": "weekly", "query": "deep learning xyz"}],
+                          "agency": "food-and-drug-administration", "term": "artificial intelligence",
+                          "jurisdiction": {"us-fda": ["guidance"]}, "body": "regulator"}],
+    "pubmed": [{"name": "NEJM AI", "layer": "clinical", "tier": "monthly", "query": '"NEJM AI"[Journal] AND secretterm',
+                "jurisdiction": {"global": []}, "body": "journal"}],
+    "ctgov": [{"name": "AI/ML intervention trials", "layer": "clinical", "tier": "weekly", "query": "deep learning xyz",
+               "jurisdiction": {"global": []}, "body": "registry"}],
     "gnews": [{"name": "Germany — G-BA & IQWiG", "layer": "access", "tier": "weekly",
-               "query": '("G-BA" OR "IQWiG") AND privatequeryterm site:example.org'},
+               "query": '("G-BA" OR "IQWiG") AND privatequeryterm site:example.org',
+               "jurisdiction": {"de": ["hta", "payer"]}, "body": "HTA"},
               {"name": "APAC reimbursement — HIRA / PBAC / MSAC / Japan", "layer": "access", "tier": "weekly",
-               "query": "HIRA OR Chuikyo hiddenterm"},
+               "query": "HIRA OR Chuikyo hiddenterm",
+               "jurisdiction": {"kr": ["payer", "hta"], "au": ["payer", "hta"], "jp": ["payer"]}, "body": "payer"},
               {"name": "A brand-new search", "layer": "access", "tier": "weekly", "query": "unmapped secret query"}],
-    "arxiv": {"categories": ["cs.AI"]}, "openfda": {"terms": ["algorithm"], "max": 5},
+    "arxiv": {"categories": ["cs.AI"], "jurisdiction": {"global": []}, "body": "preprint server"},
+    "openfda": {"terms": ["algorithm"], "max": 5, "jurisdiction": {"us-fda": ["authorisations"]}, "body": "regulator"},
 }
+
+
+def test_coverage_jurisdiction_comes_from_the_source_entry_not_its_name():
+    # 2026-12-09: the name -> jurisdiction patterns left the public code; each source carries `jurisdiction`
+    # ({key: [categories]}, or a bare key) and `body` in the private configuration. No field: Unclassified (B02).
+    assert not hasattr(build, "_COV_RULES")
+    src = (_ROOT / "build.py").read_text(encoding="utf-8")
+    for name in ("MHRA — device & drug safety", "Digital therapeutics & DiGA", "AI-enabled device clearances",
+                 "Additional European HTA", "LATAM — HTA", "US commercial payer", "APAC AI device",
+                 "Digital-health reimbursement programmes", "AI health funding", "Regulatory science"):
+        assert name not in src, name
+    cfg = {"settings": {"lookback_days": 10},
+           "rss": [{"name": "Totally renamed feed", "url": "https://x.example/f", "layer": "regulation",
+                    "jurisdiction": {"uk-mhra": ["guidance", "authorisations"]}, "body": "regulator"},
+                   {"name": "MHRA — GOV.UK (primary)", "url": "https://x.example/g", "layer": "regulation"},
+                   {"name": "Bare key", "url": "https://x.example/h", "layer": "clinical", "jurisdiction": "eu",
+                    "body": "journal"},
+                   {"name": "Unknown key", "url": "https://x.example/i", "layer": "clinical",
+                    "jurisdiction": {"atlantis": ["hta"]}}]}
+    rows, summary = build.source_coverage(cfg)
+    by = {r["source"]: r for r in rows}
+    assert by["Totally renamed feed"]["jurisdiction"] == "United Kingdom — MHRA" and by["Totally renamed feed"]["body"] == "regulator"
+    assert by["MHRA — GOV.UK (primary)"]["jurisdiction"] == "Unclassified"           # a name alone classifies nothing
+    assert by["Bare key"]["jurisdiction"].startswith("European Union") and by["Bare key"]["_jur"] == {"eu": []}
+    assert by["Unknown key"]["jurisdiction"] == "Unclassified"
+    s = {r["key"]: r for r in summary}
+    assert s["uk-mhra"]["authorisations"] == "feed only" and s["uk-mhra"]["sources"] == 1
 _COV_PRIVATE = ("privatequeryterm", "site:example.org", "hiddenterm", "Chuikyo hiddenterm", "secretterm",
                 "deep learning xyz", "unmapped secret query", "s3cr3t", "api_key", "organisations", "query=",
                 "artificial+intelligence", "ctr-search", "news-and-communications", "?x=1")
@@ -4084,7 +4121,8 @@ def test_coverage_table_says_n_a_where_a_body_makes_no_such_decision_and_not_mon
         assert key in dict(build.COV_JURISDICTIONS) and cat in dict(build.COV_CATS), (key, cat)
     assert '<td class="na">n/a</td>' in page and "<b>n/a</b>" in page
     cfg = dict(_COV_CFG, gnews=_COV_CFG["gnews"] + [{"name": "CMS coverage determinations (NCD/LCD) — AI",
-                                                     "layer": "access", "tier": "weekly", "query": "q"}])
+                                                     "layer": "access", "tier": "weekly", "query": "q",
+                                                     "jurisdiction": {"us-cms": ["payer"]}, "body": "payer"}])
     docs = Path(tempfile.mkdtemp())
     saved = build.DOCS
     try:
@@ -4097,8 +4135,8 @@ def test_coverage_table_says_n_a_where_a_body_makes_no_such_decision_and_not_mon
 
 
 def test_validator_warns_when_a_source_is_unclassified_in_the_coverage_table():
-    """Decision 5 (2026-12-08): a new or renamed source with no jurisdiction rule (_COV_RULES) shows as
-    "Unclassified"; validate_build WARNs (never an error) so the rule gets added."""
+    """Decision 5 (2026-12-08): a source without a jurisdiction field in the configuration shows as
+    "Unclassified"; validate_build WARNs (never an error) so the field gets added."""
     items = _clean_items()
     o = build.overview_stats(items)
     meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
@@ -4439,8 +4477,10 @@ def test_freshness_notice_logic():
 # --- G4 (2026-12-08): native payer sources — since 2026-12-09 a PRIVATE extension; its tests live with it --------
 
 # configuration entries of the private groups (test names; the real source list is private)
-_CMS_RULES_SRC = {"name": "CMS — payer rules (test)", "tier": "weekly", "layer": "access"}
-_CMS_MCD_SRC = {"name": "CMS — coverage database (test)", "tier": "weekly", "layer": "access"}
+_CMS_RULES_SRC = {"name": "CMS — payer rules (test)", "tier": "weekly", "layer": "access",
+                  "jurisdiction": {"us-cms": ["payer"]}, "body": "payer"}
+_CMS_MCD_SRC = {"name": "CMS — coverage database (test)", "tier": "weekly", "layer": "access",
+                "jurisdiction": {"us-cms": ["payer"]}, "body": "payer"}
 
 
 def _stub_ext_dir(fetch_body="return list(ITEMS), [], {'secret': 'not printed'}", api=1, link=True):

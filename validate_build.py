@@ -1024,7 +1024,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
 
     def check_coverage_classified():
         """B02 (WARN) — a source in the coverage table with jurisdiction "Unclassified": a new or renamed source in
-        feeds.yaml that no _COV_RULES name rule matches (2026-12-08 decision 5). Rows come from the build
+        configuration without a (known) `jurisdiction` field (2026-12-08 decision 5; field since 2026-12-09). The
+        detail goes to the private email report only. Rows come from the build
         (meta["coverage_rows"], in memory: the source list is not published)."""
         rows = meta.get("coverage_rows")
         if not rows:
@@ -1033,7 +1034,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         if unc:
             R.warn("Coverage", "B02_source_unclassified",
                    "A source has no jurisdiction rule (shown as Unclassified on the coverage page)",
-                   f"{len(unc)} source(s): " + "; ".join(unc) + " — add a _COV_RULES name rule in build.py")
+                   f"{len(unc)} source(s): " + "; ".join(unc) + " — add a jurisdiction field to its entry in the private configuration")
 
     def check_coverage_page():
         """B03 (ERROR) — the published coverage page (docs/coverage.html) has a row for every jurisdiction."""

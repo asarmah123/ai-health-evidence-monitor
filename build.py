@@ -5408,85 +5408,27 @@ COV_NOT_MONITORED = {
     "mea": "SFDA, SAHPRA and MOHAP registers (news search only)",
     "global": "—",
 }
-# (regex on the source name, body, {jurisdiction: [categories]}) — first match wins. Categories are the four
-# COV_CATS; sources that feed evidence, trials, research or trade news carry no category (they appear in the
-# source table, not as regulatory coverage).
-_COV_RULES = (
-    (r"^EU CTR", "registry", {"eu": []}),
-    (r"^(Interconnects|Ahead of AI|TLDR AI|Import AI|The Batch|Ground Truths)", "research newsletter", {"global": []}),
-    (r"^(Google DeepMind Blog|OpenAI News)$", "AI lab blog", {"global": []}),
-    (r"^(npj Digital Medicine|Nature Medicine|NEJM AI|Lancet Digital Health|JAMIA|JAMA Network|BMJ|Cochrane|"
-     r"Value in Health|PharmacoEconomics|Health Affairs|PubMed)", "journal", {"global": []}),
-    (r"^MHRA — device & drug safety", "regulator", {"uk-mhra": []}),
-    (r"^MHRA — GOV\.UK", "regulator", {"uk-mhra": ["guidance"]}),
-    (r"^MHRA \(UK\)", "regulator", {"uk-mhra": ["authorisations", "guidance"]}),
-    (r"^NHS England", "payer", {"uk-nice": ["payer"]}),
-    (r"^DHSC", "government", {"uk-nice": ["guidance"]}),
-    (r"^medRxiv|^arXiv$", "preprint server", {"global": []}),
-    (r"^(OHDSI|PCORnet)", "research network", {"global": []}),
-    (r"^(STAT|Endpoints News|Fierce Healthcare|MedTech Dive|MobiHealthNews|Healthcare IT News|MassDevice|RAPS)",
-     "trade press", {"global": []}),
-    (r"^ICER$", "HTA", {"us-other": ["hta"]}),
-    (r"^(HTAi|INAHTA)", "HTA network", {"global": ["hta"]}),
-    (r"^HITAP", "HTA", {"apac-other": ["hta"]}),
-    (r"^FDA Sentinel", "regulator", {"us-fda": []}),
-    (r"^EMA", "regulator", {"eu": ["authorisations", "guidance"]}),
-    (r"^ISPOR", "professional society", {"global": ["guidance"]}),
-    (r"^NICE — News", "HTA", {"uk-nice": ["hta", "guidance"]}),
-    (r"^NICE — policy", "HTA", {"uk-nice": ["guidance"]}),
-    (r"^NICE", "HTA", {"uk-nice": ["hta"]}),
-    (r"^FDA — AI device authorisations$", "regulator", {"us-fda": ["authorisations"]}),
-    (r"^FDA", "regulator", {"us-fda": ["guidance"]}),
-    (r"^CMS — ", "payer", {"us-cms": ["payer"]}),
-    (r"^CMS coverage", "payer", {"us-cms": ["payer"]}),
-    (r"^(AI/ML intervention trials|Digital therapeutic & device trials)$", "registry", {"global": []}),
-    (r"^AI in HTA", "news (mixed)", {"global": ["hta"]}),
-    (r"^AI device reimbursement", "news (mixed)", {"us-cms": ["payer"], "global": ["payer"]}),
-    (r"^Digital therapeutics & DiGA", "news (mixed)", {"de": ["payer"]}),
-    (r"^AI-enabled device clearances", "news (mixed)", {"us-fda": ["authorisations"], "eu": ["authorisations"]}),
-    (r"^Regulatory science", "news (mixed)", {"global": ["guidance"]}),
-    (r"^APAC AI device", "news (mixed)", {"jp": ["authorisations"], "au": ["authorisations", "payer"],
-                                          "kr": ["authorisations", "payer"], "cn": ["authorisations"],
-                                          "apac-other": ["authorisations", "hta"]}),
-    (r"^MEA ", "news (mixed)", {"mea": ["authorisations", "guidance", "hta"]}),
-    (r"^APACMed", "industry association", {"apac-other": ["guidance"]}),
-    (r"^EU Joint Clinical", "HTA", {"eu": ["hta"]}),
-    (r"^Canada — CADTH", "news (mixed)", {"ca": ["authorisations", "hta", "guidance"]}),
-    (r"^Canada — CDA-AMC", "HTA", {"ca": ["hta", "guidance"]}),
-    (r"^Germany", "HTA", {"de": ["hta", "payer"]}),
-    (r"^France", "HTA", {"fr": ["hta", "payer"]}),
-    (r"^Italy", "payer", {"it": ["hta", "payer"]}),
-    (r"^Sweden", "payer", {"se": ["hta", "payer"]}),
-    (r"^Netherlands", "payer", {"nl": ["hta", "payer"]}),
-    (r"^Additional European HTA", "HTA", {"eu-other": ["hta", "payer", "authorisations"]}),
-    (r"^LATAM — device", "regulator", {"latam": ["authorisations"]}),
-    (r"^LATAM — HTA", "HTA", {"latam": ["hta", "payer"]}),
-    (r"^India — device", "regulator", {"in": ["authorisations", "guidance"]}),
-    (r"^India — digital", "payer", {"in": ["payer"]}),
-    (r"^US commercial payer", "payer", {"us-other": ["payer"]}),
-    (r"^Procurement", "news (mixed)", {"global": []}),
-    (r"^APAC reimbursement", "payer", {"kr": ["payer", "hta"], "au": ["payer", "hta"], "jp": ["payer"]}),
-    (r"^Digital-health reimbursement programmes", "payer", {"de": ["payer"], "fr": ["payer"]}),
-    (r"^AI health funding", "news (mixed)", {"global": []}),
-    (r"^AI policy & guidance", "news (mixed)", {"us-fda": ["guidance"], "us-cms": ["guidance"],
-                                                "eu": ["guidance"], "uk-nice": ["guidance"]}),
-    (r"^(WHO|IMDRF)", "multilateral body", {"global": ["guidance"]}),
-    (r"^China — device", "regulator", {"cn": ["authorisations", "guidance"]}),
-    (r"^China — reimbursement", "payer", {"cn": ["payer"]}),
-    (r"^China — deployment", "news (mixed)", {"cn": []}),
-    (r"^NIST", "standards body", {"us-other": ["guidance"]}),
-)
-# depth of one source for its categories, strongest first
+# 2026-12-09: each source's jurisdiction and body come from its own entry in the private configuration:
+#   jurisdiction: {<key>: [<categories>]}   (or a bare key / list of keys: no category)
+#   body: regulator | HTA | payer | journal | ...
+# Categories are the four COV_CATS; sources that feed evidence, trials, research or trade news carry no category.
+# A source without a (known) jurisdiction is Unclassified, which validate_build reports (B02).
 _COV_DEPTH_RANK = {"database": 3, "official feed": 2, "news search only": 1}
 _OFFICIAL_BODIES = {"regulator", "HTA", "payer", "government", "HTA network", "multilateral body", "standards body",
                     "professional society", "registry"}
 
 
-def _cov_rule(name):
-    for rx, body, jur in _COV_RULES:
-        if re.search(rx, name):
-            return body, jur
-    return "unclassified", {}
+def _cov_rule(entry):
+    """(body, {jurisdiction: [categories]}) from a source entry's own `jurisdiction` / `body` fields."""
+    raw = (entry or {}).get("jurisdiction")
+    if isinstance(raw, str):
+        raw = {raw: []}
+    elif isinstance(raw, (list, tuple)):
+        raw = {k: [] for k in raw}
+    known = dict(COV_JURISDICTIONS)
+    cats = {c for c, _ in COV_CATS}
+    jur = {k: [c for c in (v or []) if c in cats] for k, v in (raw or {}).items() if k in known}         if isinstance(raw, dict) else {}
+    return ((entry or {}).get("body") or "unclassified") if jur else "unclassified", jur
 
 
 def _cov_depth(group, body):
@@ -5508,12 +5450,12 @@ def source_coverage(cfg, health=None, history=None, built_iso=""):
         for e in cfg.get(grp, []):
             srcs.append((grp, e))
     if cfg.get("arxiv"):
-        srcs.append(("arxiv", {"name": "arXiv", "tier": "daily", "layer": "research"}))
+        srcs.append(("arxiv", dict(cfg["arxiv"], name="arXiv")))
     if cfg.get("openfda"):
-        srcs.append(("openfda", {"name": "FDA — AI device authorisations", "tier": "weekly", "layer": "regulation"}))
+        srcs.append(("openfda", dict(cfg["openfda"], name="FDA — AI device authorisations")))
     rows = []
     for grp, e in srcs:
-        body, jur = _cov_rule(e["name"])
+        body, jur = _cov_rule(e)
         rows.append({
             "source": e["name"],
             "jurisdiction": "; ".join(dict(COV_JURISDICTIONS)[j] for j in jur) or "Unclassified",
