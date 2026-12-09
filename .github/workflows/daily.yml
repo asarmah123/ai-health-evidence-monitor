@@ -76,10 +76,24 @@ jobs:
         # so the previous validated site stays live rather than publishing drifted output.
         run: python tests/test_golden.py
 
+      - name: Check out private extensions
+        # Optional private extractors (see build.py "Private extensions"): only the extractors/ folder of the private
+        # repository, into a gitignored folder outside docs/. Read by the build step only; never added to the
+        # publish commit, never uploaded as an artifact. If it fails the build runs without them (neutral notice).
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ secrets.PRIVATE_REPO }}
+          token: ${{ secrets.COVERAGE_TOKEN }}
+          path: .private-ext
+          sparse-checkout: extractors
+          persist-credentials: false
+
       - name: Build the feed
         env:
           PRIVATE_DATA_TOKEN: ${{ secrets.COVERAGE_TOKEN }}   # existing secret → neutral env var
           PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
+          PRIVATE_EXTENSIONS_DIR: ${{ github.workspace }}/.private-ext
           FAIL_ON_DEGRADE: "1"   # fail the run (skip publish) if >20% of steady feeds go silent
           # one-shot when the "reset_history" toggle is checked on a manual run; empty otherwise
           RESET_HISTORY: ${{ github.event.inputs.reset_history == 'true' && '1' || '' }}
