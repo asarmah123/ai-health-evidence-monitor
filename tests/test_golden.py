@@ -5115,6 +5115,45 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     assert "payment decisions for 4 AI technologies" in ts and f'href="{_K_DOC}"' in ts and "Tech" not in ts
 
 
+def test_front_page_penalises_items_published_more_than_14_days_ago_only_on_the_front_page():
+    # K2 (2026-12-09): an item published more than 14 days before the build loses RECENCY_PENALTY points in the
+    # front-page ranking (Top updates); its Evidence score (rank_score, exported `score`) is unchanged
+    import datetime as _dt
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    d = lambda n: (today - _dt.timedelta(days=n)).isoformat()
+    fda = {"id": "k2-f", "source": "FDA — AI device authorisations", "layer": "regulation", "tier": "daily",
+           "url": "https://www.accessdata.fda.gov/x?ID=K1", "title": "FDA 510(k) cleared: OldScan AI", "summary": ""}
+    for age, pen in ((0, 0), (14, 0), (15, build.RECENCY_PENALTY), (40, build.RECENCY_PENALTY)):
+        it = dict(fda, date=d(age))
+        s, why = build.rank_score(it)
+        f, fwhy = build.front_score(it, today)
+        assert f == s - pen, (age, s, f)
+        assert any("more than 14 days ago" in w for w in fwhy) == bool(pen)
+        assert not any("more than 14 days ago" in w for w in why)            # Evidence "Why ranked" unchanged
+    undated = dict(fda, date="")
+    assert build.front_score(undated, today)[0] == build.rank_score(undated)[0]   # no date → never inferred
+    assert build.RECENCY_PENALTY >= 3
+    # an old authorisation no longer outranks a fresh coverage decision on the front page
+    old = dict(fda, date=d(30))
+    new = {"id": "k2-n", "source": "NICE — news", "layer": "access", "tier": "weekly", "date": d(1),
+           "url": "https://www.nice.org.uk/news/k2", "title": "NICE recommends AI software for fracture detection",
+           "summary": "early value assessment; reimbursement"}
+    assert build.rank_score(old)[0] > build.rank_score(new)[0]
+    assert [e["lead"]["id"] for e in build.select_top_updates([old, new], today=today)] == ["k2-n", "k2-f"]
+    # Evidence order and exports keep the plain score
+    assert [i["id"] for i in sorted([old, new], key=lambda i: -build.rank_score(i)[0])] == ["k2-f", "k2-n"]
+    # the rule is stated under "How ranking works" (Sources), and the Top-updates link goes there
+    page = _render_page()
+    sec = page.split('id="ranking"', 1)[1].split('<div class="sec"', 1)[0]
+    assert "How ranking works" in page.split('id="ranking"', 1)[1][:80]
+    assert f"more than 14 days ago: −{build.RECENCY_PENALTY}" in sec and "front page only" in sec
+    assert "one entry per source document" in sec and "at most 2" in sec
+    assert "Evidence" in sec and "unchanged" in sec
+    items = _k_items(today)
+    home, _ = build.overview_html(items, None, build.overview_stats(items), [], "")
+    assert 'data-goto="sources" data-anchor="ranking">How ranking works' in home
+
+
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
     # reuse the cached extraction and download nothing but the listing

@@ -3867,10 +3867,40 @@ def rank_score(i):
     return s, reasons
 
 
+# K2 (2026-12-09): recency on the front page only. An item published more than RECENCY_DAYS before the build
+# loses RECENCY_PENALTY points in the Top-updates ranking; Evidence order, filters, "Why ranked" and the exported
+# `score` keep rank_score unchanged. An undated item gets no penalty (its age is unknown, never inferred).
+RECENCY_DAYS, RECENCY_PENALTY = 14, 3
+TOP_N, TOP_PER_SOURCE = 5, 2          # K1: Top updates length and per-source cap
+
+
+def front_score(i, today=None):
+    """(score, reasons) for the front page: rank_score minus the recency penalty."""
+    s, reasons = rank_score(i)
+    d = _pdate(i.get("date", ""))
+    today = today or datetime.now(timezone.utc).date()
+    if d is not None and (today - d).days > RECENCY_DAYS:
+        s -= RECENCY_PENALTY
+        reasons = reasons + [f"Published more than {RECENCY_DAYS} days ago (front page only, −{RECENCY_PENALTY})"]
+    return s, reasons
+
+
+# "How ranking works" (Sources tab): the same rules as rank_score / front_score / select_top_updates.
+RANKING_RULES_HTML = f"""<div class="sec" id="ranking">How ranking works</div>
+  <div class="seccap">Every item gets an additive score from named rules; each item's “Why ranked” lists the points it earned.</div>
+  <ul class="principles">
+    <li>New FDA device authorisation: +5. Major regulator or HTA body (FDA, CMS, EMA, NICE, MHRA, G-BA, HAS, CADTH, PMDA): +3.</li>
+    <li>Reimbursement / coverage: +3, and +1 more for a formal payer or coverage decision. Regulatory / authorisation: +2. A court case earns neither.</li>
+    <li>Trial with an economic endpoint: +4. Registered trial: +1. HEOR / value evidence: +2. High-cadence (daily) source: +1.</li>
+    <li>Published in the last 2 days: +2; in the last 7 days: +1.</li>
+    <li><b>On the front page only</b> (Top updates): published more than {RECENCY_DAYS} days ago: −{RECENCY_PENALTY}; an undated item gets no penalty. The list shows one entry per source document (the AI items of one Federal Register rule appear as one entry) and at most {TOP_PER_SOURCE} of the top {TOP_N} from the same source.</li>
+    <li>Evidence, its filters and the CSV / JSON exports use the score without the front-page penalty, unchanged.</li>
+  </ul>"""
+
+
 # K1 (2026-12-09): the front page (Top updates + featured story) shows at most ONE entry per source document.
 # The AI items of one Federal Register rule (CMS native items share `fr_document`) become one grouped entry;
 # every other item is its own document. Top updates also takes at most TOP_PER_SOURCE of its entries from one source.
-TOP_N, TOP_PER_SOURCE = 5, 2
 
 
 def doc_key(i):
@@ -3912,9 +3942,9 @@ def front_entry(members, score=None):
 
 
 def select_top_updates(items, n=TOP_N, per_source=TOP_PER_SOURCE, today=None, score=None):
-    """Top updates: highest score first (stable on feed order), one entry per source document, at most
-    `per_source` entries from one source."""
-    score = score or (lambda i: rank_score(i)[0])
+    """Top updates: highest front-page score first (K2 recency penalty; stable on feed order), one entry per
+    source document, at most `per_source` entries from one source."""
+    score = score or (lambda i: front_score(i, today)[0])
     ents = [front_entry(m, score) for m in doc_groups(items).values()]
     ents.sort(key=lambda e: -e["score"])
     out, per = [], {}
@@ -4275,7 +4305,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                     f'<span class="tbs">{html.escape(i.get("publisher") or i["source"])} · {i["date"] or "date unknown"}{_via_gnews_html(i)}</span></span></a>')
         _rows = "".join(_trow(n, e) for n, e in enumerate(_ranked, 1))
         top_updates = ('<div class="sec">Top updates</div>'
-                       '<div class="seccap">Ranked automatically by transparent rule. <span class="lnk" data-goto="sources">How ranking works</span></div>'
+                       '<div class="seccap">Ranked automatically by transparent rule. <span class="lnk" data-goto="sources" data-anchor="ranking">How ranking works</span></div>'
                        f'<div class="tbrief">{_rows}</div>')
     else:
         top_updates = ""
@@ -6077,6 +6107,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <details class="faqi"><summary>HTA &amp; payer bodies</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
   <details class="faqi"><summary>Trials, evidence &amp; journals</summary>ClinicalTrials.gov, EU CTR (EudraCT), PubMed (E-utilities), NEJM AI, Lancet Digital Health, Nature Medicine, JAMIA, medRxiv, Value in Health, PharmacoEconomics</details>
   <details class="faqi"><summary>Research &amp; industry</summary>arXiv (cs.AI / cs.LG / cs.CL), lab &amp; standards blogs; STAT, Endpoints, Fierce, MedTech Dive, MassDevice</details>
+  {RANKING_RULES_HTML}
   <div class="sec" id="trust">Trust &amp; limitations</div>
   <ul class="principles">
     <li><b>No language model.</b> Classification, ranking and dating are rule-based and reproducible.</li>
