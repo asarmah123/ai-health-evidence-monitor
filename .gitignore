@@ -26,3 +26,5 @@ history-wide.csv
 
 # Internal evaluation harness & known-event sets — private.
 evals/
+# 2026-12-09: the source list is private; this file is no longer generated or published
+docs/data/source-coverage.csv

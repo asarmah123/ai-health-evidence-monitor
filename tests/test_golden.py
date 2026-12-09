@@ -3961,9 +3961,10 @@ def test_validator_recomputes_source_health():
                                                                                          build).issues}
 
 
-# --- Source coverage page + CSV (2026-12-08 review, stage 2) ------------------------------------------------------
-# docs/coverage.html and docs/data/source-coverage.csv are generated from feeds.yaml at build time. Source names,
-# official site origins, jurisdictions and cadence are public; news-search QUERY STRINGS never are.
+# --- Source coverage page (2026-12-08 review, stage 2; private source list 2026-12-09) ---------------------------
+# docs/coverage.html is generated from the configuration at build time and shows ONLY the per-jurisdiction summary
+# (depth per category + number of sources). Source names, feed names, official URLs and query strings are private;
+# no per-source table and no source CSV are published.
 _COV_CFG = {
     "settings": {"lookback_days": 10},
     "rss": [{"name": "MHRA — GOV.UK (primary)", "layer": "regulation", "tier": "weekly",
@@ -3992,8 +3993,8 @@ _COV_OFFICIAL = {"https://www.gov.uk", "https://www.clinicaltrialsregister.eu", 
                  "https://clinicaltrials.gov", "https://arxiv.org", "https://open.fda.gov"}
 
 
-def _cov_write(history=None, health=None):
-    docs = Path(tempfile.mkdtemp())
+def _cov_write(history=None, health=None, docs=None):
+    docs = docs or Path(tempfile.mkdtemp())
     saved = build.DOCS
     try:
         build.DOCS = docs
@@ -4001,37 +4002,55 @@ def _cov_write(history=None, health=None):
                                              "2026-12-08T07:13:00Z", "08 Dec 2026 07:13 UTC")
     finally:
         build.DOCS = saved
-    return (docs / "coverage.html").read_text(encoding="utf-8"), \
-        (docs / "data" / "source-coverage.csv").read_text(encoding="utf-8-sig"), rows, summary
+    return (docs / "coverage.html").read_text(encoding="utf-8"), docs, rows, summary
 
 
-def test_coverage_rows_one_per_source_with_jurisdiction_body_kind():
-    _, csv_text, rows, _ = _cov_write()
+def test_coverage_rows_one_per_source_with_jurisdiction_and_depth_kept_in_memory_only():
+    # 2026-12-09 (private source list): rows are computed for the per-jurisdiction counts and the B02 check only
+    _, docs, rows, _ = _cov_write()
     by = {r["source"]: r for r in rows}
     assert len(rows) == 12 and set(by) >= {"arXiv", "FDA — AI device authorisations"}
-    assert by["Germany — G-BA & IQWiG"]["monitored_via"] == "news search (query private)"
-    assert by["Germany — G-BA & IQWiG"]["jurisdiction"].startswith("Germany") and by["Germany — G-BA & IQWiG"]["official_url"] == ""
-    assert by["MHRA — GOV.UK (primary)"]["official_url"] == "https://www.gov.uk"
-    assert by["MHRA — GOV.UK (primary)"]["body"] == "regulator" and by["MHRA — GOV.UK (primary)"]["monitored_via"] == "RSS feed"
-    assert by["FDA — AI device authorisations"]["monitored_via"].startswith("API / database")
+    assert by["Germany — G-BA & IQWiG"]["jurisdiction"].startswith("Germany")
+    assert by["Germany — G-BA & IQWiG"]["_depth"] == "news search only"
+    assert by["MHRA — GOV.UK (primary)"]["body"] == "regulator" and by["MHRA — GOV.UK (primary)"]["_depth"] == "official feed"
+    assert by["FDA — AI device authorisations"]["_depth"] == "database"
     assert by["A brand-new search"]["jurisdiction"] == "Unclassified"
-    assert by["OpenAI News"]["cadence"] == "daily" and by["OpenAI News"]["last_successful_retrieval"] == "2026-12-08T07:13:00Z"
-    header = csv_text.splitlines()[0]
-    assert header == ",".join(build.COVERAGE_CSV_COLS)
-    for col in ("jurisdiction", "body", "monitored_via", "cadence", "last_successful_retrieval", "known_limits"):
-        assert col in header
+    for gone in ("official_url", "monitored_via", "known_limits", "last_successful_retrieval", "cadence"):
+        assert all(gone not in r for r in rows), gone
+    assert not (docs / "data" / "source-coverage.csv").exists()
+    for gone in ("COVERAGE_CSV_COLS", "_COV_LIMITS", "_COV_KIND", "_COV_API_SITES", "_cov_origin", "_cov_last_success"):
+        assert not hasattr(build, gone), gone
 
 
-def test_coverage_page_and_csv_carry_no_queries_tokens_or_private_urls():
+def test_coverage_page_is_the_jurisdiction_summary_only():
+    # 2026-12-09: per jurisdiction only (depth per category + number of sources); no per-source table, no source or
+    # feed names, no URL but the monitor's own (relative) links, no source CSV (a stale one is removed)
     import re as _re
-    page, csv_text, _, _ = _cov_write()
-    for text, where in ((page, "page"), (csv_text, "csv")):
-        for bad in _COV_PRIVATE:
-            assert bad not in text, (where, bad)
-        urls = set(_re.findall(r"https?://[^\s\"'<>,]+", text))
-        assert urls and urls <= _COV_OFFICIAL, (where, urls - _COV_OFFICIAL)
-        assert "news search (query private)" in text
-    assert 'href="data/source-coverage.csv"' in page and 'href="index.html"' in page
+    import html as _h
+    docs = Path(tempfile.mkdtemp())
+    (docs / "data").mkdir()
+    (docs / "data" / "source-coverage.csv").write_text("source\nOld\n", encoding="utf-8")
+    page, docs, rows, summary = _cov_write(docs=docs)
+    assert not (docs / "data" / "source-coverage.csv").exists()
+    for _, label in build.COV_JURISDICTIONS:
+        assert f'<th scope="row">{_h.escape(label)}</th>' in page, label
+    assert page.count('<th scope="row">') == len(build.COV_JURISDICTIONS)
+    assert "<th>Sources</th>" in page and '<td class="na">n/a</td>' in page and "<b>n/a</b>" in page
+    for r in rows:
+        assert r["source"] not in page, r["source"]
+    for bad in _COV_PRIVATE:
+        assert bad not in page, bad
+    assert _re.findall(r"https?://", page) == [], _re.findall(r"https?://[^\s\"'<>]+", page)
+    assert 'href="index.html"' in page
+    for gone in ("source-coverage.csv", "Every source", "Official site", "Monitored via", "Known limits",
+                 "Last successful retrieval", "news search (query private)"):
+        assert gone not in page, gone
+    # limits: generic; the private extraction rules (AI threshold, FDA-list gating, matching rules) are not described
+    assert "official payer rule documents, AI-relevant sections only; proposals are not decisions" in page
+    low = page.lower()
+    for detail in ("machine learning", "neural network", "cade", "algorithm", "ai-enabled device list",
+                   "device-name terms", "device name", "matched on their title", "matched on their text", "fda ai list"):
+        assert detail not in low, detail
 
 
 def test_coverage_jurisdiction_summary_labels_depth_honestly():
@@ -4087,40 +4106,43 @@ def test_validator_warns_when_a_source_is_unclassified_in_the_coverage_table():
     health = {"contributing": 3, "expected": 5, "failed": []}
     issues = lambda m: [i for i in validate_build.run_validation(items, o, health, m, build).issues
                         if i.code == "B02_source_unclassified"]
-    _, csv_text, rows, _ = _cov_write()                     # _COV_CFG has one unmapped search: "A brand-new search"
+    _, _, rows, _ = _cov_write()                            # _COV_CFG has one unmapped search: "A brand-new search"
     got = issues(dict(meta, coverage_rows=rows))
     assert len(got) == 1 and got[0].level == "WARN", [(i.level, i.detail) for i in got]
     assert "1 source" in got[0].detail and "A brand-new search" in got[0].detail
     clean = [r for r in rows if r["jurisdiction"] != "Unclassified"]
     assert issues(dict(meta, coverage_rows=clean)) == []
-    docs = Path(tempfile.mkdtemp())                          # no rows passed: read the published CSV instead
-    (docs / "data").mkdir()
-    (docs / "data" / "source-coverage.csv").write_text(csv_text, encoding="utf-8-sig")
-    got = issues(dict(meta, docs_dir=str(docs)))
-    assert len(got) == 1 and got[0].level == "WARN"
-    assert issues(meta) == []                                # nothing to read: no warning, no check error
+    assert issues(meta) == []                                # no rows (no source CSV is published): nothing to check
     assert not [i for i in validate_build.run_validation(items, o, health, meta, build).issues
                 if i.code == "V00_check_error"]
 
 
-def test_coverage_last_successful_retrieval_uses_history_when_failed_now():
-    hist = [{"date": "2026-12-05", "health": {"failed": []}},
-            {"date": "2026-12-06", "health": {"failed": ["OpenAI News"]}},
-            {"date": "2026-12-07", "health": {"failed": ["OpenAI News", "Germany — G-BA & IQWiG (via Google News)"]}}]
-    _, _, rows, _ = _cov_write(hist, {"failed": ["OpenAI News", "Germany — G-BA & IQWiG (via Google News)",
-                                                 "openFDA 510(k)"]})
-    by = {r["source"]: r for r in rows}
-    assert by["OpenAI News"]["last_successful_retrieval"] == "2026-12-05"
-    assert by["Germany — G-BA & IQWiG"]["last_successful_retrieval"] == "2026-12-06"
-    assert by["FDA — AI device authorisations"]["last_successful_retrieval"] == "2026-12-07"
-    _, _, rows, _ = _cov_write([], {"failed": ["OpenAI News"]})
-    assert {r["source"]: r for r in rows}["OpenAI News"]["last_successful_retrieval"] == ""
+def test_validator_checks_every_jurisdiction_appears_on_the_coverage_page():
+    # 2026-12-09: B03 (ERROR) — the published coverage page must carry a row for every jurisdiction
+    items = _clean_items()
+    o = build.overview_stats(items)
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+            "check_links": False}
+    health = {"contributing": 3, "expected": 5, "failed": []}
+    b03 = lambda m: [i for i in validate_build.run_validation(items, o, health, m, build).issues
+                     if i.code == "B03_coverage_jurisdiction_missing"]
+    page, docs, _, _ = _cov_write()
+    assert b03(dict(meta, docs_dir=str(docs))) == []
+    (docs / "coverage.html").write_text(page.replace('<th scope="row">Netherlands</th>', "<th>gone</th>"),
+                                        encoding="utf-8")
+    got = b03(dict(meta, docs_dir=str(docs)))
+    assert len(got) == 1 and got[0].level == "ERROR" and "Netherlands" in got[0].detail, got
+    assert b03(dict(meta, docs_dir=str(Path(tempfile.mkdtemp())))) == []      # no page written: nothing to check
 
 
-def test_workflow_publishes_the_coverage_page():
+def test_workflow_publishes_the_coverage_page_and_no_source_csv():
     wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
     add = [ln for ln in wf.splitlines() if ln.strip().startswith("git add docs/")]
     assert add and "docs/coverage.html" in add[0] and "docs/data/" in add[0], add
+    assert "source-coverage" not in wf
+    gi = (_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "docs/data/source-coverage.csv" in gi                     # can never be published again by `git add docs/data/`
+    assert not (_ROOT / "docs" / "data" / "source-coverage.csv").exists()
 
 
 def test_methodology_links_the_coverage_page():
@@ -4134,6 +4156,13 @@ def test_methodology_links_the_coverage_page():
         build.DOCS = saved
     assert 'href="coverage.html"' in page
     assert "full list and exact queries are maintained privately" not in page
+    # 2026-12-09: the source list is private; representative bodies are shown
+    low = page.lower()
+    assert "representative examples are shown; the full source list and query strings are maintained privately" in low
+    assert "source list</a> is published" not in low and "lists every source" not in low
+    assert "full source list is on" not in low
+    for body in ("FDA (openFDA)", "EMA", "NICE", "CMS", "ClinicalTrials.gov"):        # the representative short list
+        assert body in page, body
 
 
 def test_feeds_yaml_is_read_as_utf8_on_every_path():
@@ -4196,6 +4225,9 @@ def test_readme_and_sources_point_to_coverage_not_25_markets():
         assert "coverage.html" in text, name
         assert "full source and query set is maintained privately" not in text, name
         assert "complete set of sources, exact queries" not in text and "complete set of sources, the exact" not in text, name
+        # 2026-12-09: the source list is private
+        assert "representative examples are shown; the full source list and query strings are maintained privately" in text.lower(), name
+        assert "every source" not in text.lower() and "source list); only" not in text, name
     readme = (_ROOT / "README.md").read_text(encoding="utf-8")
     assert "depth varies by jurisdiction" in readme
 
@@ -4641,9 +4673,7 @@ def test_payer_sources_sources_in_the_coverage_table_as_databases():
     by = {r["source"]: r for r in rows}
     for name in (_CMS_RULES_SRC["name"], _CMS_MCD_SRC["name"]):
         assert by[name]["jurisdiction"].startswith("United States — CMS") and by[name]["body"] == "payer"
-        assert by[name]["monitored_via"].startswith("API / database")
-    assert by[_CMS_RULES_SRC["name"]]["official_url"] == "https://www.federalregister.gov"
-    assert by[_CMS_MCD_SRC["name"]]["official_url"] == "https://www.cms.gov"
+        assert by[name]["_depth"] == "database" and name not in page
     assert {r["key"]: r for r in summary}["us-cms"]["payer"] == "database"
     out, h = _stdout_of(lambda: build.diagnostics([], cfg, [], []))
     assert _CMS_RULES_SRC["name"] in h["source_tiers"] and _CMS_MCD_SRC["name"] in h["source_tiers"]
@@ -4980,7 +5010,7 @@ def test_openfda_adds_de_novo_decisions_as_regulator_items_with_the_same_name_te
     got = build.classify_for_eval(dict(dn, declared_layer="regulation"))
     assert got["source_type"] == "Regulator" and got["evidence_type"] == "Regulatory authorisation", got
     assert got["materiality"] == "formal_regulatory_decision", got
-    assert "De Novo not queried" not in build._COV_LIMITS["openfda"] and "De Novo" in build._COV_LIMITS["openfda"]
+    assert not hasattr(build, "_COV_LIMITS")                       # per-source limits are no longer published
     assert "openFDA query covers 510(k) and PMA" not in build.COV_NOT_MONITORED["us-fda"]
 
 

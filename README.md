@@ -6,7 +6,7 @@ Daily intelligence on how AI technologies move through healthcare — from resea
 
 `Curated public sources` · `regulators, HTA & payer bodies` · `North America · Europe · APAC · LATAM · MEA` · [coverage by jurisdiction](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)
 
-Regulators, HTA and payer bodies across many jurisdictions (the current list and count are on the coverage page, rebuilt each day); depth varies by jurisdiction (official database, the body's own feed, or a news search only): see the **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page.
+Regulators, HTA and payer bodies across many jurisdictions (the count is on the coverage page, rebuilt each day); depth varies by jurisdiction (official database, the body's own feed, or a news search only): see the **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page.
 
 It pulls public signals from regulators, journals, trial registries and industry press into one briefing that refreshes every morning — framed the way a market-access team thinks, around two questions: **can it be sold?** (authorisation) and **will it be paid for?** (coverage).
 
@@ -77,7 +77,7 @@ Everything runs on a schedule and renders to a single static page, so there is n
 
 ## Data sources
 
-*Representative examples by layer. Every source, with its jurisdiction, cadence and known limits, is listed on the **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page, rebuilt each day from the live source list. The news-search query strings and the ranking configuration are kept private. A fuller inventory is in **[SOURCES.md](SOURCES.md)**.*
+*Representative examples are shown; the full source list and query strings are maintained privately. The **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not. More representative examples are in **[SOURCES.md](SOURCES.md)**.*
 
 | Layer | Examples |
 |---|---|
