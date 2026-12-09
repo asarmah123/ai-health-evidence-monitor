@@ -4287,6 +4287,25 @@ def test_build_status_names_no_source_counts_only():
     assert "feed(s) failed: {'; '.join(dead)}" not in src and "feed returned no entries\", file" not in src
 
 
+def test_public_docs_describe_payer_document_handling_generically():
+    # 2026-12-09: public docs describe official payer rule documents generically (final decisions vs proposals; news
+    # reports link to the official item) without naming the rule families, the APIs or the fields used.
+    import re as _re
+    docs = ["TAXONOMY.md", "README.md", "SOURCES.md", "EVALUATION.md", "ROADMAP.md", "CONTRIBUTING.md",
+            "docs/ARCHITECTURE.md"]
+    specific = ("IPPS", "OPPS", "PFS", "Medicare Coverage Database", "NCD", "Federal Register API", "native_ref",
+                "rule section")
+    for name in docs:
+        text = (_ROOT / name).read_text(encoding="utf-8")
+        found = [w for w in specific if _re.search(r"\b" + _re.escape(w) + r"\b", text)]
+        assert not found, (name, found)
+    tax = (_ROOT / "TAXONOMY.md").read_text(encoding="utf-8").lower()
+    assert "official payer rule documents" in tax and "proposals" in tax
+    assert "news report" in tax and "links to the official item" in tax
+    code = (_ROOT / "build.py").read_text(encoding="utf-8")
+    assert not [w for w in ("IPPS", "OPPS", "Medicare Coverage Database", "NCD") if _re.search(r"\b" + w + r"\b", code)]
+
+
 def test_methodology_links_the_coverage_page():
     items, o = _pipeline()
     saved = build.DOCS

@@ -85,7 +85,7 @@ a macro-region:
 Named bodies are split by the decision they make: **regulator** (gates market authorisation) ·
 **HTA / payer** (gates reimbursement) · **professional society** (sets standards, no binding
 decision). Matched by source and, for distinctive acronyms only, free text. NHS England's own channel counts as HTA / payer (England's payer / commissioner, 2.65); DHSC is
-government policy (source type Other), never a formal decision. Native CMS sources (2.66: IPPS / OPPS / PFS rule sections from the Federal Register API, Medicare Coverage Database NCDs / LCDs) are HTA / payer; a final rule, NCD or LCD is Payment / coverage, a proposed rule is Consultation / policy (materiality `proposed_decision`, 2.67). A news report of the same decision links to the native item (`native_ref`, last export column) and never leads the featured slot.
+government policy (source type Other), never a formal decision. Official payer rule documents (2.66) are HTA / payer, and final decisions are kept apart from proposals: a final decision is Payment / coverage; a proposal is Consultation / policy (materiality `proposed_decision`, 2.67), never a decision. A news report of the same decision links to the official item and never leads the featured slot.
 
 ---
 
