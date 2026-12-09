@@ -5154,6 +5154,81 @@ def test_front_page_penalises_items_published_more_than_14_days_ago_only_on_the_
     assert 'data-goto="sources" data-anchor="ranking">How ranking works' in home
 
 
+def _k3_log(rows):
+    import json as _j
+    return "\n".join(_j.dumps({"schema": 3, "id": i, "source": s, "first_detected": fd, "title": i, "url": i})
+                     for i, s, fd in rows) + "\n"
+
+
+def test_backfill_marks_new_source_first_build_and_items_published_long_before_detection():
+    # K3 (2026-12-09): an item is backfill when its source is new (the item was first detected in its source's
+    # first build) or it was published more than 14 days before it was first detected
+    log = _k3_log([("old-a", "Old src", "2026-11-01"), ("old-b", "Old src", "2026-12-05"),
+                   ("nw-a", "Newish src", "2026-12-01")])
+    it = lambda id_, src, date: {"id": id_, "source": src, "date": date, "title": id_, "layer": "research"}
+    items = [it("old-b", "Old src", "2026-12-04"),        # known item, published 1 day before detection
+             it("old-c", "Old src", "2026-11-20"),        # new today, published 19 days earlier → backfill
+             it("brand-a", "Brand new src", "2026-12-08"),  # source never seen → its first build → backfill
+             it("nw-a", "Newish src", "2026-11-30"),      # detected in its source's first build (12-01) → stays backfill
+             it("nw-b", "Newish src", "2026-12-08"),      # source's second build, fresh → not backfill
+             it("old-d", "Old src", ""),                  # undated → the date rule cannot apply (never inferred)
+             it("old-e", "Old src", "2026-11-25")]        # new today, published exactly 14 days earlier → not backfill
+    build.mark_backfill(items, log, "2026-12-09")
+    got = {i["id"]: i["backfill"] for i in items}
+    assert got == {"old-b": "", "old-c": "published_before_detection", "brand-a": "new_source",
+                   "nw-a": "new_source", "nw-b": "", "old-d": "", "old-e": ""}, got
+    # an empty feed-log (very first build) marks no source as new; the date rule still applies
+    fresh = [it("x", "S", "2026-12-08"), it("y", "S", "2026-11-01")]
+    build.mark_backfill(fresh, "", "2026-12-09")
+    assert [i["backfill"] for i in fresh] == ["", "published_before_detection"]
+    # "new this build": backfill items are logged (flagged) but not counted as new
+    stats = {}
+    out, new, _ = build.build_detection_records(log, items, "2026-12-09", "2026-12-09T08:00:00Z", stats=stats)
+    assert new == 3 and stats["new_backfill"] == 2, (new, stats)           # nw-b, old-d, old-e new; old-c, brand-a backfill
+    import json as _j
+    recs = {r["id"]: r for r in map(_j.loads, out.splitlines())}
+    assert recs["old-c"]["backfill"] is True and recs["old-e"]["backfill"] is False and "backfill" not in recs["old-a"]
+
+
+def _k3_history(today_layers, today_trend_layers, today_terms, today_trend_terms):
+    prior = [{"date": f"2026-12-0{d}", "total": 2, "layers": {k: (2 if k == "research" else 0) for k in build.LAYERS},
+              "terms": {"agent": 0}, "bodies": {}} for d in range(1, 9)]
+    row = {"date": "2026-12-09", "total": sum(today_layers.values()), "layers": today_layers,
+           "terms": today_terms, "bodies": {},
+           "trend": {"layers": today_trend_layers, "terms": today_trend_terms, "bodies": {}}}
+    return prior + [row]
+
+
+def test_backfill_items_are_left_out_of_trend_comparisons():
+    # K3: ▲/▼ deltas, "highest in N builds", the Key-insights mover, trending terms and the Evidence category
+    # deltas compare the build WITHOUT its backfill items; the displayed counts still include them
+    build.private_put = lambda *a, **k: True
+    items = [{"id": f"k3-{n}", "source": "arXiv", "layer": "research", "tier": "daily", "date": "2026-12-08",
+              "url": f"https://arxiv.org/abs/k3{n}", "title": "An AI agent for triage", "summary": "",
+              "backfill": "new_source" if n >= 2 else ""} for n in range(10)]
+    row, _ = build.log_history(items, ["agent"], token=None)
+    assert row["layers"]["research"] == 10 and row["trend"]["layers"]["research"] == 2 and row["backfill"] == 8
+    assert row["terms"]["agent"] == 10 and row["trend"]["terms"]["agent"] == 2
+    o = build.overview_stats(items)
+    zero = {k: 0 for k in build.LAYERS}
+    full, fresh = dict(zero, research=10), dict(zero, research=2)
+
+    def views(trend_layers, trend_terms):
+        hist = _k3_history(full, trend_layers, {"agent": 10}, trend_terms)
+        home, analysis = build.overview_html(items, None, o, hist, "")
+        return home, analysis, build.trends_html(items, hist), _render_page(history=hist)
+
+    # control: with nothing marked backfill the comparisons fire
+    home, analysis, trends, page = views(full, {"agent": 10})
+    assert "▲8" in analysis and "highest in 9 builds" in analysis and "AI research</b> activity increased" in home
+    assert 'data-term="agent"' in home and "AI agent" in trends
+    # with 8 backfill items the build compares as 2 research items and 2 'agent' mentions: no change
+    home, analysis, trends, page = views(fresh, {"agent": 0})
+    assert "▲" not in analysis and "highest in" not in analysis and "activity increased" not in home
+    assert 'data-term="agent"' not in home and "AI agent" not in trends
+    assert ">10 " in analysis                                                  # the count shown is unchanged
+
+
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
     # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
     # reuse the cached extraction and download nothing but the listing
