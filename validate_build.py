@@ -796,7 +796,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 if feat and feat[1].get("id") not in set(eids):
                     R.err("Render", "R03_featured_rendered", "Featured story id is not in the rendered payload",
                           str(feat[1].get("id")))
-                for it in sorted(items, key=lambda i: -(i.get("score") or 0))[:5]:
+                for it in B.select_top_updates(items):      # K1: entries (one per source document)
                     if it.get("url") and _html.unescape(it["url"]) not in norm:
                         R.err("Render", "R03_top_rendered", "A top-5 ranked item URL is not rendered on the page",
                               it.get("title", "")[:70])
