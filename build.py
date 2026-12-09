@@ -280,7 +280,10 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       or any non-official publisher is news_commentary (was other); read at the body's own source it stays
 #       proposed_decision. Also (decision 3): a native CMS comment-solicitation section is Consultation / policy even
 #       in a final rule. Gold has no Consultation / policy row: unchanged.
-TAXONOMY_VERSION = "2.68"
+# 2.69: (2026-12-10) formal_regulatory_decision excludes, judged on the title / summary at a regulator's own channel:
+#       strategy documents and commission / advisory reports (other), conference / agenda news (news_commentary) and
+#       medicines notices with no AI / software signal (other).
+TAXONOMY_VERSION = "2.69"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -1390,7 +1393,8 @@ def classify_for_eval(raw):
         "strength": strength,
         "decision_type": decision,
         "payer_type": payer,
-        "materiality": materiality_from(i["layer"], i["stype"], etype, decision),
+        "materiality": materiality_from(i["layer"], i["stype"], etype, decision,
+                                        (i.get("title", "") or "") + " " + (i.get("summary", "") or "")),
     }
 
 
@@ -3101,7 +3105,34 @@ _MAT_NEWS_ET = {"News", "Industry news", "Industry analysis", "Funding round", "
                 "Product launch", "Company strategy", "Executive move", "Legal / litigation"} | _MAT_REG_ET
 
 
-def materiality_from(stage, source_type, evidence_type, decision_type):
+# 2.69 (2026-12-10): read at a regulator's own channel, these are not regulator acts (step 6), judged on the text:
+# a strategy document or a commission / advisory report -> other; conference or agenda news -> news_commentary;
+# a medicines notice with no AI / software signal -> other.
+_MAT_STRATEGY_RE = re.compile(r"\bstrateg(?:y|ies)\b|\broadmap\b|\bblueprint\b|\bwhite paper\b|\bvision for\b"
+                              r"|\b(?:business|corporate) plan\b", re.I)
+_MAT_REPORT_RE = re.compile(r"\b(?:independent|expert|advisory|ai) commission\b|\bcommission (?:led|report|sets out|recommend)"
+                            r"|\brecommendations of\b.{0,60}\bcommission\b|\bindependent review\b"
+                            r"|\badvisory (?:committee|panel|group|board|council)\b.{0,40}\b(?:report|recommend)", re.I)
+_MAT_EVENT_RE = re.compile(r"\bagenda\b|\bconference\b|\bsummit\b|\bsymposium\b|\bkeynote\b|\bwebinar\b"
+                           r"|\bworkshop\b|\bannual meeting\b|\bexpo\b|\bspeech\b", re.I)
+_MAT_MEDICINES_RE = re.compile(r"\bmedicines? (?:recall|defect)|\bdrug (?:alert|recall)|\bmedicines? notification"
+                               r"|\bEL\(\d{2}\)A/", re.I)
+
+
+def _regulator_non_decision(text):
+    """'' when the text reads as a regulator act, else the materiality it gets instead (2.69)."""
+    if not text:
+        return ""
+    if _MAT_MEDICINES_RE.search(text) and not _ALERT_DIGITAL_RE.search(text):
+        return "other"
+    if _MAT_STRATEGY_RE.search(text) or _MAT_REPORT_RE.search(text):
+        return "other"
+    if _MAT_EVENT_RE.search(text):
+        return "news_commentary"
+    return ""
+
+
+def materiality_from(stage, source_type, evidence_type, decision_type, text=""):
     if stage == "(excluded)":
         return ""
     if evidence_type in _MAT_OPINION_ET:
@@ -3117,7 +3148,7 @@ def materiality_from(stage, source_type, evidence_type, decision_type):
     if decision_type in _MAT_ADOPT_DT or evidence_type == "Deployment":
         return "adoption_procurement" if official else "news_commentary"
     if evidence_type in _MAT_REG_ET and source_type == "Regulator":
-        return "formal_regulatory_decision"
+        return _regulator_non_decision(text) or "formal_regulatory_decision"
     if evidence_type in _MAT_EVIDENCE_ET:
         return "new_evidence"
     if evidence_type in _MAT_NEWS_ET:
@@ -3130,7 +3161,8 @@ def materiality(i):
     dt = i.get("decision_type")
     if dt is None:
         dt = access_facets(i)[0]
-    return materiality_from(i.get("layer", ""), i.get("stype") or source_type(i), et, dt)
+    return materiality_from(i.get("layer", ""), i.get("stype") or source_type(i), et, dt,
+                            (i.get("title", "") or "") + " " + (i.get("summary", "") or ""))
 
 
 def access_facets(i):
