@@ -4550,7 +4550,9 @@ def test_workflow_checks_out_private_extensions_outside_docs_for_the_build_step_
     assert "repository: ${{ secrets.PRIVATE_REPO }}" in step and "token: ${{ secrets.COVERAGE_TOKEN }}" in step
     path = _re.search(r"path: (\S+)", step).group(1)
     assert not path.startswith("docs") and path.startswith(".")
-    assert "sparse-checkout: extractors" in step and "persist-credentials: false" in step
+    assert "persist-credentials: false" in step
+    # only the extension folder: cone mode would also check out every file at the private repository's root
+    assert _re.search(r"sparse-checkout: \|\n\s+extractors/\n", step) and "sparse-checkout-cone-mode: false" in step
     build_step = wf.split("- name: Build the feed", 1)[1].split("- name:", 1)[0]
     assert f"PRIVATE_EXTENSIONS_DIR: ${{{{ github.workspace }}}}/{path}" in build_step
     assert wf.count("PRIVATE_EXTENSIONS_DIR") == 1                              # the build step only
