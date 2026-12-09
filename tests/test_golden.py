@@ -5024,6 +5024,29 @@ def test_positioning_is_research_framed_without_commercial_wording():
     assert lead in readme
 
 
+def test_methodology_states_fresh_sample_accuracy_from_the_precision_data():
+    # 2026-12-10: one Methodology line + link, from the same data as precision_report.md (run_precision's
+    # human-reviewed fresh samples: pooled accuracy, Wilson 95% range, latest review date)
+    import glob as _g
+    import run_precision as rp
+    rows, per = rp.human_verdicts(_g.glob(str(_ROOT / "review_template*.json")),
+                                  rp._load(str(_ROOT / "classification_gold_rolling.json")) or [])
+    k, n = sum(1 for _u, v in rows if v == "ok"), len(rows)
+    lo, hi = rp.wilson(k, n)
+    date = max(d for s in per.values() for d in s["reviewed"])
+    want = (f"Classification accuracy is checked against human-reviewed samples; latest: {100*k/n:.0f}% "
+            f"({100*lo:.0f}–{100*hi:.0f}%), sample of {date}.")
+    assert build.fresh_accuracy_line() == want
+    page = _render_page()
+    meth = page.split("How the monitor is built", 1)[1].split('<div class="sec">What we monitor', 1)[0]
+    assert want in meth and "precision_report.md" in meth
+    # the report states the same figures
+    rep = (_ROOT / "precision_report.md").read_text(encoding="utf-8")
+    assert f"**{100*k/n:.0f}%**" in rep and f"{100*lo:.0f}–{100*hi:.0f}%" in rep and date in rep
+    # no human-reviewed sample: no line
+    assert build.fresh_accuracy_line(templates=[], rolling=[]) == ""
+
+
 def _k3_log(rows):
     import json as _j
     return "\n".join(_j.dumps({"schema": 3, "id": i, "source": s, "first_detected": fd, "title": i, "url": i})
