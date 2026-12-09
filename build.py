@@ -268,11 +268,10 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # 2.65: (2026-12-08 G2) NHS England's own channel is typed "HTA / payer" (payer / commissioner) and counted as a
 #       payer body, so its own coverage / procurement items can be coverage_or_payment_change / adoption_procurement.
 #       DHSC stays "Other". The feed-log has no NHS England row, so no logged materiality changes; gold unchanged.
-# 2.66: (2026-12-08 G4) native payer sources (a private extension since 2026-12-09): official payer rule sections
-#       and coverage determinations, pre-filtered at source. Their evidence type comes from
-#       provenance: a PROPOSED rule is "Consultation / policy" (materiality other, never a payment change); a final
-#       rule / NCD / LCD is "Payment / coverage". Materiality: Consultation / policy -> other (no existing item had
-#       that type with a decision type, so no existing output changes). News reports of a native decision link to it.
+# 2.66: (2026-12-08 G4) official payer rule documents (a private extension since 2026-12-09). Their evidence type
+#       comes from provenance: a proposal is "Consultation / policy" (materiality other, never a payment change); a
+#       final decision is "Payment / coverage". Materiality: Consultation / policy -> other (no existing item had
+#       that type with a decision type, so no existing output changes). News reports of a decision link to it.
 # 2.67: (2026-12-08 H1) new materiality value `proposed_decision`: a formal body's proposal or consultation
 #       (evidence type Consultation / policy read at a Regulator or HTA / payer source, e.g. a PROPOSED CMS rule or a
 #       regulator's own consultation) is proposed_decision, never coverage_or_payment_change. The same type from
@@ -3813,7 +3812,7 @@ def _digest(o):
         for i in items:
             if i["id"] in seen or is_ai_vendor(i):   # A-16: horizon items never lead / feature
                 continue
-            if i.get("native_ref"):                  # G4: a news report of a native CMS decision: the native item leads
+            if i.get("native_ref"):                  # G4: a news report of an official payer decision: the official item leads
                 continue
             seen.add(i["id"])
             picks.append((why, i))
@@ -5631,7 +5630,7 @@ def write_export(items):
             # A-16: 'AI-vendor / horizon' for general-AI-vendor / newsletter items (listed, never market access)
             "subclass": AI_VENDOR_SUBCLASS if is_ai_vendor(i) else "",
             "materiality": i.get("materiality") or materiality(i),   # 2.63
-            # G4: the id of the native CMS item (rule section / NCD / LCD) this news report is about; last column
+            # G4: the id of the official payer item this news report is about; last column
             "native_ref": i.get("native_ref", ""),
         }
 
@@ -6440,8 +6439,8 @@ def collapse_near_duplicates(items):
                 rare_entity = any(len(w) >= 4 and 2 <= df[w] <= 6 for w in inter)
                 mn = min(len(toks[i]), len(toks[j])) or 1
                 strong = len(inter) >= 3 or (len(inter) >= 2 and len(inter) / mn >= 0.6)
-                # G4: two native CMS items (one rule section / NCD / LCD each) are distinct decisions by construction
-                # — two sections of one rule, or the OPPS and PFS rules on the same service — never one story twice
+                # G4: two official payer items are distinct decisions by construction (two parts of one document,
+                # or two documents on the same service) — never one story twice
                 both_native = bool(items[i].get("native_payer")) and bool(items[j].get("native_payer"))
                 if rare_entity and strong and not both_native:
                     union(i, j)
