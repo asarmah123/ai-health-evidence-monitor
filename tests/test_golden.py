@@ -2194,7 +2194,9 @@ def test_server_cards_use_link_url_not_raw():
     i['url'] — so a gnews card's href is the resolved article or the redirect, never a reverted bare url."""
     import pathlib
     src = pathlib.Path(build.__file__).read_text(encoding="utf-8")
-    assert 'safe_url(link_url(i))' in src and 'safe_url(link_url(hi))' in src
+    # K1: the featured card renders featured_entry(...)["url"], which is link_url() of the item (or the rule URL
+    # of a grouped Federal Register document, never a Google-News redirect)
+    assert 'safe_url(link_url(i))' in src and 'safe_url(_fe["url"])' in src and '"url": link_url(best)' in src
     assert 'safe_url(i["url"])' not in src and 'safe_url(hi["url"])' not in src
 
 
@@ -5042,6 +5044,75 @@ def test_workflows_send_mail_to_a_secret_never_a_hard_coded_address():
         found = [a for a in _re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", p.read_text(encoding="utf-8"))
                  if not a.endswith("@users.noreply.github.com")]
         assert found == [], (p.name, found)
+
+
+_K_DOC = "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-opps"
+
+
+def _k_items(today, fda=True):
+    """K1 fixture: four AI items from ONE Federal Register rule, four FDA authorisations (one source), and two
+    single items from other sources. Dates are relative to `today` so the fixture never ages."""
+    import datetime as _dt
+    d = lambda n: (today - _dt.timedelta(days=n)).isoformat()
+    cms = [{"id": f"k-c{n}", "source": "CMS — Federal Register payment rules", "layer": "access", "tier": "weekly",
+            "url": f"{_K_DOC}#h-{340 + n}", "title": f"CMS CY2027 OPPS final rule: payment for Tech{n} AI System",
+            "summary": f"Final: New Technology APC 150{n}, payment $250.50", "date": d(1),
+            "fr_document": "2026-22739", "fr_doc_type": "final", "fr_family": "OPPS", "fr_year": "CY2027",
+            "fr_item_kind": "payment", "native_payer": True, "technology": f"Tech{n} AI System"} for n in range(4)]
+    dev = [{"id": f"k-f{n}", "source": "FDA — AI device authorisations", "layer": "regulation", "tier": "daily",
+            "url": f"https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K26{n:04d}",
+            "title": f"FDA 510(k) cleared: Device{n} AI triage software", "summary": "", "date": d(1)} for n in range(4)]
+    one = [{"id": "k-n1", "source": "NICE — news", "layer": "access", "tier": "weekly",
+            "url": "https://www.nice.org.uk/news/k-n1", "title": "NICE recommends AI software for fracture detection",
+            "summary": "early value assessment; reimbursement", "date": d(2)},
+           {"id": "k-p1", "source": "PubMed — AI health economics", "layer": "heor", "tier": "weekly",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/k-p1/", "title": "Cost-effectiveness of AI screening",
+            "summary": "health technology assessment", "date": d(3)}]
+    return cms + (dev if fda else []) + one
+
+
+def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
+    # K1 (2026-12-09): Top updates holds at most ONE entry per source document (the AI items of one Federal
+    # Register rule become one entry, "<rule>: payment decisions for N AI technologies", linking to the group),
+    # and at most 2 of the top 5 come from the same source
+    import datetime as _dt
+    from collections import Counter as _C
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    items = _k_items(today)
+    ents = build.select_top_updates(items, today=today)
+    assert len(ents) == 5, ents
+    assert max(_C(e["source"] for e in ents).values()) <= 2, [e["source"] for e in ents]
+    grp = [e for e in ents if e["group"]]
+    assert len(grp) == 1 and grp[0]["title"] == "CMS CY2027 OPPS final rule: payment decisions for 4 AI technologies"
+    assert grp[0]["url"] == _K_DOC and grp[0]["term"] == "CMS CY2027 OPPS final rule:"
+    assert sorted(m["id"] for m in grp[0]["items"]) == ["k-c0", "k-c1", "k-c2", "k-c3"]
+    member_ids = [m["id"] for e in ents for m in e["items"]]
+    assert len(member_ids) == len(set(member_ids))                     # no item in two entries
+    assert sum(1 for e in ents for m in e["items"] if m.get("fr_document") == "2026-22739") == 4
+    assert [e["source"] for e in ents].count("FDA — AI device authorisations") == 2
+    # wording for a proposed IPPS rule (NTAP items) and a document with a single AI item (no group)
+    ntap = [dict(i, fr_doc_type="proposed", fr_family="IPPS", fr_year="FY2027", fr_item_kind="ntap",
+                 title=i["title"].replace("CY2027 OPPS final rule: payment for", "FY2027 IPPS proposed rule: NTAP proposal for"))
+            for i in items[:2]]
+    assert build.doc_group_title(ntap) == "CMS FY2027 IPPS proposed rule: NTAP proposals for 2 AI technologies"
+    solo = build.select_top_updates([items[0]] + items[-2:], today=today)
+    assert [e["group"] for e in solo] == [False, False, False] and solo[0]["title"] == items[0]["title"]
+    # rendered: one grouped row that opens the group in Evidence (data-term) and links to the rule itself
+    o = build.overview_stats(items)
+    home, _ = build.overview_html(items, None, o, [], "")
+    top = home.split('<div class="sec">Top updates</div>', 1)[1].split('<div class="sec">', 1)[0]
+    assert top.count('class="tbrow') == 5
+    assert "payment decisions for 4 AI technologies" in top and "Tech0 AI System" not in top
+    assert 'data-term="CMS CY2027 OPPS final rule:"' in top and f'href="{_K_DOC}"' in top
+    assert "tbgroup" in _render_page()                                   # the Evidence-filter handler is wired
+    # featured story: a member of a multi-item document is shown as the group, never as one of its items
+    items2 = _k_items(today, fda=False)
+    o2 = build.overview_stats(items2)
+    why, hi = build.select_featured(o2)
+    assert hi.get("fr_document") == "2026-22739", hi
+    home2, _ = build.overview_html(items2, None, o2, [], "")
+    ts = home2.split('<div class="topstory', 1)[1].split('<div class="hero', 1)[0]
+    assert "payment decisions for 4 AI technologies" in ts and f'href="{_K_DOC}"' in ts and "Tech" not in ts
 
 
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():

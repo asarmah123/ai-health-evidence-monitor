@@ -3867,6 +3867,72 @@ def rank_score(i):
     return s, reasons
 
 
+# K1 (2026-12-09): the front page (Top updates + featured story) shows at most ONE entry per source document.
+# The AI items of one Federal Register rule (CMS native items share `fr_document`) become one grouped entry;
+# every other item is its own document. Top updates also takes at most TOP_PER_SOURCE of its entries from one source.
+TOP_N, TOP_PER_SOURCE = 5, 2
+
+
+def doc_key(i):
+    """The source document an item comes from, when several items can share one (a Federal Register rule)."""
+    return ("fr", i["fr_document"]) if i.get("fr_document") else ("item", i.get("id"))
+
+
+def doc_groups(items):
+    """{doc_key: [items]} in feed order."""
+    g = {}
+    for i in items:
+        g.setdefault(doc_key(i), []).append(i)
+    return g
+
+
+def doc_group_title(members):
+    """'CMS CY2027 OPPS final rule: payment decisions for 4 AI technologies' — the rule's label (the part of
+    a member title before ': '), then what the items are; NTAP items say NTAP, proposed rules say proposals."""
+    m0 = members[0]
+    prefix = m0.get("title", "").split(": ", 1)[0]
+    ntap = all((m.get("fr_item_kind") or "ntap") == "ntap" for m in members)
+    proposed = m0.get("fr_doc_type") == "proposed"
+    noun = ("NTAP " if ntap else "payment ") + ("proposals" if proposed else "decisions")
+    return f"{prefix}: {noun} for {len(members)} AI technologies"
+
+
+def front_entry(members, score=None):
+    """One front-page entry for a document's items: the item itself, or the group (title, rule URL without
+    the section anchor, Evidence search term that lists the group)."""
+    score = score or (lambda i: rank_score(i)[0])
+    best = max(members, key=score)
+    base = {"source": best.get("source", ""), "publisher": best.get("publisher") or best.get("source", ""),
+            "date": best.get("date", ""), "items": list(members), "score": score(best), "lead": best}
+    if len(members) < 2:
+        return {**base, "group": False, "title": best.get("title", ""), "url": link_url(best), "term": ""}
+    return {**base, "group": True, "title": doc_group_title(members),
+            "url": (best.get("url") or "").split("#", 1)[0],
+            "term": best.get("title", "").split(": ", 1)[0] + ":"}
+
+
+def select_top_updates(items, n=TOP_N, per_source=TOP_PER_SOURCE, today=None, score=None):
+    """Top updates: highest score first (stable on feed order), one entry per source document, at most
+    `per_source` entries from one source."""
+    score = score or (lambda i: rank_score(i)[0])
+    ents = [front_entry(m, score) for m in doc_groups(items).values()]
+    ents.sort(key=lambda e: -e["score"])
+    out, per = [], {}
+    for e in ents:
+        if per.get(e["source"], 0) >= per_source:
+            continue
+        per[e["source"]] = per.get(e["source"], 0) + 1
+        out.append(e)
+        if len(out) == n:
+            break
+    return out
+
+
+def featured_entry(items, hi):
+    """The featured story as shown: a member of a multi-item document is shown as its document's group."""
+    return front_entry(doc_groups(items).get(doc_key(hi), [hi]))
+
+
 # Plain-language expansions for acronyms shown in the panels, surfaced as hover
 # tooltips (<abbr>) so non-specialists aren\u2019t lost. Educational only; no data change.
 GLOSSARY = {
@@ -4132,8 +4198,9 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         why_text = WHY_TEXT.get(why, why)
         _kind = _KIND.get(hi.get("layer", ""), "")
         _kind_html = f'<span class="ts-kind">{_kind}</span> · ' if _kind else ""
-        topstory = (f'<div class="topstory" data-open="{html.escape(safe_url(link_url(hi)))}"><div class="topstory-l">Featured story</div>'
-                    f'<a class="topstory-t" href="{safe_url(link_url(hi))}" target="_blank" rel="noopener">{html.escape(hi["title"])}</a>'
+        _fe = featured_entry(items, hi)          # K1: one entry per source document (a rule's items → the group)
+        topstory = (f'<div class="topstory" data-open="{html.escape(safe_url(_fe["url"]))}"><div class="topstory-l">Featured story</div>'
+                    f'<a class="topstory-t" href="{safe_url(_fe["url"])}" target="_blank" rel="noopener">{html.escape(_fe["title"])}</a>'
                     f'<div class="topstory-m">{_kind_html}<span class="ts-src">{html.escape(hi.get("publisher") or hi["source"])}</span> · '
                     f'<span class="ts-date">{_fmt_date(hi["date"])}</span>{_via_gnews_html(hi)}</div>'
                     f'<div class="topstory-why"><b>Why it matters:</b> {html.escape(why_text)}</div></div>')
@@ -4191,14 +4258,22 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     cta = '<button class="cta" data-goto="feed">Browse all evidence \u2192</button>'
 
     # ---- top updates: the five highest-ranked headlines, scannable ----
-    _ranked = sorted(items, key=lambda i: -rank_score(i)[0])[:5]
+    # K1: one entry per source document (a rule's AI items → one grouped entry), at most 2 per source
+    _ranked = select_top_updates(items)
     if _ranked:
-        _rows = "".join(
-            f'<a class="tbrow" href="{safe_url(link_url(i))}" target="_blank" rel="noopener">'
-            f'<span class="tbn">{n}</span>'
-            f'<span class="tbc"><span class="tbt">{html.escape(i["title"])}</span>'
-            f'<span class="tbs">{html.escape(i.get("publisher") or i["source"])} · {i["date"] or "date unknown"}{_via_gnews_html(i)}</span></span></a>'
-            for n, i in enumerate(_ranked, 1))
+        def _trow(n, e):
+            if e["group"]:      # opens the group in Evidence (search on the rule label); href = the rule itself
+                return (f'<a class="tbrow tbgroup" href="{safe_url(e["url"])}" data-term="{html.escape(e["term"])}" '
+                        f'target="_blank" rel="noopener"><span class="tbn">{n}</span>'
+                        f'<span class="tbc"><span class="tbt">{html.escape(e["title"])}</span>'
+                        f'<span class="tbs">{html.escape(e["publisher"])} · {e["date"] or "date unknown"} · '
+                        f'{len(e["items"])} items</span></span></a>')
+            i = e["lead"]
+            return (f'<a class="tbrow" href="{safe_url(link_url(i))}" target="_blank" rel="noopener">'
+                    f'<span class="tbn">{n}</span>'
+                    f'<span class="tbc"><span class="tbt">{html.escape(i["title"])}</span>'
+                    f'<span class="tbs">{html.escape(i.get("publisher") or i["source"])} · {i["date"] or "date unknown"}{_via_gnews_html(i)}</span></span></a>')
+        _rows = "".join(_trow(n, e) for n, e in enumerate(_ranked, 1))
         top_updates = ('<div class="sec">Top updates</div>'
                        '<div class="seccap">Ranked automatically by transparent rule. <span class="lnk" data-goto="sources">How ranking works</span></div>'
                        f'<div class="tbrief">{_rows}</div>')
@@ -4894,7 +4969,8 @@ if(qi) qi.oninput=()=>{q=qi.value.trim().toLowerCase();
     render();
   } else { showDir(); }
 };
-$$('.tchip').forEach(c=>c.onclick=()=>{
+$$('.tchip,.tbgroup').forEach(c=>c.onclick=(ev)=>{
+  if(ev) ev.preventDefault();
   const raw=c.dataset.term||''; q=raw.toLowerCase();
   $$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab==='feed'));
   $$('.view').forEach(v=>v.classList.toggle('on',v.id==='view-feed'));
