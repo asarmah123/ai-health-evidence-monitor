@@ -2,7 +2,7 @@
 
 **Live → https://asarmah123.github.io/ai-health-evidence-monitor/**
 
-Daily intelligence on how AI technologies move through healthcare — from research and clinical validation to regulation, health technology assessment, reimbursement and adoption.
+An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: from research and clinical validation to regulation, health technology assessment, reimbursement and adoption. For researchers and practitioners in HTA, HEOR, regulatory science and market access.
 
 `Curated public sources` · `regulators, HTA & payer bodies` · `North America · Europe · APAC · LATAM · MEA` · [coverage by jurisdiction](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)
 
