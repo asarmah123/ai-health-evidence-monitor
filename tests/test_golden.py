@@ -4423,7 +4423,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -5136,7 +5136,52 @@ def test_reported_consultation_is_news_commentary_not_other():
 
 
 def test_taxonomy_bumped_to_2_68_for_reported_consultations():
-    assert build.TAXONOMY_VERSION == "2.68"
+    assert build.TAXONOMY_VERSION >= "2.68"
+
+
+# 2026-12-10 (taxonomy 2.69): examples from the feed-log, read at a regulator's own channel and typed as a regulator act
+_FRD_NOT = [
+    # regulator strategy documents -> other
+    ("MHRA 2030 Strategy to modernise patient-centred regulation for the era of AI and personalised medicines",
+     "Regulatory guidance", "other"),
+    # commission / advisory reports -> other
+    ("Independent Commission led by NHS doctors sets out blueprint to accelerate safe AI adoption in healthcare",
+     "Regulatory guidance", "other"),
+    ("Government backs recommendations of NHS doctors-led AI Commission", "Regulatory guidance", "other"),
+    # conference / agenda news -> news_commentary
+    ("UK regulator brings new AI and MedTech agenda to AdvaMed", "Regulatory guidance", "news_commentary"),
+    # medicines notices with no AI / software signal -> other
+    ("Class 4 Medicines Defect Notification: Sandoz Limited, Co-Amoxiclav powder for oral suspension 250/62.5 mg/5mL, "
+     "EL(26)A/49", "Regulatory guidance", "other"),
+    ("Class 2 Medicines Recall: Norgine Pharmaceuticals Limited, Pedmarqsi 80 mg/mL solution for infusion, EL(26)A/42",
+     "Enforcement / safety", "other"),
+]
+_FRD_KEEP = [
+    ("FDA 510(k) cleared: Artificial Intelligence Renal Assessment (AIRA) Version 1", "Regulatory authorisation"),
+    ("Medical Devices; Exemption From Premarket Notification: Radiology Computer-Aided Detection and/or Diagnosis "
+     "Devices", "Regulatory authorisation"),
+    ("Medical Devices; Hematology and Pathology Devices; Classification of the Digital Cervical Cytology Slide "
+     "Imaging System", "Regulatory authorisation"),
+    ("FDA 510(k) cleared: twiist Loop Algorithm", "Regulatory authorisation"),
+    ("Field Safety Notice: infusion pump software update may cause dosing error", "Enforcement / safety"),
+    ("MHRA issues guidance on software and AI as a medical device", "Regulatory guidance"),
+]
+
+
+def test_formal_regulatory_decision_excludes_strategies_reports_conferences_and_non_ai_medicines_notices():
+    m = build.materiality_from
+    for title, et, want in _FRD_NOT:
+        assert m("regulation", "Regulator", et, "", title) == want, title
+        assert m("regulation", "Regulator", et, "") == "formal_regulatory_decision"     # no text: rule unchanged
+    for title, et in _FRD_KEEP:
+        assert m("regulation", "Regulator", et, "", title) == "formal_regulatory_decision", title
+    # the item path reads the title (and summary)
+    it = {"title": _FRD_NOT[0][0], "source": "MHRA — GOV.UK (primary)", "url": "https://www.gov.uk/x",
+          "layer": "regulation", "summary": "", "stype": "Regulator", "etype": "Regulatory guidance"}
+    assert build.materiality(it) == "other"
+    assert build.TAXONOMY_VERSION == "2.69"
+    tax = (_ROOT / "TAXONOMY.md").read_text(encoding="utf-8")
+    assert "**2.69**" in tax and "strategy documents" in tax
 
 
 if __name__ == "__main__":
