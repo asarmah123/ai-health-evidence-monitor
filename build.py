@@ -1426,7 +1426,7 @@ def _source_days(s, default):
 
 
 def fetch_rss(sources, now, default_days):
-    items, dead = [], []
+    items, dead, n_empty = [], [], 0
     for s in sources:
         try:
             parsed = feedparser.parse(get(s["url"]).content)
@@ -1439,7 +1439,7 @@ def fetch_rss(sources, now, default_days):
         if not parsed.entries:
             # empty feed is not an error — a low-cadence source is often simply quiet.
             # The tier-based health check flags this only for daily sources.
-            print(f"  · {s['name']}: feed returned no entries", file=sys.stderr)
+            n_empty += 1                     # counted, never named: the Actions log is public
             continue
         _REACHABLE_SOURCES.add(s["name"])   # reachable with content; relevance filtering is global
 
@@ -1461,6 +1461,8 @@ def fetch_rss(sources, now, default_days):
                 "date": when.strftime("%Y-%m-%d") if when else _article_date(link),
                 "summary": clean(e.get("summary", "")),
             })
+    if n_empty:
+        print(f"  · {n_empty} feed(s) returned no entries (quiet is normal for low-cadence feeds)", file=sys.stderr)
     return items, dead
 
 
@@ -5866,11 +5868,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
               "failed": len((health or {}).get("failed", {d.split(":")[0].strip() for d in dead})),
               "fallback": len((health or {}).get("fallback", []))}
     status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} daily sources updated"
-    _dead_names = sorted({d.split(":")[0].strip() for d in dead})
+    # 2026-12-09: counts only; source names stay in the private build history
     status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
                    f"{undated} undated this run")
-    if _dead_names:
-        status_full += " — failed: " + ", ".join(_dead_names)
     build_health = (
         '<div class="sec" style="margin-top:6px">Build health</div>'
         '<div class="bh">'
@@ -6217,11 +6217,11 @@ def diagnostics(items, cfg, dead, fallback=()):
                        and n not in failed and n in _REACHABLE_SOURCES]
     quiet = [n for n in expected if not _steady(n) and by_src.get(n, 0) == 0 and n not in failed]
     if steady_zero:
-        print(f"  ! DAILY sources with zero items (possible breakage): {steady_zero}")
+        print(f"  ! DAILY sources with zero items (possible breakage): {len(steady_zero)}")
     else:
         print("  ✓ every daily, non-failed source produced an item (or was relevance-filtered)")
     if relevance_quiet:
-        print(f"  · daily feeds reachable but no AI-relevant items today (normal): {relevance_quiet}")
+        print(f"  · daily feeds reachable but no AI-relevant items today (normal): {len(relevance_quiet)}")
     if quiet:
         print(f"  · quiet weekly/monthly feeds & queries (zero is normal): {len(quiet)}")
 
@@ -6232,14 +6232,14 @@ def diagnostics(items, cfg, dead, fallback=()):
         if exp and exp != i["layer"]:
             mism.append(f"{i['source']}→{i['layer']} (expected {exp})")
     if mism:
-        print(f"  ! LAYER MISMATCH: {Counter(mism)}")
+        print(f"  ! LAYER MISMATCH: {len(mism)} item(s) from {len({m.split('→')[0] for m in mism})} source(s)")
     else:
         print("  ✓ every item's layer matches its source's configured bucket")
 
     # 3. unknown sources (item source not in config) — should only be transformed names
     unknown = {s for s in by_src if s not in expected}
     if unknown:
-        print(f"  ! sources not in config (verify): {unknown}")
+        print(f"  ! sources not in config (verify): {len(unknown)}")
 
     # 4. date sanity
     from datetime import datetime, timezone, timedelta
@@ -6260,7 +6260,7 @@ def diagnostics(items, cfg, dead, fallback=()):
     undated_by_src = Counter(i["source"] for i in items if not i.get("date"))
     print(f"  undated items (shown as 'date unknown'): {len(undated)}")
     if undated_by_src:
-        print("    by source:", dict(undated_by_src.most_common()))
+        print(f"    from {len(undated_by_src)} source(s)")
     print("============================\n")
 
     health = {
@@ -6324,12 +6324,14 @@ def _emit_ci_health(health):
     The repo is public, so the job summary gives COUNTS ONLY (no source or query names, no raw failure lines);
     per-source detail is in the private history.json (health.failed / fallback / detail)."""
     steady, failed = health["zero_steady"], health["failed"]
-    for n in steady:
-        ci_annotate("warning", "Feed silent", f"{n} produced 0 items this run (possible breakage)")
-    for n in failed:
-        ci_annotate("warning", "Feed error", f"{n} returned an error this run")
-    for n in health.get("fallback", []):
-        ci_annotate("notice", "Feed fallback", f"{n} was served from its fallback endpoint this run")
+    # 2026-12-09: counts only (the Actions log is public); names are in the private build history
+    if steady:
+        ci_annotate("warning", "Feed silent", f"{len(steady)} daily source(s) produced 0 items this run (possible breakage)")
+    if failed:
+        ci_annotate("warning", "Feed error", f"{len(failed)} source(s) returned an error this run")
+    if health.get("fallback"):
+        ci_annotate("notice", "Feed fallback",
+                    f"{len(health['fallback'])} source(s) served from a fallback endpoint this run")
 
     summ = os.environ.get("GITHUB_STEP_SUMMARY")
     if summ:
@@ -6779,7 +6781,7 @@ def main():
 
     print(f"\n✓ docs/index.html — {len(items)} items")
     if dead:
-        print(f"! {len(dead)} feed(s) failed: {'; '.join(dead)}")
+        print(f"! {len(dead)} feed(s) failed (detail in the private build history)")
 
 
 if __name__ == "__main__":

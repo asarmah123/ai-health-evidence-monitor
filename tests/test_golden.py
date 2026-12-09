@@ -3517,12 +3517,12 @@ def test_ci_annotations_emitted_by_build_path_not_test_path():
         out, _ = _stdout_of(lambda: build.ci_annotate("error", "Feed-log write FAILED", "not written"))
         assert out == "::error title=Feed-log write FAILED::not written\n", out
         out, _ = _stdout_of(lambda: build._emit_ci_health(health))
-        assert _annotation_lines(out) == ["::warning title=Feed error::s0 returned an error this run"], out
+        assert _annotation_lines(out) == ["::warning title=Feed error::1 source(s) returned an error this run"], out
         os.environ[flag] = "1"                                       # the test path
         out, _ = _stdout_of(lambda: build.ci_annotate("error", "Feed-log write FAILED", "not written"))
         assert _annotation_lines(out) == [] and "Feed-log write FAILED" in out, out
         out, _ = _stdout_of(lambda: build._emit_ci_health(health))
-        assert _annotation_lines(out) == [] and "s0 returned an error" in out, out
+        assert _annotation_lines(out) == [] and "1 source(s) returned an error" in out and "s0" not in out, out
     finally:
         if saved is None:
             os.environ.pop(flag, None)
@@ -3818,8 +3818,8 @@ def test_ci_annotation_messages_carry_no_urls_or_query_strings():
             assert "[news] bad link" in out and "(L02)" in out, out          # the rest of the message survives
             _, out = _job_summary(_PUB_HEALTH, _PUB_DEAD)
             assert "http" not in out.lower() and "?" not in out, out
-            assert "OpenAI News returned an error this run" in out           # names stay in annotations
-            assert "arXiv was served from its fallback endpoint this run" in out
+            assert "OpenAI News" not in out and "2 source(s) returned an error this run" in out   # counts only
+            assert "1 source(s) served from a fallback endpoint this run" in out                     # (2026-12-09)
     finally:
         if saved is None:
             os.environ.pop(flag, None)
@@ -4249,6 +4249,42 @@ def test_published_pages_feeds_and_exports_carry_no_internal_feed_labels_or_priv
         build.DOCS = saved
         build._PUBLISHER_BY_SOURCE.clear()
         build._PUBLISHER_BY_SOURCE.update(saved_pub)
+
+
+def test_build_status_names_no_source_counts_only():
+    # 2026-12-09: the site footer / build status and the public Actions log give failed, fallback and silent
+    # sources as COUNTS only; per-source detail stays in the private build history.
+    items, o = _pipeline()
+    dead = ["Secret Feed Alpha: HTTP 500 [https://secret.example/q?x=private]",
+            "Secret Feed Beta: ConnectionError: boom [https://secret.example/b]"]
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.render(items, [], dead, "08 Dec 2026 07:13 UTC",
+                     health={"contributing": 1, "expected": 3, "failed": ["Secret Feed Alpha", "Secret Feed Beta"],
+                             "fallback": ["Secret Feed Gamma"]}, o=o)
+        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+    for secret in ("Secret Feed", "secret.example"):
+        assert secret not in page, secret
+    assert "2 failed" in page and "1 served from fallback" in page
+    # the Actions log: annotations, the diagnostics block and the end-of-build line
+    cfg = {"settings": {"lookback_days": 10},
+           "rss": [{"name": "Secret Feed Alpha", "tier": "daily", "layer": "research", "url": "https://secret.example/a"},
+                   {"name": "Secret Feed Delta", "tier": "daily", "layer": "research", "url": "https://secret.example/d"},
+                   {"name": "Secret Feed Eps", "tier": "weekly", "layer": "heor", "url": "https://secret.example/e"}]}
+    its = [dict(items[0], source="Secret Feed Eps", layer="clinical", date=""),
+           dict(items[1], id="zz", source="Secret Feed Unlisted")]
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        h = build.diagnostics(its, cfg, dead[:1], fallback=["Secret Feed Gamma: fallback used"])
+        build._emit_ci_health(h)
+    log = buf.getvalue()
+    assert "Secret Feed" not in log and "secret.example" not in log, log
+    assert "Feed error" in log and "1 source(s) returned an error" in log, log
+    src = (_ROOT / "build.py").read_text(encoding="utf-8")
+    assert "feed(s) failed: {'; '.join(dead)}" not in src and "feed returned no entries\", file" not in src
 
 
 def test_methodology_links_the_coverage_page():
