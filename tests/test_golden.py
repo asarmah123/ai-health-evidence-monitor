@@ -4474,12 +4474,12 @@ def test_cms_proposed_rule_items_are_never_a_payment_change():
 def test_cms_ai_payment_sections_one_item_per_technology_and_no_cpt_text():
     its = _CN.items_from_rule(_OPPS_DOC, _fx("cms_opps_final_synthetic.html"), _CMS_RULES_SRC)
     by = {i["title"]: i for i in its}
-    pol = by["CMS CY2027 OPPS final rule: payment rate policy: Payment for Software as a Medical Service (SaMS)"]
+    pol = by["CMS CY2027 OPPS final rule: payment for Software as a Medical Service (SaMS)"]
     assert pol["decision_text"].startswith("Finalizing our proposal to change the terminology")
-    burn = by["CMS CY2027 OPPS final rule: payment rate for BurnView AI System"]
+    burn = by["CMS CY2027 OPPS final rule: payment for BurnView AI System"]
     assert burn["decision_text"] == "Final: New Technology APC 1504, payment $250.50"     # not the commenter's APC 1523
     assert burn["url"].endswith("#h-43")
-    plain = by["CMS CY2027 OPPS final rule: payment rate for PlainScan Analysis"]
+    plain = by["CMS CY2027 OPPS final rule: payment for PlainScan Analysis"]
     assert plain["decision_text"] == "Finalizing the status indicator assignment for the codes as proposed"
     # the "B. OPPS Payments…" header has no decision of its own (its child's sentence is not borrowed): no item
     assert not any("Summary" in t or "Diagnostic Services" in t for t in by) and len(its) == 3, sorted(by)
@@ -4728,7 +4728,7 @@ def test_cms_ai_threshold_explicit_ai_language_or_cade_cadx_only():
     doc = dict(_OPPS_DOC, title="Medicare and Medicaid Programs; CY 2026 Payment Policies Under the Physician Fee "
                                 "Schedule", document_number="2025-19787")
     its = [i["title"] for i in _CN.items_from_rule(doc, html, _CMS_RULES_SRC)]
-    assert its == ["CMS CY2026 PFS final rule: payment rate for CardioNet Risk Score"], its
+    assert its == ["CMS CY2026 PFS final rule: payment for CardioNet Risk Score"], its
     # an NCD by text and an LCD by title follow the same threshold
     assert _CN.lcd_item({"title": "Algorithm-Based Fracture Risk Assessment", "document_id": 1, "document_version": 1},
                         _CMS_MCD_SRC) is None
@@ -4865,11 +4865,11 @@ def test_cms_algorithm_only_items_qualify_only_on_the_fda_ai_device_list():
             '<h4 id="h-5">d. DermaNet AI System</h4>'
             "<p>We are assigning the code to APC 1504 with a payment rate of $250.50.</p>"
             '<h3 id="h-6">C. Other</h3><p>x</p>')
-    names = lambda its: sorted(i["title"].split("payment rate for ", 1)[1] for i in its)
+    names = lambda its: sorted(i["title"].split("payment for ", 1)[1] for i in its)
     assert names(_CN.items_from_rule(_OPPS_DOC, html, _CMS_RULES_SRC)) == ["DermaNet AI System"]   # no list
     its = _CN.items_from_rule(_OPPS_DOC, html, _CMS_RULES_SRC, fda=_fda_index())
     assert names(its) == ["DermaNet AI System", "FibroQuant", "LungRisk Prediction (LRP)"], names(its)
-    by = {i["title"].split("payment rate for ", 1)[1]: i for i in its}
+    by = {i["title"].split("payment for ", 1)[1]: i for i in its}
     assert by["LungRisk Prediction (LRP)"]["ai_basis"] == "algorithm"
     assert by["LungRisk Prediction (LRP)"]["fda_ai_list"] == "LungRisk Virtual Nodule Clinic, LungRisk software (K990001)"
     assert by["DermaNet AI System"]["ai_basis"] == "explicit" and "fda_ai_list" not in by["DermaNet AI System"]
@@ -4994,6 +4994,39 @@ def test_feed_date_written_as_month_day_year_time_is_read_from_the_feed():
     assert w("Tue, 08 Dec 2026 15:40:00 GMT").strftime("%Y-%m-%d") == "2026-12-08"       # RFC 822 unchanged
     assert w("2026-12-08T15:40:00Z").strftime("%Y-%m-%d") == "2026-12-08"                 # ISO unchanged
     assert w("sometime last week") is None and w("") is None and build.when_from({}) is None
+
+
+def test_cms_titles_read_payment_for_subject_without_repeated_words():
+    # J3 (2026-12-09): "<rule>: payment for <technology / policy>"; the heading's own "Payment for" / "Updates to
+    # Payment for" / "Proposals for" lead-in is not repeated. Headings are those of the current CMS items.
+    s = _CN.payment_subject
+    assert s("Payment for Software as a Medical Service (SaMS)") == "Software as a Medical Service (SaMS)"
+    assert s("Updates to Payment for DMHT") == "DMHT"
+    assert s("CY 2027 Proposals for SaMS Procedures Currently Assigned to New Technology APCs") == \
+        "SaMS Procedures Currently Assigned to New Technology APCs"
+    assert s("Comment Solicitation on Payment Policy for Software as a Service (SaaS)") == "Software as a Service (SaaS)"
+    assert s("Software as a Medical Service (SaMS) Laboratory Analyses") == \
+        "Software as a Medical Service (SaMS) Laboratory Analyses"
+    assert s("SaMS Analyses Performed on Laboratory Tests") == "SaMS Analyses Performed on Laboratory Tests"
+    assert s("DeepView AI System") == "DeepView AI System" and s("MeRT") == "MeRT"
+    assert s("Payment Payment for Imaging AI") == "Imaging AI"                          # repeated words collapse
+    sams = ('<h3 id="h-1">B. OPPS Payments for SaMS Diagnostic Services</h3><p>Intro.</p>'
+            '<h4 id="h-261">1. Payment for Software as a Medical Service (SaMS)</h4>'
+            "<p>There have been rapid developments in software-based technologies, including artificial intelligence. "
+            "We propose a change in terminology.</p>"
+            '<h4 id="h-262">2. Comment Solicitation on Payment Policy for Software as a Service (SaaS)</h4>'
+            "<p>Services increasingly include AI. We are seeking comment.</p>"
+            '<h3 id="h-3">C. Other</h3><p>x</p>')
+    prop = dict(_OPPS_DOC, type="Proposed Rule", publication_date="2026-07-07")
+    titles = sorted(i["title"] for i in _CN.items_from_rule(prop, sams, _CMS_RULES_SRC))
+    assert titles == ["CMS CY2027 OPPS proposed rule: comment solicitation on payment for Software as a Service (SaaS)",
+                      "CMS CY2027 OPPS proposed rule: payment for Software as a Medical Service (SaMS)"], titles
+    for t in titles:
+        low = t.lower().split()
+        assert not any(a == b for a, b in zip(low, low[1:])), t                       # no word twice in a row
+        assert "payment for payment" not in t.lower() and "rate for" not in t
+    ntap = {i["title"] for i in _cms_items()}                                        # NTAP titles unchanged
+    assert "CMS FY2027 IPPS final rule: NTAP decision for SepsisScout Flagging Device" in ntap
 
 
 def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
