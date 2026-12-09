@@ -28,3 +28,5 @@ history-wide.csv
 evals/
 # 2026-12-09: the source list is private; this file is no longer generated or published
 docs/data/source-coverage.csv
+# 2026-12-09: CI checkout of the private extensions (never committed or published)
+.private-ext

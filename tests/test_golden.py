@@ -17,8 +17,10 @@ No network, no packages: external deps are stubbed, and only pure functions are 
 Fixture dates are far in the past so the recency bonus is zero — ranking is therefore
 date-independent and these tests give the same result on any day.
 """
+import io
 import os
 import sys
+from contextlib import redirect_stdout
 import tempfile
 import types
 import importlib.util
@@ -1983,8 +1985,6 @@ def _run(tests=None):
     print(f"\n{len(tests) - failed}/{len(tests)} golden tests passed"
           f" (taxonomy v{build.TAXONOMY_VERSION})")
     return 1 if failed else 0
-
-
 
 
 # --- observation matching (schema 3) -----------------------------------------
@@ -4436,231 +4436,132 @@ def test_freshness_notice_logic():
     assert got[7] is None
 
 
+# --- G4 (2026-12-08): native payer sources — since 2026-12-09 a PRIVATE extension; its tests live with it --------
 
-# --- G4 (2026-12-08): native US payment / coverage sources (payer_sources.py) ----------------------------------------
-# CMS IPPS / OPPS / PFS rules from the Federal Register API (AI sections extracted, one item per technology or
-# decision) and the Medicare Coverage Database (NCDs by text, final LCDs by title). Saved synthetic fixtures only:
-# no network, no real rule or CPT text.
-import payer_sources as _CN
-
-_FX = _ROOT / "tests" / "fixtures"
-_IPPS_DOC = {"title": "Medicare Program; Hospital Inpatient Prospective Payment Systems for Acute Care Hospitals (IPPS) "
-                      "and the Long-Term Care Hospital Prospective Payment System and Policy Changes and Fiscal Year "
-                      "(FY) 2027 Rates; Other Policy Changes",
-             "type": "Rule", "publication_date": "2026-08-04", "document_number": "2026-00001",
-             "html_url": "https://www.federalregister.gov/documents/2026/08/04/2026-00001/medicare-program-ipps",
-             "body_html_url": "https://www.federalregister.gov/documents/full_text/html/2026/08/04/2026-00001.html"}
-_OPPS_DOC = {"title": "Medicare Program: Hospital Outpatient Prospective Payment and Ambulatory Surgical Center "
-                      "Payment Systems; and Quality Reporting Programs",
-             "type": "Rule", "publication_date": "2026-11-06", "document_number": "2026-00002",
-             "html_url": "https://www.federalregister.gov/documents/2026/11/06/2026-00002/medicare-program-opps",
-             "body_html_url": "https://www.federalregister.gov/documents/full_text/html/2026/11/06/2026-00002.html"}
-_CMS_RULES_SRC = {"name": "CMS — Medicare payment rules (IPPS / OPPS / PFS)", "tier": "weekly", "layer": "access",
-                  "lookback": 60}
-_CMS_MCD_SRC = {"name": "CMS — Medicare Coverage Database (NCD / LCD)", "tier": "weekly", "layer": "access",
-                "lookback": 60}
+# configuration entries of the private groups (test names; the real source list is private)
+_CMS_RULES_SRC = {"name": "CMS — payer rules (test)", "tier": "weekly", "layer": "access"}
+_CMS_MCD_SRC = {"name": "CMS — coverage database (test)", "tier": "weekly", "layer": "access"}
 
 
-def _fx(name):
-    return (_FX / name).read_text(encoding="utf-8")
+def _stub_ext_dir(fetch_body="return list(ITEMS), [], {'secret': 'not printed'}", api=1, link=True):
+    """A stub private extension (contract v1) in a temp folder: extractors/__init__.py returning plain items."""
+    root = Path(tempfile.mkdtemp())
+    (root / "extractors").mkdir()
+    src = (f"API_VERSION = {api}\n"
+           "SOURCE_GROUPS = ('cms_payment_rules', 'cms_coverage_database')\n"
+           "ITEMS = [\n"
+           "  {'id': 's1', 'title': 'Payer X 2027 final rule: payment for Scan AI', 'url': 'https://payer.example/r1#a',\n"
+           "   'date': '2026-11-06', 'source': 'CMS — payer rules (test)', 'tier': 'weekly', 'layer': 'access',\n"
+           "   'summary': 'Final: payment $10.00', 'native_payer': True, 'decision_status': 'decision',\n"
+           "   'doc_id': 'R1', 'doc_label': 'Payer X 2027 final rule', 'doc_group_noun': 'payment decisions'},\n"
+           "  {'id': 's2', 'title': 'Payer X 2027 proposed rule: payment for Echo AI', 'url': 'https://payer.example/r2#b',\n"
+           "   'date': '2026-07-07', 'source': 'CMS — payer rules (test)', 'tier': 'weekly', 'layer': 'access',\n"
+           "   'summary': 'Proposed: payment $9.00', 'native_payer': True, 'decision_status': 'proposal',\n"
+           "   'doc_id': 'R2', 'doc_label': 'Payer X 2027 proposed rule', 'doc_group_noun': 'payment proposals'}]\n"
+           "CALLS = []\n"
+           "def fetch(cfg, ctx):\n"
+           "    CALLS.append(sorted(ctx))\n"
+           f"    {fetch_body}\n")
+    if link:
+        src += ("def link_news(items, is_news=None):\n"
+                "    for i in items:\n"
+                "        if is_news(i): i['native_ref'] = 's1'\n"
+                "    return items\n")
+    (root / "extractors" / "__init__.py").write_text(src, encoding="utf-8")
+    return root
 
 
-def _cms_items(doc=None, html=None):
-    return _CN.items_from_rule(doc or _IPPS_DOC, html if html is not None else _fx("cms_ipps_final_synthetic.html"),
-                               _CMS_RULES_SRC)
-
-
-def test_cms_ipps_final_rule_yields_one_item_per_ai_ntap_technology():
-    its = {i["title"]: i for i in _cms_items()}
-    base = "CMS FY2027 IPPS final rule: NTAP decision for "
-    assert set(its) == {base + "GlycoDose Dosing Software", base + "SepsisScout Flagging Device",
-                        base + "TriageCT: CARE (Clinical AI Reasoning Engine) Multi-Triage CT",
-                        base + "NeuroWatch Monitor System"}, sorted(its)
-    # the biologic and the stent are not AI; InfuseRight is only "intelligent, algorithm-based" (H2: not explicit AI)
-    sep = its[base + "SepsisScout Flagging Device"]
-    assert sep["decision_text"] == "NTAP approved for FY 2027; maximum $61.84 per case"   # never the commenter's $999.99
-    assert sep["url"] == _IPPS_DOC["html_url"] + "#h-19" and sep["date"] == "2026-08-04"
-    assert sep["fr_doc_type"] == "final" and sep["fr_family"] == "IPPS" and sep["applicant"] == "Scout Health, Inc."
-    assert its[base + "GlycoDose Dosing Software"]["decision_text"] == "NTAP not approved for FY 2027"
-    assert its[base + "NeuroWatch Monitor System"]["decision_text"] == "Application withdrawn before the final rule"
-    assert its[base + "TriageCT: CARE (Clinical AI Reasoning Engine) Multi-Triage CT"]["decision_text"].endswith("$137.53 per case")
-    for i in its.values():
-        assert len(i["decision_text"].split()) <= 15 and i["source"] == _CMS_RULES_SRC["name"], i
-        assert "Pathway" not in i["title"] and "Background" not in i["title"]
-
-
-def test_cms_proposed_rule_items_are_never_a_payment_change():
-    html = _fx("cms_ipps_final_synthetic.html").replace("we are finalizing our proposal to approve",
-                                                        "we are proposing to approve")
-    doc = dict(_IPPS_DOC, type="Proposed Rule", publication_date="2026-04-14", document_number="2026-00003")
-    its = {i["title"]: i for i in _cms_items(doc, html)}
-    sep = its["CMS FY2027 IPPS proposed rule: NTAP proposal for SepsisScout Flagging Device"]
-    assert sep["fr_doc_type"] == "proposed" and sep["decision_text"].startswith("Proposed: approve NTAP for FY 2027")
-    got = build.classify_for_eval(dict(sep, declared_layer="access"))
-    assert got["evidence_type"] == "Consultation / policy" and got["materiality"] == "proposed_decision", got
-    final = {i["title"]: i for i in _cms_items()}["CMS FY2027 IPPS final rule: NTAP decision for SepsisScout Flagging Device"]
-    got = build.classify_for_eval(dict(final, declared_layer="access"))
-    assert got["stage"] == "access" and got["source_type"] == "HTA / payer", got
-    assert got["decision_type"] == "Payment / coding" and got["payer_type"] == "National payer", got
-    assert got["materiality"] == "coverage_or_payment_change", got
-
-
-def test_cms_ai_payment_sections_one_item_per_technology_and_no_cpt_text():
-    its = _CN.items_from_rule(_OPPS_DOC, _fx("cms_opps_final_synthetic.html"), _CMS_RULES_SRC)
-    by = {i["title"]: i for i in its}
-    pol = by["CMS CY2027 OPPS final rule: payment for Software as a Medical Service (SaMS)"]
-    assert pol["decision_text"].startswith("Finalizing our proposal to change the terminology")
-    burn = by["CMS CY2027 OPPS final rule: payment for BurnView AI System"]
-    assert burn["decision_text"] == "Final: New Technology APC 1504, payment $250.50"     # not the commenter's APC 1523
-    assert burn["url"].endswith("#h-43")
-    plain = by["CMS CY2027 OPPS final rule: payment for PlainScan Analysis"]
-    assert plain["decision_text"] == "Finalizing the status indicator assignment for the codes as proposed"
-    # the "B. OPPS Payments…" header has no decision of its own (its child's sentence is not borrowed): no item
-    assert not any("Summary" in t or "Diagnostic Services" in t for t in by) and len(its) == 3, sorted(by)
-    blob = repr(its)
-    for bad in ("0999T", "0998T", "0997T", "Synthetic descriptor", "CPT Code"):
-        assert bad not in blob, bad
-    for i in its:
-        assert len(i["decision_text"].split()) <= 15, i["decision_text"]
-
-
-def test_cms_rule_selection_skips_corrections_and_reads_the_payment_year():
-    assert _CN.is_main_rule(_IPPS_DOC) and _CN.is_main_rule(_OPPS_DOC)
-    assert not _CN.is_main_rule(dict(_IPPS_DOC, title=_IPPS_DOC["title"] + "; Correction"))
-    assert not _CN.is_main_rule({"title": "Medicare Program; Hospice Wage Index"})
-    assert _CN.payment_year(_IPPS_DOC) == "FY2027" and _CN.payment_year(_OPPS_DOC) == "CY2027"
-    assert _CN.payment_year({"title": "CY 2026 Payment Policies Under the Physician Fee Schedule"}) == "CY2026"
-    assert _CN.doc_kind({"type": "Proposed Rule"}) == "proposed" and _CN.doc_kind({"type": "Rule"}) == "final"
-
-
-class _CmsResp:
-    def __init__(self, payload=None, text=""):
-        self._p, self.text, self.content = payload, text, text.encode("utf-8")
-
-    def raise_for_status(self):
-        if self._p == "boom":
-            raise IOError("HTTP 503")
-
-    def json(self):
-        return self._p
-
-
-def test_fetch_cms_payment_rules_offline_with_a_saved_fixture():
-    import datetime as _dt
-    calls = []
-    corr = dict(_IPPS_DOC, title=_IPPS_DOC["title"] + "; Correction", document_number="2026-00009")
-
-    def get(url, **kw):
-        calls.append(url)
-        if url == _CN.FR_API:
-            assert kw["params"]["conditions[agencies][]"] == _CN.CMS_AGENCY
-            assert kw["headers"]["User-Agent"].startswith("AI-in-Health-Monitor")
-            return _CmsResp({"results": [_IPPS_DOC, corr]})
-        return _CmsResp(text=_fx("cms_ipps_final_synthetic.html"))
-    items, dead = _CN.fetch_cms_payment_rules([_CMS_RULES_SRC], 10, get=get, ua=build.UA, sleep=0,
-                                              today=_dt.date(2026, 8, 20))
-    assert dead == [] and len(items) == 4 and calls == [_CN.FR_API, _IPPS_DOC["body_html_url"]]   # correction skipped
-    items, dead = _CN.fetch_cms_payment_rules([_CMS_RULES_SRC], 10, get=lambda u, **k: _CmsResp("boom"), sleep=0)
-    assert items == [] and len(dead) == 1 and dead[0].startswith(_CMS_RULES_SRC["name"] + ": ")
-
-
-def test_medicare_coverage_database_ncds_by_text_lcds_by_title_never_lcd_text():
-    import datetime as _dt
-    ncd_list = {"data": [{"document_id": 1, "document_version": 2, "document_display_id": "220.1",
-                          "last_updated": "11/20/2026", "title": "Computed Tomography"},
-                         {"document_id": 2, "document_version": 1, "document_display_id": "30.3",
-                          "last_updated": "11/21/2026", "title": "Acupuncture"},
-                         {"document_id": 3, "document_version": 1, "document_display_id": "10.1",
-                          "last_updated": "01/02/2020", "title": "Old"}]}
-    ncd_data = {1: {"title": "Computed Tomography", "effective_date": "11/15/2026",
-                    "indications_limitations": "Coverage of <b>artificial intelligence</b> analysis of CT images."},
-                2: {"title": "Acupuncture", "effective_date": "11/15/2026", "indications_limitations": "Needles."}}
-    lcd_list = {"data": [{"document_id": 40001, "document_version": 3, "document_display_id": "L40001",
-                          "title": "Artificial Intelligence Quantitative CT Plaque Analysis", "updated_on": "11/25/2026",
-                          "effective_date": "12/03/2026", "contractor_name_type": "Example GBA\r\n(MAC - Part B)"},
-                         {"document_id": 40002, "document_version": 1, "document_display_id": "L40002",
-                          "title": "Superficial Radiation Therapy", "updated_on": "11/25/2026",
-                          "effective_date": "12/03/2026", "contractor_name_type": "Example GBA"}]}
-    calls = []
-
-    def get(url, params=None, **kw):
-        calls.append(url)
-        if url.endswith("/national-coverage-ncd/"):
-            return _CmsResp(ncd_list)
-        if url.endswith("/data/ncd/"):
-            return _CmsResp({"data": [ncd_data[params["ncdid"]]]})
-        if url.endswith("/local-coverage-final-lcds/"):
-            return _CmsResp(lcd_list)
-        raise AssertionError("unexpected call " + url)
-    items, dead = _CN.fetch_medicare_coverage([_CMS_MCD_SRC], 10, get=get, sleep=0, today=_dt.date(2026, 12, 8))
-    assert dead == [] and not any("/data/lcd" in c for c in calls)              # LCD text needs a licence: never read
-    by = {i["title"]: i for i in items}
-    assert set(by) == {"Medicare NCD 220.1 revised: Computed Tomography (coverage determination)",
-                       "Medicare LCD L40001: Artificial Intelligence Quantitative CT Plaque Analysis (coverage determination)"}
-    ncd = by["Medicare NCD 220.1 revised: Computed Tomography (coverage determination)"]
-    assert ncd["url"] == "https://www.cms.gov/medicare-coverage-database/view/ncd.aspx?ncdid=1&ncdver=2"
-    assert ncd["date"] == "2026-11-15"
-    lcd = by["Medicare LCD L40001: Artificial Intelligence Quantitative CT Plaque Analysis (coverage determination)"]
-    assert lcd["date"] == "2026-12-03" and lcd["decision_text"].endswith("(Example GBA)")
-    got = build.classify_for_eval(dict(lcd, declared_layer="access"))
-    assert got["decision_type"] == "Coverage" and got["materiality"] == "coverage_or_payment_change", got
-
-
-def test_native_cms_items_pass_the_relevance_gate_and_stay_in_access():
-    its = _cms_items() + _CN.items_from_rule(_OPPS_DOC, _fx("cms_opps_final_synthetic.html"), _CMS_RULES_SRC)
-    kept = build.relevance_gate([dict(i) for i in its])
-    assert len(kept) == len(its)                                   # pre-filtered for AI: an AI-native source
-    out = build.apply_classification_refiners([dict(i) for i in kept])
-    assert {i["layer"] for i in out} == {"access"}, [(i["title"], i["layer"]) for i in out]
-
-
-def test_news_reports_link_to_the_native_cms_decision_which_keeps_the_featured_role():
-    natives = _cms_items()
-    sep = next(i for i in natives if "SepsisScout" in i["title"])
-    tri = next(i for i in natives if "TriageCT" in i["title"])
-    news = [
-        {"id": "n1", "title": "Scout Health's AI sepsis monitor approved for Medicare new technology add-on payment",
-         "source": "CMS coverage determinations (NCD/LCD) — AI", "gnews": True, "layer": "access",
-         "url": "https://news.google.com/rss/articles/n1", "date": "2026-09-02", "summary": ""},
-        {"id": "n2", "title": "Medicare sets $137.53 maximum add-on payment per case for CT triage AI",
-         "source": "CMS coverage determinations (NCD/LCD) — AI", "gnews": True, "layer": "access",
-         "url": "https://news.google.com/rss/articles/n2", "date": "2026-08-30", "summary": ""},
-        {"id": "n3", "title": "CMS greenlights enhanced payments for AI technology in CT imaging",
-         "source": "CMS coverage determinations (NCD/LCD) — AI", "gnews": True, "layer": "access",
-         "url": "https://news.google.com/rss/articles/n3", "date": "2026-09-22", "summary": ""},
-        {"id": "n4", "title": "Scout Health raises a Series B", "source": "Fierce Healthcare", "layer": "industry",
-         "url": "https://www.fiercehealthcare.com/x", "date": "2026-09-02", "summary": ""},
-    ]
-    items = build.link_native_items(natives + news)
-    by = {i["id"]: i for i in items}
-    assert by["n1"]["native_ref"] == sep["id"] and by["n2"]["native_ref"] == tri["id"]
-    assert "native_ref" not in by["n3"] and "native_ref" not in by["n4"]   # no key / no payment cue
-    assert sep["related_news"] == ["n1"] and tri["related_news"] == ["n2"]
-    o = {"clears": [], "econ": [], "reg": [by["n2"], tri]}
-    assert build.select_featured(o)[1]["id"] == tri["id"]               # the news report never leads
-    o = {"clears": [], "econ": [], "reg": [by["n2"]]}
-    assert build.select_featured(o) is None
-
-
-def test_export_carries_native_ref_as_an_additive_last_column():
-    import json as _j
-    items = build.link_native_items(_cms_items() + [
-        {"id": "n2", "title": "Medicare sets $137.53 maximum add-on payment per case for CT triage AI",
-         "source": "CMS coverage determinations (NCD/LCD) — AI", "gnews": True, "layer": "access",
-         "url": "https://news.google.com/rss/articles/n2", "date": "2026-08-30", "summary": ""}])
-    saved = build.DOCS
-    build.DOCS = Path(tempfile.mkdtemp())
+def test_private_extension_hook_loads_a_stub_and_receives_plain_items():
+    # 2026-12-09 (Part B): payer-document extraction is a private extension; the public engine only loads it
+    saved = os.environ.pop(build.PRIVATE_EXT_ENV, None)
     try:
-        build.write_export(items)
-        js = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
+        assert build.load_private_extensions() == (None, "not configured")
+        assert build.load_private_extensions(str(Path(tempfile.mkdtemp())))[1] == "not found"
+        ext, status = build.load_private_extensions(str(_stub_ext_dir()))
+        assert ext is not None and status == "loaded (contract v1)"
+        cfg = {"cms_payment_rules": [_CMS_RULES_SRC], "cms_coverage_database": [_CMS_MCD_SRC], "rss": []}
+        out = io.StringIO()
+        with redirect_stdout(out):
+            items, dead, note = build.run_private_extensions(ext, cfg, 10, token=None)
+        assert [i["id"] for i in items] == ["s1", "s2"] and dead == [] and note == "private extensions: 2 items"
+        assert "not printed" not in out.getvalue() and "secret" not in note
+        assert ext.CALLS == [["data_dir", "lookback_days", "private_get", "private_put", "token", "ua"]]
+        assert build.drop_private_groups(cfg, ext) is cfg
+        # proposal vs decision comes from decision_status, never from wording
+        cls = {i["id"]: build.classify_evidence(dict(i, stype="HTA / payer"))[0] for i in items}
+        assert cls == {"s1": "Payment / coverage", "s2": "Consultation / policy"}
+        # news-to-native linking goes through the extension's link_news; without it nothing is linked
+        news = {"id": "n1", "title": "Payer X pays for Scan AI", "url": "https://news.google.com/rss/articles/n1",
+                "source": "Some news search", "gnews": True, "layer": "access", "date": "2026-11-07", "summary": ""}
+        assert build.link_native_items(items + [dict(news)], ext=ext)[-1]["native_ref"] == "s1"
+        assert "native_ref" not in build.link_native_items(items + [dict(news)], ext=None)[-1]
+        # grouping reads doc_id / doc_label / doc_group_noun
+        assert build.doc_group_title(items[:1] * 3) == "Payer X 2027 final rule: payment decisions for 3 AI technologies"
+        # incompatible or broken extensions are not used, and never stop the build
+        assert build.load_private_extensions(str(_stub_ext_dir(api=2))) == (None, "incompatible")
+        assert build.load_private_extensions(str(_stub_ext_dir(fetch_body="return (")))[1].startswith("failed to load")
+        boom, _ = build.load_private_extensions(str(_stub_ext_dir(fetch_body="raise RuntimeError('x')")))
+        saved_ann = build.ci_annotate
+        build.ci_annotate = lambda *a, **k: None
+        try:
+            assert build.run_private_extensions(boom, cfg, 10)[0] == []
+        finally:
+            build.ci_annotate = saved_ann
     finally:
-        build.DOCS = saved
-    assert js["fields"][-2:] == ["materiality", "native_ref"]
-    row = next(r for r in js["items"] if r["id"] == "n2")
-    assert row["native_ref"] and row["native_ref"] in {r["id"] for r in js["items"]}
+        if saved is not None:
+            os.environ[build.PRIVATE_EXT_ENV] = saved
 
 
-def test_payer_sources_sources_in_the_coverage_table_as_databases():
+def test_without_the_private_extension_its_groups_are_skipped_with_a_neutral_notice():
+    cfg = {"cms_payment_rules": [_CMS_RULES_SRC], "cms_coverage_database": [_CMS_MCD_SRC],
+           "rss": [{"name": "MHRA — GOV.UK (primary)", "url": "https://www.gov.uk/x", "layer": "regulation"}],
+           "settings": {"lookback_days": 10}}
+    items, dead, note = build.run_private_extensions(None, cfg, 10)
+    assert items == [] and dead == []
+    assert note == "private extensions not available: 2 configured source(s) skipped"
+    for word in ("CMS", "Medicare", "Federal Register", "NTAP", "FDA"):
+        assert word not in note
+    left = build.drop_private_groups(cfg, None)
+    assert set(left) == {"rss", "settings"} and cfg["cms_payment_rules"]          # the caller's cfg is untouched
+
+
+def test_public_repo_carries_no_payer_extraction_rules():
+    # 2026-12-09 (Part B): the payer-document parsing, the AI threshold and the device-list gating live in the private
+    # repository; the public engine keeps the hook, generic item fields and configuration group names only
+    import subprocess
+    tracked = subprocess.run(["git", "ls-files"], cwd=_ROOT, capture_output=True, text=True).stdout.split()
+    assert "payer_sources.py" not in tracked and not (_ROOT / "payer_sources.py").exists()
+    for f in ("cms_ipps_final_synthetic.html", "cms_opps_final_synthetic.html", "fda_ai_devices_page_synthetic.html",
+              "fda_ai_devices_synthetic.csv"):
+        assert not (_ROOT / "tests" / "fixtures" / f).exists(), f
+    # the full rule-term check lives in the private repository's tests (listing the terms here would publish them)
+    for name in ("build.py", "validate_build.py", "run_precision.py", "sample_for_review.py", "promote_reviews.py"):
+        text = (_ROOT / name).read_text(encoding="utf-8")
+        assert "payer_sources" not in text and "import extractors" not in text, name
+
+
+def test_workflow_checks_out_private_extensions_outside_docs_for_the_build_step_only():
+    import re as _re
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    m = _re.search(r"- name: Check out private extensions\n(.*?)\n\n", wf, _re.S)
+    assert m, "no private-extensions checkout step"
+    step = m.group(1)
+    assert "uses: actions/checkout@" in step
+    assert "repository: ${{ secrets.PRIVATE_REPO }}" in step and "token: ${{ secrets.COVERAGE_TOKEN }}" in step
+    path = _re.search(r"path: (\S+)", step).group(1)
+    assert not path.startswith("docs") and path.startswith(".")
+    assert "sparse-checkout: extractors" in step and "persist-credentials: false" in step
+    build_step = wf.split("- name: Build the feed", 1)[1].split("- name:", 1)[0]
+    assert f"PRIVATE_EXTENSIONS_DIR: ${{{{ github.workspace }}}}/{path}" in build_step
+    assert wf.count("PRIVATE_EXTENSIONS_DIR") == 1                              # the build step only
+    add = [ln for ln in wf.splitlines() if ln.strip().startswith("git add ")]
+    assert add and all(path not in ln and "extractors" not in ln for ln in add)
+    assert path in (_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    tests_step = wf.split("- name: Golden regression tests", 1)[1].split("- name:", 1)[0]
+    assert "PRIVATE" not in tests_step                                          # public tests run without it
+
+
+def test_private_source_groups_in_the_coverage_table_as_databases():
     cfg = dict(_COV_CFG, cms_payment_rules=[_CMS_RULES_SRC], cms_coverage_database=[_CMS_MCD_SRC])
     docs = Path(tempfile.mkdtemp())
     saved = build.DOCS
@@ -4679,280 +4580,12 @@ def test_payer_sources_sources_in_the_coverage_table_as_databases():
     assert _CMS_RULES_SRC["name"] in h["source_tiers"] and _CMS_MCD_SRC["name"] in h["source_tiers"]
 
 
-
 def test_e04_keeps_a_federal_register_section_anchor_but_not_other_fragments():
     fr = "https://www.federalregister.gov/documents/2026/11/06/2026-00002/medicare-program-opps"
     assert validate_build._canon_url(fr + "#h-43") != validate_build._canon_url(fr + "#h-44")   # distinct sections
     assert validate_build._canon_url(fr + "#h-43") == validate_build._canon_url(fr + "/#h-43")
     assert validate_build._canon_url("https://example.org/a#top") == "https://example.org/a"      # others: dropped
     assert validate_build._canon_url("https://example.org/a#h-3") == "https://example.org/a"      # FR only
-
-
-def test_sections_of_one_cms_rule_never_collapse_as_near_duplicate_stories():
-    its = _CN.items_from_rule(_OPPS_DOC, _fx("cms_opps_final_synthetic.html"), _CMS_RULES_SRC)
-    twins = [dict(its[0], id="x1", url=its[0]["url"].replace("#h-42", "#h-90"),
-                  title=its[0]["title"] + " Procedures"),
-             dict(its[0], id="x2", url=its[0]["url"].replace("#h-42", "#h-91"),
-                  title=its[0]["title"] + " Analyses")]
-    other_rule = dict(its[0], id="x3", fr_document="2026-00004", fr_family="PFS",
-                      url="https://www.federalregister.gov/documents/2026/11/09/2026-00004/pfs#h-152",
-                      title=its[0]["title"].replace("OPPS", "PFS"))       # the PFS twin is a different decision
-    out = build.collapse_near_duplicates([dict(i) for i in its] + twins + [other_rule])
-    assert len(out) == len(its) + 3, [i["title"] for i in out]
-
-
-def test_cms_quotes_and_names_never_carry_codes_figures_or_apc_tails():
-    q = _CN._sanitize_quote("Propose to assign 10 CPT codes describing SaMS analyses to new APCs")
-    assert q == "Propose to assign 10 CPT codes describing SaMS analyses to new APCs", q   # words are not codes
-    q = _CN._sanitize_quote("Propose to pay for CPT placeholder code 75XX6 using claims data")
-    assert "75XX6" not in q and "the code" in q, q
-    assert _CN.tech_name("c. LiverScan Service (APC 1511)") == "LiverScan Service"
-    assert _CN.tech_name("d. Fibroscan, and (APC 1508)") == "Fibroscan"
-    html = ('<h2 id="h-1">Figure 3: Example of an Acceptable Payer-Specific Negotiated Charge Algorithm</h2>'
-            "<p>We are finalizing this example.</p>")
-    assert _CN.ai_heading_sections(html) == []
-
-
-def test_cms_ai_test_reads_sentences_about_the_technology_not_asides():
-    aside = ("Pharma Co. submitted an application for CellTx, a T-cell therapy. Commenters asked that records can be "
-             "reviewed when decision support (including AI-assisted decision support) is used for patient selection.")
-    assert not _CN.ai_describes("CellTx", aside)
-    assert not _CN.ai_describes("CellTx", "Comment: A commenter said CellTx is like artificial intelligence.")
-    assert _CN.ai_describes("SepsisScout Flagging Device", "The device is artificial intelligence based software.")
-    assert _CN.ai_describes("DeepView AI System", "")
-
-
-def test_cms_ai_threshold_explicit_ai_language_or_cade_cadx_only():
-    # H2: an item qualifies only on explicit AI / artificial intelligence / machine learning / deep learning / neural
-    # network language, or computer-aided detection / diagnosis (CADe / CADx) named as the technology. Wording modelled
-    # on the FY 2026 / FY 2027 IPPS and CY 2026 PFS rules.
-    d = _CN.ai_describes
-    nelli = ("Nelli, Inc. submitted an application for the Nelli Seizure Monitoring System, a video-based seizure "
-             "monitor. Cases involving the use of the Nelli Seizure Monitoring System will be identified by ICD-10-PCS "
-             "procedure code XXE0X48 (Measurement of brain electrical activity, computer-aided semiologic analysis, "
-             "new technology group 8).")
-    assert not d("Nelli Seizure Monitoring System", nelli)
-    emily = ("Emily's Care submitted an application for the Nourish Test System. Cases involving the use of Emily's "
-             "Care Nourish Test System (Model 1) will be identified by ICD-10-PCS procedure code XXEZXAB (Measurement "
-             "of macronutrient content, computer-aided assessment for nutrition, new technology group 10).")
-    assert not d("Emily's Care Nourish Test System (Model 1)", emily)
-    assert not d("Command Center Electronic Glycemic Management System",
-                 "The applicant stated that Command Center is an intelligent, algorithm-based analytic technology.")
-    invision = ("According to the applicant, InVision PCA is a SaMD machine-learning disease detection algorithm to "
-                "identify high suspicion of cardiac amyloidosis from echocardiogram videos.")
-    assert d("InVision Precision Cardiac Amyloid", invision)
-    assert d("BriefCase-Triage: CARE (Clinical AI Reasoning Engine) Multi-Triage CT Body", "")      # Aidoc
-    bayes = ("According to the applicant, the Bayesian Health Sepsis Flagging Device is artificial intelligence and "
-             "machine learning-based Software as a Medical Device (SaMD).")
-    assert d("Bayesian Health Sepsis Flagging Device", bayes)
-    assert d("LungSpot", "The device is a computer-aided detection (CADe) software that marks lung nodules.")
-    assert d("BreastRead", "According to the applicant, BreastRead is a CADx system for mammography.")
-    assert d("EchoNet", "The applicant stated that the system uses a convolutional neural network.")
-    assert not d("ScanCalc", "The applicant stated that the software is a computer-aided measurement tool.")
-    # DMHT listed under a software-as-a-service heading, with no AI language: neither the policy nor the service
-    html = ('<h3 id="h-1">9. Payment Policy for Software as a Service (SaaS)</h3>'
-            "<p>We are finalizing our policy for SaaS add-on codes as proposed.</p>"
-            '<h4 id="h-2">a. Updates to Payment for DMHT</h4>'
-            "<p>We are finalizing payment for DMHT devices cleared under section 510(k) of the FD&amp;C Act.</p>"
-            '<h4 id="h-3">b. CardioNet Risk Score</h4>'
-            "<p>The CardioNet Risk Score uses deep learning on ECGs. We are finalizing payment for the service.</p>"
-            '<h3 id="h-4">10. Other</h3><p>x</p>')
-    doc = dict(_OPPS_DOC, title="Medicare and Medicaid Programs; CY 2026 Payment Policies Under the Physician Fee "
-                                "Schedule", document_number="2025-19787")
-    its = [i["title"] for i in _CN.items_from_rule(doc, html, _CMS_RULES_SRC)]
-    assert its == ["CMS CY2026 PFS final rule: payment for CardioNet Risk Score"], its
-    # an NCD by text and an LCD by title follow the same threshold
-    assert _CN.lcd_item({"title": "Algorithm-Based Fracture Risk Assessment", "document_id": 1, "document_version": 1},
-                        _CMS_MCD_SRC) is None
-    assert _CN.ncd_item({"document_id": 1, "document_version": 1}, {"title": "Remote Monitoring",
-                         "indications_limitations": "A computer-aided measurement of heart rhythm."},
-                        _CMS_MCD_SRC) is None
-
-def test_proposed_decision_materiality_for_formal_proposals_in_filter_and_export():
-    # H1 (2.67): a formal body's proposal / consultation (evidence type Consultation / policy read at a Regulator or
-    # HTA / payer source, e.g. a PROPOSED CMS rule) is `proposed_decision`: never coverage_or_payment_change
-    m = build.materiality_from
-    assert m("access", "HTA / payer", "Consultation / policy", "Payment / coding") == "proposed_decision"
-    assert m("access", "HTA / payer", "Consultation / policy", "Coverage") == "proposed_decision"
-    assert m("regulation", "Regulator", "Consultation / policy", "") == "proposed_decision"
-    assert m("regulation", "Google News", "Consultation / policy", "") == "news_commentary"   # 2.68: reported
-    assert m("access", "HTA / payer", "Payment / coverage", "Payment / coding") == "coverage_or_payment_change"
-    assert build.MATERIALITY_LABEL["proposed_decision"] == "Proposed decision / consultation"
-    assert "proposed_decision" in validate_build._MATERIALITY_VOCAB
-    html = _fx("cms_ipps_final_synthetic.html").replace("we are finalizing our proposal to approve",
-                                                        "we are proposing to approve")
-    doc = dict(_IPPS_DOC, type="Proposed Rule", publication_date="2026-04-14", document_number="2026-00003")
-    prop = [dict(i, layer="access") for i in _cms_items(doc, html)]
-    items, o = _pipeline()
-    items = items + build.apply_classification_refiners(prop)
-    for i in items:
-        i.setdefault("stype", build.source_type(i))
-        i["etype"], i["strength"] = build.classify_evidence(i)
-        i["decision_type"], i["payer_type"] = build.access_facets(i)
-        i["materiality"] = build.materiality(i)
-    assert {i["materiality"] for i in items if i.get("native_payer")} == {"proposed_decision"}
-    import json as _j
-    saved = build.DOCS
-    build.DOCS = Path(tempfile.mkdtemp())
-    try:
-        build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []}, o=o)
-        build.write_export(items)
-        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
-        js = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
-    finally:
-        build.DOCS = saved
-    assert '<option value="proposed_decision">Proposed decision / consultation</option>' in page
-    assert {r["materiality"] for r in js["items"] if r["title"].startswith("CMS FY2027 IPPS proposed")} ==         {"proposed_decision"}
-
-
-def test_ai_phrase_only_inside_a_quoted_billing_code_descriptor_does_not_qualify():
-    # decision 2 (2026-12-08): a code descriptor quoted in a CMS sentence is the code's wording, not CMS describing the
-    # technology or the policy; quoted words elsewhere (an applicant's own phrase) still count
-    d = _CN.ai_describes
-    assert not d("PathScan", "The CPT code descriptor for PathScan reads “image analysis with artificial "
-                             "intelligence.”")
-    assert not d("PathScan", 'The descriptor for the PathScan code cites "image analysis with artificial intelligence".')
-    assert d("PathScan", "The applicant stated that PathScan uses “artificial intelligence” to grade slides.")
-    html = ('<h3 id="h-1">c. SaMS Analyses Performed on Laboratory Tests</h3>'
-            "<p>The descriptor cites “image analysis with artificial intelligence,” which we believe is similar "
-            "to other SaMS laboratory analyses of existing images or slides. We are finalizing our proposal to assign "
-            "any new SaMS analyses performed on laboratory tests to the clinical laboratory fee schedule.</p>"
-            '<h3 id="h-2">d. Other</h3><p>x</p>')
-    assert _CN.items_from_rule(_OPPS_DOC, html, _CMS_RULES_SRC) == []
-    ok = html.replace("The descriptor cites", "Many of these analyses use artificial intelligence. The descriptor cites")
-    assert len(_CN.items_from_rule(_OPPS_DOC, ok, _CMS_RULES_SRC)) == 1
-
-
-def test_cms_comment_solicitation_reads_comment_solicitation_no_proposal():
-    # decision 3 (2026-12-08): a comment solicitation is not a proposal; its decision text says so, and even in a final
-    # rule it is a consultation, never a payment change
-    html = ('<h3 id="h-139">(g) Comment Solicitation on Payment Policy for Software as a Service</h3>'
-            "<p>More services have begun to include innovative technology such as software algorithms and AI. We are "
-            "seeking comment on how to pay for these services, as we are proposing to do in this proposed rule for "
-            "remote monitoring services, or set payment another way.</p>"
-            '<h3 id="h-140">(h) Other Policy</h3><p>x</p>')
-    pfs = dict(_OPPS_DOC, title="Medicare and Medicaid Programs; CY 2026 Payment Policies Under the Physician Fee "
-                                "Schedule", document_number="2025-13271")
-    for kind in ("Proposed Rule", "Rule"):
-        its = _CN.items_from_rule(dict(pfs, type=kind), html, _CMS_RULES_SRC)
-        assert len(its) == 1 and its[0]["decision_text"] == "Comment solicitation; no proposal", its
-        assert its[0]["fr_section_kind"] == "comment_solicitation"
-        got = build.classify_for_eval(dict(its[0], declared_layer="access"))
-        assert got["evidence_type"] == "Consultation / policy" and got["materiality"] == "proposed_decision", got
-    no_ai = html.replace("software algorithms and AI", "software").replace("Software as a Service", "Telehealth")
-    assert _CN.items_from_rule(pfs, no_ai, _CMS_RULES_SRC) == []
-
-
-def _fda_index():
-    return _CN.fda_index(_CN.parse_fda_ai_csv(_fx("fda_ai_devices_synthetic.csv")))
-
-
-def test_fda_ai_device_list_parsed_from_its_public_page_and_csv():
-    # decision 1 (2026-12-08): the FDA's public AI-enabled device list is captured as a source (page -> CSV link)
-    assert _CN.fda_csv_url(_fx("fda_ai_devices_page_synthetic.html")) == \
-        "https://www.fda.gov/media/900001/download?attachment"
-    assert _CN.fda_csv_url("<html>no buttons</html>") == ""
-    rows = _CN.parse_fda_ai_csv(_fx("fda_ai_devices_synthetic.csv"))
-    assert len(rows) == 8 and rows[0] == {"date": "2026-06-29", "number": "K990001",
-                                          "device": "LungRisk Virtual Nodule Clinic, LungRisk software",
-                                          "company": "LungRisk Ltd", "panel": "Radiology", "product_code": "QDQ"}
-    calls = []
-
-    def get(url, **kw):
-        calls.append(url)
-        assert kw["headers"]["User-Agent"].startswith("AI-in-Health-Monitor")
-        return _CmsResp(text=_fx("fda_ai_devices_page_synthetic.html") if url == _CN.FDA_AI_PAGE
-                        else _fx("fda_ai_devices_synthetic.csv"))
-    rows2, csv_url, err = _CN.fetch_fda_ai_list(get=get, ua=build.UA, sleep=0)
-    assert err == "" and rows2 == rows and calls == [_CN.FDA_AI_PAGE, csv_url]
-    rows3, _, err = _CN.fetch_fda_ai_list(get=lambda u, **k: _CmsResp("boom"), sleep=0)
-    assert rows3 == [] and err.startswith("OSError")
-
-
-def test_fda_ai_list_match_is_on_a_distinctive_product_name_word():
-    idx = _fda_index()
-    m = _CN.fda_match
-    assert m("LungRisk Prediction (LRP)", idx)["number"] == "K990001"        # brand word in the product name
-    assert m("FibroQuant", idx)["number"] in {"DEN990002", "K990003"}         # one company across its entries
-    assert m("Cardiowave Solution", idx) is None                              # only the COMPANY matches: no
-    assert m("Quantitative Magnetic Resonance (QMR)", idx) is None             # a generic first word is not a brand
-    assert m("Vista Retina Service", idx) is None                             # "Vista": two companies, not distinctive
-    assert m("Command Center Glycemic System", idx) is None                   # not on the list
-    assert m("Command Center Glycemic System", None) is None                  # no list: nothing matches
-
-
-def test_cms_algorithm_only_items_qualify_only_on_the_fda_ai_device_list():
-    # decision 1: a technology CMS describes only as algorithm-based / "algorithmic analysis" (its own words, or listed
-    # under a SaMS / algorithm heading) qualifies ONLY if its product name is on the FDA AI-enabled device list;
-    # explicit AI language still qualifies on its own; a policy without a named technology needs explicit AI
-    html = ('<h3 id="h-1">B. OPPS Payments for SaMS Diagnostic Services</h3><p>Intro.</p>'
-            '<h4 id="h-2">a. LungRisk Prediction (LRP)</h4>'
-            "<p>The LungRisk service applies an algorithm to a CT scan. We are assigning the code to APC 1508 with a "
-            "payment rate of $650.50.</p>"
-            '<h4 id="h-3">b. Cardiowave Solution</h4>'
-            "<p>Cardiowave provides algorithmic analysis of heart sounds. We are assigning the code to APC 1503 with "
-            "a payment rate of $150.50.</p>"
-            '<h4 id="h-4">c. FibroQuant</h4>'
-            "<p>FibroQuant analyzes CT images. We are assigning the code to APC 1508 with a payment rate of $650.50.</p>"
-            '<h4 id="h-5">d. DermaNet AI System</h4>'
-            "<p>We are assigning the code to APC 1504 with a payment rate of $250.50.</p>"
-            '<h3 id="h-6">C. Other</h3><p>x</p>')
-    names = lambda its: sorted(i["title"].split("payment for ", 1)[1] for i in its)
-    assert names(_CN.items_from_rule(_OPPS_DOC, html, _CMS_RULES_SRC)) == ["DermaNet AI System"]   # no list
-    its = _CN.items_from_rule(_OPPS_DOC, html, _CMS_RULES_SRC, fda=_fda_index())
-    assert names(its) == ["DermaNet AI System", "FibroQuant", "LungRisk Prediction (LRP)"], names(its)
-    by = {i["title"].split("payment for ", 1)[1]: i for i in its}
-    assert by["LungRisk Prediction (LRP)"]["ai_basis"] == "algorithm"
-    assert by["LungRisk Prediction (LRP)"]["fda_ai_list"] == "LungRisk Virtual Nodule Clinic, LungRisk software (K990001)"
-    assert by["DermaNet AI System"]["ai_basis"] == "explicit" and "fda_ai_list" not in by["DermaNet AI System"]
-    # NTAP: "algorithm-based" alone needs the list (TriSense is on it; GlucoCalc is not)
-    ntap = ('<h4 id="h-13">5. FY 2027 Applications for New Technology Add-On Payments (Traditional Pathway)</h4>'
-            '<h4 id="h-14">a. TriSense Test</h4><p>SenseDx, Inc. submitted a FY 2027 application for the TriSense Test. '
-            "According to the applicant, the TriSense Test uses an algorithm to score immune response. We are "
-            "approving new technology add-on payments for the TriSense Test for FY 2027.</p>"
-            '<h4 id="h-15">b. GlucoCalc System</h4><p>Gluco Co. submitted a FY 2027 application for GlucoCalc. The '
-            "applicant stated that GlucoCalc is an intelligent, algorithm-based dosing technology. We are approving "
-            "new technology add-on payments for GlucoCalc System for FY 2027.</p>"
-            '<h2 id="h-30">III. Wage Index</h2><p>x</p>')
-    got = [i["title"] for i in _CN.items_from_rule(_IPPS_DOC, ntap, _CMS_RULES_SRC, fda=_fda_index())]
-    assert got == ["CMS FY2027 IPPS final rule: NTAP decision for TriSense Test"], got
-    # the download cache keeps the UNGATED extraction: a list refresh re-gates without a download
-    import datetime as _dt
-    cache, calls = {}, []
-
-    def get(url, **kw):
-        calls.append(url)
-        return _CmsResp({"results": [_OPPS_DOC]}) if url == _CN.FR_API else _CmsResp(text=html)
-    run = lambda fda: _CN.fetch_cms_payment_rules([_CMS_RULES_SRC], 10, get=get, sleep=0, cache=cache, fda=fda,
-                                                  today=_dt.date(2026, 11, 20))[0]
-    assert len(run(None)) == 1 and len(run(_fda_index())) == 3
-    assert calls.count(_OPPS_DOC["body_html_url"]) == 1
-
-
-def test_fda_ai_list_capture_refreshed_weekly_and_kept_on_failure():
-    import datetime as _dt
-    saved = (build.ROOT, build.DOCS)
-    root = Path(tempfile.mkdtemp())
-    calls = []
-
-    def ok(url, **kw):
-        calls.append(url)
-        return _CmsResp(text=_fx("fda_ai_devices_page_synthetic.html") if url == _CN.FDA_AI_PAGE
-                        else _fx("fda_ai_devices_synthetic.csv"))
-    try:
-        build.ROOT, build.DOCS = root, root / "docs"
-        cap, status = build.load_fda_ai_list(None, get=ok, today=_dt.date(2026, 12, 1))
-        assert status == "refreshed (8 devices)" and len(cap["rows"]) == 8 and len(calls) == 2
-        assert (root / "data" / "fda-ai-devices.json").exists() and not (root / "docs").exists()
-        cap, status = build.load_fda_ai_list(None, get=ok, today=_dt.date(2026, 12, 7))
-        assert status.startswith("cached") and len(calls) == 2                   # < 7 days old: no request
-        boom = lambda u, **k: _CmsResp("boom")
-        cap, status = build.load_fda_ai_list(None, get=boom, today=_dt.date(2026, 12, 9))
-        assert status.startswith("refresh failed") and len(cap["rows"]) == 8     # the last capture is kept
-        cap, status = build.load_fda_ai_list(None, get=ok, today=_dt.date(2026, 12, 9))
-        assert status == "refreshed (8 devices)" and cap["retrieved_at"] == "2026-12-09"
-    finally:
-        build.ROOT, build.DOCS = saved
 
 
 class _FdaHTTPError(Exception):
@@ -5028,39 +4661,6 @@ def test_feed_date_written_as_month_day_year_time_is_read_from_the_feed():
     assert w("sometime last week") is None and w("") is None and build.when_from({}) is None
 
 
-def test_cms_titles_read_payment_for_subject_without_repeated_words():
-    # J3 (2026-12-09): "<rule>: payment for <technology / policy>"; the heading's own "Payment for" / "Updates to
-    # Payment for" / "Proposals for" lead-in is not repeated. Headings are those of the current CMS items.
-    s = _CN.payment_subject
-    assert s("Payment for Software as a Medical Service (SaMS)") == "Software as a Medical Service (SaMS)"
-    assert s("Updates to Payment for DMHT") == "DMHT"
-    assert s("CY 2027 Proposals for SaMS Procedures Currently Assigned to New Technology APCs") == \
-        "SaMS Procedures Currently Assigned to New Technology APCs"
-    assert s("Comment Solicitation on Payment Policy for Software as a Service (SaaS)") == "Software as a Service (SaaS)"
-    assert s("Software as a Medical Service (SaMS) Laboratory Analyses") == \
-        "Software as a Medical Service (SaMS) Laboratory Analyses"
-    assert s("SaMS Analyses Performed on Laboratory Tests") == "SaMS Analyses Performed on Laboratory Tests"
-    assert s("DeepView AI System") == "DeepView AI System" and s("MeRT") == "MeRT"
-    assert s("Payment Payment for Imaging AI") == "Imaging AI"                          # repeated words collapse
-    sams = ('<h3 id="h-1">B. OPPS Payments for SaMS Diagnostic Services</h3><p>Intro.</p>'
-            '<h4 id="h-261">1. Payment for Software as a Medical Service (SaMS)</h4>'
-            "<p>There have been rapid developments in software-based technologies, including artificial intelligence. "
-            "We propose a change in terminology.</p>"
-            '<h4 id="h-262">2. Comment Solicitation on Payment Policy for Software as a Service (SaaS)</h4>'
-            "<p>Services increasingly include AI. We are seeking comment.</p>"
-            '<h3 id="h-3">C. Other</h3><p>x</p>')
-    prop = dict(_OPPS_DOC, type="Proposed Rule", publication_date="2026-07-07")
-    titles = sorted(i["title"] for i in _CN.items_from_rule(prop, sams, _CMS_RULES_SRC))
-    assert titles == ["CMS CY2027 OPPS proposed rule: comment solicitation on payment for Software as a Service (SaaS)",
-                      "CMS CY2027 OPPS proposed rule: payment for Software as a Medical Service (SaMS)"], titles
-    for t in titles:
-        low = t.lower().split()
-        assert not any(a == b for a, b in zip(low, low[1:])), t                       # no word twice in a row
-        assert "payment for payment" not in t.lower() and "rate for" not in t
-    ntap = {i["title"] for i in _cms_items()}                                        # NTAP titles unchanged
-    assert "CMS FY2027 IPPS final rule: NTAP decision for SepsisScout Flagging Device" in ntap
-
-
 def test_workflows_send_mail_to_a_secret_never_a_hard_coded_address():
     # J4 (2026-12-09, privacy): the report recipient comes from the REPORT_EMAIL_TO repository secret; the public repo
     # carries no personal address (the bot's noreply commit identity is not a recipient)
@@ -5087,8 +4687,8 @@ def _k_items(today, fda=True):
     cms = [{"id": f"k-c{n}", "source": "CMS — Federal Register payment rules", "layer": "access", "tier": "weekly",
             "url": f"{_K_DOC}#h-{340 + n}", "title": f"CMS CY2027 OPPS final rule: payment for Tech{n} AI System",
             "summary": f"Final: New Technology APC 150{n}, payment $250.50", "date": d(1),
-            "fr_document": "2026-22739", "fr_doc_type": "final", "fr_family": "OPPS", "fr_year": "CY2027",
-            "fr_item_kind": "payment", "native_payer": True, "technology": f"Tech{n} AI System"} for n in range(4)]
+            "doc_id": "2026-22739", "doc_label": "CMS CY2027 OPPS final rule", "doc_group_noun": "payment decisions",
+            "decision_status": "decision", "native_payer": True, "technology": f"Tech{n} AI System"} for n in range(4)]
     dev = [{"id": f"k-f{n}", "source": "FDA — AI device authorisations", "layer": "regulation", "tier": "daily",
             "url": f"https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K26{n:04d}",
             "title": f"FDA 510(k) cleared: Device{n} AI triage software", "summary": "", "date": d(1)} for n in range(4)]
@@ -5118,12 +4718,14 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     assert sorted(m["id"] for m in grp[0]["items"]) == ["k-c0", "k-c1", "k-c2", "k-c3"]
     member_ids = [m["id"] for e in ents for m in e["items"]]
     assert len(member_ids) == len(set(member_ids))                     # no item in two entries
-    assert sum(1 for e in ents for m in e["items"] if m.get("fr_document") == "2026-22739") == 4
+    assert sum(1 for e in ents for m in e["items"] if m.get("doc_id") == "2026-22739") == 4
     assert [e["source"] for e in ents].count("FDA — AI device authorisations") == 2
     # wording for a proposed IPPS rule (NTAP items) and a document with a single AI item (no group)
-    ntap = [dict(i, fr_doc_type="proposed", fr_family="IPPS", fr_year="FY2027", fr_item_kind="ntap",
+    ntap = [dict(i, doc_label="CMS FY2027 IPPS proposed rule", doc_group_noun="NTAP proposals",
                  title=i["title"].replace("CY2027 OPPS final rule: payment for", "FY2027 IPPS proposed rule: NTAP proposal for"))
             for i in items[:2]]
+    mixed = [dict(items[0], doc_group_noun="NTAP decisions", doc_group_noun_mixed="payment decisions"), items[1]]
+    assert build.doc_group_title(mixed) == "CMS CY2027 OPPS final rule: payment decisions for 2 AI technologies"
     assert build.doc_group_title(ntap) == "CMS FY2027 IPPS proposed rule: NTAP proposals for 2 AI technologies"
     solo = build.select_top_updates([items[0]] + items[-2:], today=today)
     assert [e["group"] for e in solo] == [False, False, False] and solo[0]["title"] == items[0]["title"]
@@ -5139,7 +4741,7 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     items2 = _k_items(today, fda=False)
     o2 = build.overview_stats(items2)
     why, hi = build.select_featured(o2)
-    assert hi.get("fr_document") == "2026-22739", hi
+    assert hi.get("doc_id") == "2026-22739", hi
     home2, _ = build.overview_html(items2, None, o2, [], "")
     ts = home2.split('<div class="topstory', 1)[1].split('<div class="hero', 1)[0]
     assert "payment decisions for 4 AI technologies" in ts and f'href="{_K_DOC}"' in ts and "Tech" not in ts
@@ -5257,73 +4859,6 @@ def test_backfill_items_are_left_out_of_trend_comparisons():
     assert "▲" not in analysis and "highest in" not in analysis and "activity increased" not in home
     assert 'data-term="agent"' not in home and "AI agent" not in trends
     assert ">10 " in analysis                                                  # the count shown is unchanged
-
-
-def test_fr_full_text_cached_by_document_number_until_its_metadata_changes():
-    # H3: a rule's full text (2-8 MB) is downloaded once; later runs with unchanged API metadata (and the same parser)
-    # reuse the cached extraction and download nothing but the listing
-    import datetime as _dt
-    calls = []
-    listing = {"results": [dict(_IPPS_DOC, page_length=479, start_page=70284, end_page=70762, corrections=[])]}
-    body = _fx("cms_ipps_final_synthetic.html")
-
-    def get(url, **kw):
-        calls.append(url)
-        if url == _CN.FR_API:
-            assert {"page_length", "start_page", "end_page", "corrections"} <= set(kw["params"]["fields[]"])
-            return _CmsResp(listing)
-        return _CmsResp(text=body)
-    run = lambda src=_CMS_RULES_SRC: _CN.fetch_cms_payment_rules([src], 10, get=get, sleep=0, cache=cache,
-                                                                  stats=stats, today=_dt.date(2026, 8, 20))
-    cache, stats = {}, {}
-    first, dead = run()
-    assert dead == [] and calls == [_CN.FR_API, _IPPS_DOC["body_html_url"]]
-    _k = ("listed", "downloaded", "cached", "bytes")
-    assert {k: stats[k] for k in _k} == {"listed": 1, "downloaded": 1, "cached": 0,
-                                         "bytes": len(body.encode("utf-8"))}, stats
-    assert set(cache["docs"]) == {_IPPS_DOC["document_number"]}
-    calls.clear(); stats = {}
-    second, dead = run()
-    assert dead == [] and calls == [_CN.FR_API]                                   # no full-text download
-    assert {k: stats[k] for k in _k} == {"listed": 1, "downloaded": 0, "cached": 1, "bytes": 0}, stats
-    assert second == first
-    renamed = dict(_CMS_RULES_SRC, name="CMS — renamed group", layer="access")
-    calls.clear(); stats = {}
-    third, _ = run(renamed)                                                       # the source is re-stamped
-    assert calls == [_CN.FR_API] and {i["source"] for i in third} == {"CMS — renamed group"}
-    calls.clear(); stats = {}
-    listing["results"][0]["corrections"] = ["https://www.federalregister.gov/d/2026-99999"]
-    run()
-    assert calls == [_CN.FR_API, _IPPS_DOC["body_html_url"]] and stats["downloaded"] == 1   # metadata changed
-    calls.clear(); stats = {}
-    saved = _CN.PARSER_VERSION
-    try:
-        _CN.PARSER_VERSION = "changed"
-        run()
-    finally:
-        _CN.PARSER_VERSION = saved
-    assert calls == [_CN.FR_API, _IPPS_DOC["body_html_url"]]                      # new extraction rules: re-read
-    cache["docs"]["2020-00001"] = {"publication_date": "2020-01-01", "sig": "x", "parser": "x", "items": []}
-    run()
-    assert "2020-00001" not in cache["docs"]                                       # older than every window: pruned
-
-
-def test_fr_cache_lives_in_private_storage_or_local_data_never_the_site():
-    saved = (build.ROOT, build.DOCS)
-    root = Path(tempfile.mkdtemp())
-    try:
-        build.ROOT, build.DOCS = root, root / "docs"
-        cache, sha, before = build.load_fr_cache(None)
-        assert cache == {} and sha is None
-        cache.setdefault("docs", {})["2026-00001"] = {"sig": "s", "parser": "p", "items": [], "bytes": 5,
-                                                     "publication_date": "2026-08-04"}
-        assert build.save_fr_cache(cache, None, sha, before) == "written (local)"
-        assert (root / "data" / "fr-cache.json").exists() and not (root / "docs").exists()
-        again, _, before2 = build.load_fr_cache(None)
-        assert again == cache
-        assert build.save_fr_cache(again, None, None, before2) == "unchanged"
-    finally:
-        build.ROOT, build.DOCS = saved
 
 
 def test_reported_consultation_is_news_commentary_not_other():

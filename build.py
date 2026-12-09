@@ -17,7 +17,6 @@ from urllib.parse import urljoin
 import feedparser, requests, yaml
 from bs4 import BeautifulSoup
 
-import payer_sources   # G4 (2026-12-08): native CMS payment rules (Federal Register) + Medicare Coverage Database
 try:
     from bs4 import MarkupResemblesLocatorWarning
     import warnings
@@ -269,8 +268,8 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # 2.65: (2026-12-08 G2) NHS England's own channel is typed "HTA / payer" (payer / commissioner) and counted as a
 #       payer body, so its own coverage / procurement items can be coverage_or_payment_change / adoption_procurement.
 #       DHSC stays "Other". The feed-log has no NHS England row, so no logged materiality changes; gold unchanged.
-# 2.66: (2026-12-08 G4) native CMS sources (payer_sources.py): IPPS / OPPS / PFS rule sections from the Federal
-#       Register and Medicare Coverage Database NCDs / LCDs, pre-filtered for AI. Their evidence type comes from
+# 2.66: (2026-12-08 G4) native payer sources (a private extension since 2026-12-09): official payer rule sections
+#       and coverage determinations, pre-filtered at source. Their evidence type comes from
 #       provenance: a PROPOSED rule is "Consultation / policy" (materiality other, never a payment change); a final
 #       rule / NCD / LCD is "Payment / coverage". Materiality: Consultation / policy -> other (no existing item had
 #       that type with a decision type, so no existing output changes). News reports of a native decision link to it.
@@ -2254,90 +2253,72 @@ def log_history(items, terms, token=None, health=None, o=None):
 
 
 # ── Prospective evidence corpus (schema 2) ───────────────────────────────────────────────────────
-# ---- Federal Register full-text cache (H3) -----------------------------------------------------------------------
-# payer_sources re-lists the same 1-3 CMS rules (2-8 MB of full text each) on every run of a 60-day window. The extraction
-# of each rule is cached by FR document number with the signature of its API metadata and the parser version, in
-# private storage (fr-cache.json next to the feed-log) or, without a token, in the local data/ folder (gitignored).
-# It is never written to docs/ (the public site). Losing it only costs one re-download.
-FR_CACHE_FILE = "fr-cache.json"
+# ---- Private extensions (optional; 2026-12-09) -----------------------------------------------------------------
+# Some extraction logic is kept in a private repository and loaded at build time, if available, through this hook.
+# PRIVATE_EXTENSIONS_DIR names a folder holding an `extractors` package (a local checkout of the private repo, or the
+# CI step's sparse checkout outside docs/). Contract v1: API_VERSION = 1, SOURCE_GROUPS (the configuration groups it
+# handles), fetch(cfg, ctx) -> (items, dead, stats) returning plain items, and optionally link_news(items, is_news).
+# Without it those configuration groups are skipped with a neutral notice. Nothing from the extension is copied into
+# docs/ and its stats are never printed (the Actions log is public).
+PRIVATE_EXT_ENV = "PRIVATE_EXTENSIONS_DIR"
+PRIVATE_EXT_API = 1
+_PRIVATE_EXT = None
 
 
-# ---- FDA AI-enabled device list (decision 1, 2026-12-08) -----------------------------------------------------------
-# The FDA's public list of AI-enabled devices, captured from its page (CSV link) and kept in private storage
-# (fda-ai-devices.json) or, without a token, the local data/ folder; refreshed when the capture is 7+ days old. A failed
-# refresh keeps the last capture. It decides only one thing: whether a CMS technology described ONLY as algorithm-based
-# counts as AI (its product name must be on the list; see payer_sources.fda_match). Never written to docs/.
-FDA_AI_FILE = "fda-ai-devices.json"
-FDA_AI_REFRESH_DAYS = 7
-
-
-def load_fda_ai_list(token, get=None, today=None):
-    """(capture, status): capture = {page, csv_url, retrieved_at, n, rows} (empty dict if none was ever captured)."""
-    today = today or datetime.now(timezone.utc).date()
-    text, sha = private_get(FDA_AI_FILE, token)
-    path = ROOT / "data" / FDA_AI_FILE
-    if text is None and not token and path.exists():
-        text = path.read_text(encoding="utf-8")
+def load_private_extensions(path=None):
+    """(module or None, status). Never raises: a broken or incompatible extension is reported and not used."""
+    path = path or os.environ.get(PRIVATE_EXT_ENV, "")
+    if not path:
+        return None, "not configured"
+    init = Path(path) / "extractors" / "__init__.py"
+    if not init.exists():
+        return None, "not found"
     try:
-        cap = json.loads(text) if text else {}
-    except json.JSONDecodeError:
-        cap = {}
-    cap = cap if isinstance(cap, dict) else {}
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("private_extractors", init,
+                                                      submodule_search_locations=[str(init.parent)])
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["private_extractors"] = mod
+        spec.loader.exec_module(mod)
+    except Exception as e:                           # never fatal; the type only (no paths or messages)
+        sys.modules.pop("private_extractors", None)
+        return None, f"failed to load ({type(e).__name__})"
+    if getattr(mod, "API_VERSION", None) != PRIVATE_EXT_API or not callable(getattr(mod, "fetch", None)):
+        return None, "incompatible"
+    return mod, f"loaded (contract v{PRIVATE_EXT_API})"
+
+
+def private_groups(ext=None):
+    """The configuration groups handled by the extension (or, without it, those a private extension would handle)."""
+    return tuple(getattr(ext, "SOURCE_GROUPS", None) or PRIVATE_SOURCE_GROUPS)
+
+
+# configuration groups that only a private extension can read (config keys only; no rules)
+PRIVATE_SOURCE_GROUPS = ("cms_payment_rules", "cms_coverage_database")
+
+
+def run_private_extensions(ext, cfg, lookback_days, token=None):
+    """(items, dead, notice). With no extension: no items, and the notice says how many configured sources were
+    skipped (the caller drops those groups from the configuration, so nothing reports them as silent)."""
+    n_cfg = sum(len(cfg.get(g) or []) for g in private_groups(ext))
+    if ext is None:
+        return [], [], (f"private extensions not available: {n_cfg} configured source(s) skipped" if n_cfg
+                        else "private extensions not available")
+    ctx = {"lookback_days": lookback_days, "ua": UA, "token": token, "private_get": private_get,
+           "private_put": private_put, "data_dir": str(ROOT / "data")}
     try:
-        age = (today - datetime.strptime(cap.get("retrieved_at", ""), "%Y-%m-%d").date()).days
-    except ValueError:
-        age = None
-    if age is not None and 0 <= age < FDA_AI_REFRESH_DAYS and cap.get("rows"):
-        return cap, f"cached ({len(cap['rows'])} devices, captured {cap['retrieved_at']})"
-    rows, csv_url, err = payer_sources.fetch_fda_ai_list(get=get, ua=UA, sleep=0 if get else 1.0)
-    if err:
-        return cap, (f"refresh failed ({err}); using the capture of {cap['retrieved_at']}" if cap.get("rows")
-                     else f"refresh failed ({err}); no capture: algorithm-only CMS items are dropped")
-    cap = {"page": payer_sources.FDA_AI_PAGE, "csv_url": csv_url, "retrieved_at": today.isoformat(), "n": len(rows),
-           "rows": rows}
-    out = json.dumps(cap, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    if token:
-        private_put(FDA_AI_FILE, out, token, sha, f"fda-ai-devices {today.isoformat()} ({len(rows)} devices)")
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(out, encoding="utf-8")
-    return cap, f"refreshed ({len(rows)} devices)"
+        items, dead, _stats = ext.fetch(cfg, ctx)
+    except Exception as e:
+        ci_annotate("warning", "Private extension", f"fetch raised {type(e).__name__}")
+        return [], [], f"private extensions failed ({type(e).__name__}); {n_cfg} configured source(s) skipped"
+    return list(items or []), list(dead or []), f"private extensions: {len(items or [])} items"
 
 
-def load_fr_cache(token):
-    """(cache dict, sha, text as loaded) from private storage, else the local data/ copy, else empty."""
-    text, sha = private_get(FR_CACHE_FILE, token)
-    path = ROOT / "data" / FR_CACHE_FILE
-    if text is None and not token and path.exists():
-        text = path.read_text(encoding="utf-8")
-    try:
-        cache = json.loads(text) if text else {}
-    except json.JSONDecodeError:
-        cache = {}
-    return (cache if isinstance(cache, dict) else {}), sha, text
-
-
-def _fr_cache_text(cache):
-    return json.dumps(cache, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-
-
-def save_fr_cache(cache, token, sha, before):
-    """Write the cache back only when it changed. Never fatal: a failed write costs one re-download next run."""
-    out = _fr_cache_text(cache)
-    if before is not None:
-        try:
-            if _fr_cache_text(json.loads(before)) == out:
-                return "unchanged"
-        except json.JSONDecodeError:
-            pass
-    if token:
-        ok = private_put(FR_CACHE_FILE, out, token, sha,
-                         f"fr-cache {datetime.now(timezone.utc).strftime('%Y-%m-%d')} ({len(cache.get('docs', {}))} rules)")
-        return "written (private)" if ok else "write failed"
-    path = ROOT / "data" / FR_CACHE_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(out, encoding="utf-8")
-    return "written (local)"
+def drop_private_groups(cfg, ext):
+    """Without the extension, the groups it would read are left out of the configuration for this build."""
+    if ext is not None:
+        return cfg
+    return {k: v for k, v in cfg.items() if k not in private_groups(None)}
 
 
 # feed-log.jsonl is the DURABLE, item-level prospective dataset — not a rolling view. Each published item
@@ -3183,10 +3164,11 @@ def _classify_core(i):
     t = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
     ti = i.get("title", "").lower().replace("-", " ")   # title only — summaries are promo teasers
     if i.get("native_payer"):
-        # G4 (2.66): a native CMS item's type comes from its provenance, never from words in its (templated) text:
-        # a PROPOSED rule is a consultation (never a payment change); a final rule / NCD / LCD is a payment decision
-        if i.get("fr_doc_type") == "proposed" or i.get("fr_section_kind") == "comment_solicitation":
-            return "Consultation / policy", "Policy signal"     # a comment solicitation, even in a final rule
+        # G4 (2.66): a native payer item's type comes from its provenance, never from words in its (templated) text:
+        # a proposal (or a comment solicitation) is a consultation, never a payment change; a decision is a payment
+        # decision. `decision_status` is set by the private extension that produced the item.
+        if i.get("decision_status") == "proposal":
+            return "Consultation / policy", "Policy signal"
         return "Payment / coverage", "Policy signal"
     if _LITIGATION_RE.search(ti):
         # cross-cutting signal — a court case about coverage/regulation is NOT itself a coverage or
@@ -3774,10 +3756,14 @@ def overview_stats(items):
     }
 
 
-def link_native_items(items):
-    """G4: link each news report (Google News or trade press) of a native CMS decision to the native item
-    (payer_sources.link_native_news): the news item gets native_ref and never leads the featured slot."""
-    return payer_sources.link_native_news(
+def link_native_items(items, ext=None):
+    """G4: link each news report (Google News or trade press) of a native payer decision to the native item, through
+    the private extension's link_news (if loaded): the news item gets native_ref and never leads the featured slot.
+    Without the extension there are no native items, so nothing is linked."""
+    ext = ext if ext is not None else _PRIVATE_EXT
+    if ext is None or not hasattr(ext, "link_news"):
+        return items
+    return ext.link_news(
         items, is_news=lambda i: bool(i.get("gnews") or "news.google.com" in (i.get("url") or "")
                                       or (i.get("stype") or source_type(i)) == "Industry press"))
 
@@ -3971,13 +3957,13 @@ RANKING_RULES_HTML = f"""<div class="sec" id="ranking">How ranking works</div>
 
 
 # K1 (2026-12-09): the front page (Top updates + featured story) shows at most ONE entry per source document.
-# The AI items of one Federal Register rule (CMS native items share `fr_document`) become one grouped entry;
+# The items of one source document (items sharing `doc_id`, e.g. the sections of one payer rule) become one entry;
 # every other item is its own document. Top updates also takes at most TOP_PER_SOURCE of its entries from one source.
 
 
 def doc_key(i):
     """The source document an item comes from, when several items can share one (a Federal Register rule)."""
-    return ("fr", i["fr_document"]) if i.get("fr_document") else ("item", i.get("id"))
+    return ("doc", i["doc_id"]) if i.get("doc_id") else ("item", i.get("id"))
 
 
 def doc_groups(items):
@@ -3989,13 +3975,12 @@ def doc_groups(items):
 
 
 def doc_group_title(members):
-    """'CMS CY2027 OPPS final rule: payment decisions for 4 AI technologies' — the rule's label (the part of
-    a member title before ': '), then what the items are; NTAP items say NTAP, proposed rules say proposals."""
+    """'<document label>: <noun> for N AI technologies'. The label and noun come from the items (`doc_label`,
+    `doc_group_noun`; when members differ, `doc_group_noun_mixed`), set by the extension that produced them."""
     m0 = members[0]
-    prefix = m0.get("title", "").split(": ", 1)[0]
-    ntap = all((m.get("fr_item_kind") or "ntap") == "ntap" for m in members)
-    proposed = m0.get("fr_doc_type") == "proposed"
-    noun = ("NTAP " if ntap else "payment ") + ("proposals" if proposed else "decisions")
+    prefix = m0.get("doc_label") or m0.get("title", "").split(": ", 1)[0]
+    nouns = {m.get("doc_group_noun") or "decisions" for m in members}
+    noun = nouns.pop() if len(nouns) == 1 else (m0.get("doc_group_noun_mixed") or "decisions")
     return f"{prefix}: {noun} for {len(members)} AI technologies"
 
 
@@ -4010,7 +3995,7 @@ def front_entry(members, score=None):
         return {**base, "group": False, "title": best.get("title", ""), "url": link_url(best), "term": ""}
     return {**base, "group": True, "title": doc_group_title(members),
             "url": (best.get("url") or "").split("#", 1)[0],
-            "term": best.get("title", "").split(": ", 1)[0] + ":"}
+            "term": (best.get("doc_label") or best.get("title", "").split(": ", 1)[0]) + ":"}
 
 
 def select_top_updates(items, n=TOP_N, per_source=TOP_PER_SOURCE, today=None, score=None):
@@ -6610,6 +6595,11 @@ def main():
     token = os.environ.get("PRIVATE_DATA_TOKEN")  # private-repo access (source config + history)
 
     cfg = load_feeds_config(token)
+    global _PRIVATE_EXT
+    _PRIVATE_EXT, _px_status = load_private_extensions()
+    print(f"private extensions: {_px_status}")
+    _cfg_all = cfg
+    cfg = drop_private_groups(cfg, _PRIVATE_EXT)      # without them, their groups are skipped (notice below)
     st = cfg["settings"]
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=st["lookback_days"])   # default window; arXiv uses it directly
@@ -6633,26 +6623,10 @@ def main():
     items += fr; dead += d6
     print(f"  {len(fr)} documents")
 
-    print("fetching CMS payment rules (Federal Register)…")
-    fda_cap, fda_status = load_fda_ai_list(token) if cfg.get("cms_payment_rules") else ({}, "not needed")
-    print(f"  FDA AI-enabled device list: {fda_status}")
-    if fda_status.startswith("refresh failed"):
-        ci_annotate("warning", "FDA AI device list", fda_status)
-    fr_cache, fr_sha, fr_before = load_fr_cache(token)
-    frs = {}
-    cr, d9 = payer_sources.fetch_cms_payment_rules(cfg.get("cms_payment_rules", []), st["lookback_days"], ua=UA,
-                                                cache=fr_cache, stats=frs,
-                                                fda=payer_sources.fda_index(fda_cap.get("rows") or []) or None)
-    items += cr; dead += d9
-    fr_saved = save_fr_cache(fr_cache, token, fr_sha, fr_before) if frs.get("listed") or fr_before else "unchanged"
-    print(f"  {len(cr)} rule sections from {frs.get('listed', 0)} rules: {frs.get('downloaded', 0)} downloaded "
-          f"({frs.get('bytes', 0) / 1e6:.1f} MB), {frs.get('cached', 0)} from cache; cache {fr_saved}; "
-          f"algorithm-only: {frs.get('algorithm_kept', 0)} on the FDA AI list, {frs.get('algorithm_dropped', 0)} not")
-
-    print("fetching Medicare Coverage Database…")
-    mc, d10 = payer_sources.fetch_medicare_coverage(cfg.get("cms_coverage_database", []), st["lookback_days"], ua=UA)
-    items += mc; dead += d10
-    print(f"  {len(mc)} coverage determinations")
+    print("running private extensions…")
+    px, d9, px_note = run_private_extensions(_PRIVATE_EXT, _cfg_all, st["lookback_days"], token)
+    items += px; dead += d9
+    print(f"  {px_note}")
 
     print("fetching openFDA device authorisations…")
     of, d7 = fetch_openfda(cfg.get("openfda"), st["lookback_days"])
