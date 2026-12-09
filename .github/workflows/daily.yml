@@ -86,7 +86,9 @@ jobs:
           repository: ${{ secrets.PRIVATE_REPO }}
           token: ${{ secrets.COVERAGE_TOKEN }}
           path: .private-ext
-          sparse-checkout: extractors
+          sparse-checkout: |
+            extractors/
+          sparse-checkout-cone-mode: false   # only extractors/ (cone mode would add every root-level file)
           persist-credentials: false
 
       - name: Build the feed
