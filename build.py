@@ -5813,6 +5813,32 @@ def overtime_html(history):
     )
 
 
+PRECISION_REPORT_URL = "https://github.com/asarmah123/ai-health-evidence-monitor/blob/main/precision_report.md"
+
+
+def fresh_accuracy_line(templates=None, rolling=None):
+    """2026-12-10: the Methodology accuracy line, from the same data as precision_report.md (run_precision's
+    pooled human-reviewed fresh samples, Wilson 95% range, latest review date). "" when there is no sample."""
+    import glob
+    try:
+        import run_precision as rp
+    except ImportError:
+        return ""
+    here = Path(__file__).resolve().parent
+    if templates is None:
+        templates = glob.glob(str(here / "review_template*.json"))
+    if rolling is None:
+        rolling = rp._load(str(here / "classification_gold_rolling.json")) or []
+    rows, per = rp.human_verdicts(templates, rolling)
+    n, k = len(rows), sum(1 for _u, v in rows if v == "ok")
+    dates = sorted(d for s in per.values() for d in s["reviewed"])
+    if not n or not dates:
+        return ""
+    lo, hi = rp.wilson(k, n)
+    return (f"Classification accuracy is checked against human-reviewed samples; latest: {100*k/n:.0f}% "
+            f"({100*lo:.0f}–{100*hi:.0f}%), sample of {dates[-1]}.")
+
+
 def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", health=None, o=None, history=None, show_coverage=True, analysis_extra="", n_jurisdictions=None, built_iso=None):
     order = {t: n for n, t in enumerate(TIERS)}
     # dated items first (newest first); undated ("") sort naturally to the bottom
@@ -5870,6 +5896,10 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
             built_iso = datetime.strptime(built, "%d %b %Y %H:%M UTC").strftime("%Y-%m-%dT%H:%M:00Z")
         except (ValueError, TypeError):
             built_iso = ""
+
+    _acc = fresh_accuracy_line()
+    _acc_html = (f'<div class="abt">{html.escape(_acc)} <a href="{PRECISION_REPORT_URL}">Precision report →</a></div>'
+                 if _acc else "")
 
     # fresh, stateless build-status object baked into the page each run
     undated = sum(1 for i in items if not i.get("date"))
@@ -6098,6 +6128,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <div class="parrow">↓</div>
     <div class="pstep"><div class="pstep-n">5</div><div class="pstep-b"><div class="pstep-t">Publish</div><div class="pstep-d">Rebuilt automatically every morning as a static site.</div></div></div>
   </div>
+  {_acc_html}
   <div class="sec">What we monitor</div>
   <div class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</div>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
