@@ -4951,6 +4951,50 @@ def test_front_page_penalises_items_published_more_than_14_days_ago_only_on_the_
     assert 'data-goto="sources" data-anchor="ranking">How ranking works' in home
 
 
+def test_rss_feeds_apply_the_front_page_rules():
+    # 2026-12-10: feed.xml and the topic feeds rank like Top updates: one entry per source document (grouped entry,
+    # linking to the document), at most 2 of the first 5 from one source, and the >14-day front-page penalty.
+    import datetime as _dt
+    import re as _re
+    from collections import Counter as _C
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    d = lambda n: (today - _dt.timedelta(days=n)).isoformat()
+    items = _k_items(today)
+    old = {"id": "k-old", "source": "FDA — AI device authorisations", "layer": "regulation", "tier": "daily",
+           "url": "https://www.accessdata.fda.gov/x?ID=KOLD", "title": "FDA 510(k) cleared: OldScan AI", "summary": "",
+           "date": d(30)}
+    new = {"id": "k-new", "source": "NICE — news", "layer": "access", "tier": "weekly", "date": d(1),
+           "url": "https://www.nice.org.uk/news/k-new", "title": "NICE recommends AI software for stroke triage",
+           "summary": "early value assessment; reimbursement"}
+    items += [old, new]
+    for i in items:
+        i.setdefault("topics", []).append("ntap-activity" if i.get("doc_id") else "fda-ai-authorisations")
+        i["topics"].append("regulatory-activity")
+    assert build.rank_score(old)[0] > build.rank_score(new)[0]
+    ents = build.rss_entries(items, today=today)
+    assert len(ents) == len(items) - 3                                  # 4 rule items -> 1 entry
+    first5 = ents[:5]
+    assert max(_C(e["source"] for e in first5).values()) <= 2, [e["source"] for e in first5]
+    assert [e["lead"]["id"] for e in ents].index("k-new") < [e["lead"]["id"] for e in ents].index("k-old")
+    ids = [m["id"] for e in ents for m in e["items"]]
+    assert sorted(ids) == sorted(i["id"] for i in items)                # nothing dropped, nothing twice
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_rss(items)
+        build.write_topic_feeds(items)
+        for name in ("feed.xml", "feed-regulatory-activity.xml"):
+            xml = (build.DOCS / name).read_text(encoding="utf-8")
+            titles = _re.findall(r"<item><title>(.*?)</title>", xml)
+            assert titles.count("CMS CY2027 OPPS final rule: payment decisions for 4 AI technologies") == 1, name
+            assert not [t for t in titles if "Tech0 AI System" in t], name
+            assert f"<link>{_K_DOC}</link>" in xml, name
+            assert titles.index("NICE recommends AI software for stroke triage") < titles.index(
+                "FDA 510(k) cleared: OldScan AI"), name
+    finally:
+        build.DOCS = saved
+
+
 def _k3_log(rows):
     import json as _j
     return "\n".join(_j.dumps({"schema": 3, "id": i, "source": s, "first_detected": fd, "title": i, "url": i})
