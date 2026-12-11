@@ -1,0 +1,21 @@
+{
+ "_comment": [
+  "Items added to the next weekly review sample, whatever build they were seen in. Remove an entry",
+  "once it has been reviewed. Template only: no rule reads this file."
+ ],
+ "items": [
+  {
+   "id": "3debda60719a",
+   "title": "UK commission proposes new healthcare AI regulations",
+   "source": "MobiHealthNews",
+   "feed": "MobiHealthNews",
+   "url": "https://news.google.com/rss/articles/CBMikgFBVV95cUxQblVZM1N5U3lzLUJMQjJ3M3VnUFVYT21RZGc0RmJPcHVVRVpNNkF0UjVlNmFtMEYzanUtZ01JM2I4OGlBTFR4QWRIZlpaWlFRdzJnUERWYzkzcUZXOS1fa25YcUNyakl4M090UFMtbUF4R0NHQk1ZYzFnMjFHdDdQTGFxZXEwNG9iWG9qZVNKVTNxUQ?oc=5",
+   "via_gnews": "yes",
+   "stage": "industry",
+   "source_type": "Industry press",
+   "evidence_type": "Industry news",
+   "evidence_strength": "Market signal",
+   "note": "check stage"
+  }
+ ]
+}

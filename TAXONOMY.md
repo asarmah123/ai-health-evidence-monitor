@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.70**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.71**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and lifecycle signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -12,14 +12,14 @@ issue — the rules improve by being argued with.
 
 ## 1. Evidence stage (`stage`)
 
-The six-stage lifecycle an AI technology moves through. Each item is assigned exactly one stage.
+Six interconnected evidence and decision domains that technologies may encounter at different stages of development and adoption. These dimensions interact, overlap, and are not all required for every technology. Each item is assigned exactly one stage. For display only, the site groups the stages into **evidence generation** (research, clinical), **institutional assessment** (regulatory; HEOR, HTA & value), **routes to adoption** (market access: coverage, reimbursement, procurement, commissioning) and **market context** (industry). HEOR, HTA & value is shown once, under institutional assessment, because value evidence and HTA outputs are classified together.
 
 | Stage | Question it answers | What belongs here |
 |---|---|---|
 | **Research & evidence** (`research`) | *Can AI do this?* | Frontier AI models, methods, benchmarks and evaluation techniques directly relevant to healthcare/biomedical AI. Generic AI with no material biomedical focus is excluded. |
 | **Clinical evidence & trials** (`clinical`) | *Does it work in patients?* | Clinical studies, trials and real-world evaluations of AI performance, safety or effectiveness in healthcare. |
-| **Regulatory, safety & authorisation** (`regulation`) | *Can it be safely deployed and authorised?* | Regulatory guidance, AI-governance and safety expectations, and AI-enabled medical-device authorisations. |
-| **HEOR, HTA & value** (`heor`) | *How is the value assessed?* | Health technology assessment, health economics, cost-effectiveness, budget impact and value frameworks. |
+| **Regulatory, safety & authorisation** (`regulation`) | *What requirements, expectations and authorisations apply?* | Regulatory, safety and governance developments: regulatory guidance, AI-governance and safety expectations, and AI-enabled medical-device authorisations. Guidance and consultations are not authorisations; an authorisation is a formal regulatory determination. |
+| **HEOR, HTA & value** (`heor`) | *How is the clinical, economic and broader healthcare value assessed, and how can it inform adoption and funding decisions?* | Health technology assessment, health economics, cost-effectiveness, budget impact and value frameworks. |
 | **Market access, reimbursement & coverage** (`access`) | *How does it reach practice?* | Coverage decisions, reimbursement policy, procurement/commissioning and payer guidance. |
 | **Industry, investment & partnerships** (`industry`) | *Who is doing business?* | Commercial strategy, investment/M&A, partnerships, product launches and enterprise adoption involving a commercial actor. |
 
@@ -27,6 +27,8 @@ A precision-refinement pipeline corrects boundary cases after the first-pass sta
 News/VC/commercial item never sits in an evidence stage; a regulator/HTA body's *safe-AI-adoption*
 plan routes to Regulation; a policy/opinion "review" is treated as commentary and excluded; and
 out-of-scope items (pharmaceutical drug approvals, veterinary/agriculture/materials science) are dropped.
+
+**Procurement has two perspectives.** *Provider procurement* — a hospital, health system or national purchaser decides to buy or implement a technology, or runs a tender — is **Market access** (materiality `adoption_procurement` when published by the purchasing body's own channel, 2.64). *Vendor-side commercial activity* — a company wins a contract, signs a distribution agreement or announces a partnership — is **Industry**.
 
 ---
 
@@ -82,9 +84,17 @@ a macro-region:
 
 ## 6. Body role
 
-Named bodies are split by the decision they make: **regulator** (gates market authorisation) ·
-**HTA / payer** (gates reimbursement) · **professional society** (sets standards, no binding
-decision). Matched by source and, for distinctive acronyms only, free text. NHS England's own channel counts as HTA / payer (England's payer / commissioner, 2.65); DHSC is
+Named bodies are split by their function (2.71): **regulator** (determines whether a regulated technology can be marketed for its intended use) · **HTA body** (assesses value; its recommendations inform decisions) · **payer / health system** (decides coverage, funding and purchasing) · **professional society** (sets standards, no binding
+decision).
+
+| Role | Bodies (* = both assessment and decision functions) |
+|---|---|
+| Regulator | FDA, EMA, MHRA, PMDA, NMPA, TGA, MFDS, HSA, CDSCO, SFDA, SAHPRA, BfArM*, MOHAP, Swissmedic, Health Canada, Fimea, ANVISA, COFEPRIS, ANMAT |
+| HTA body | NICE*, IQWiG, HAS, CADTH, PBAC, MSAC, NECA, HITAP, ACE, ICER, KCE, NCPE, HIQA, AOTMiT, RedETS, CONITEC*, Zorginstituut*, TLV*, NoMA* |
+| Payer / health system | CMS, NHS England, Chuikyo, NHSA, Amgros, G-BA*, HIRA*, AIFA* |
+| Professional society | ISPOR, HTAi, INAHTA |
+
+A body is shown under its main function. Per item, a coverage, payment or procurement change (materiality `coverage_or_payment_change` or `adoption_procurement`) counts a regulator — e.g. a DiGA directory listing — or a body with both functions as payer / health system, and an HTA recommendation (`formal_hta_recommendation`) counts a body with both functions as an HTA body. The source type of an official HTA or payer channel stays `HTA / payer` (shown as "HTA body or payer"); BfArM's own channel is typed Regulator. Ranking is unchanged. Matched by source and, for distinctive acronyms only, free text. NHS England's own channel counts as HTA / payer (England's payer / commissioner, 2.65); DHSC is
 government policy (source type Other), never a formal decision. Official payer rule documents (2.66) are HTA / payer, and final decisions are kept apart from proposals: a final decision is Payment / coverage; a proposal is Consultation / policy (materiality `proposed_decision`, 2.67), never a decision. A news report of the same decision links to the official item and never leads the featured slot.
 
 ---

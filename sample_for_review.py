@@ -50,6 +50,8 @@ def template_row(why, i, layer_map=None):
         "why_sampled": why,
         "boundary": why.startswith("boundary:"),          # was this flagged by the low-confidence queue?
         "verdict": "",                                     # reviewer fills: ok | wrong | ambiguous
+        "materiality": i.get("materiality", ""),           # what the item reports, as classified
+        "materiality_verdict": "",                         # reviewer fills: ok | wrong | ambiguous (materiality)
         "title": i.get("title", ""), "source": i.get("source", ""), "url": i.get("url", ""),
         # The two inputs the classifier needs to re-derive stage faithfully at promote/precision time.
         "declared_layer": declared, "declared_layer_source": src,
@@ -70,6 +72,8 @@ def main():
     ap.add_argument("--in", dest="inp", default="docs/data/feed-latest.json")
     ap.add_argument("--per-stratum", type=int, default=2, help="items sampled per stage×source_type cell")
     ap.add_argument("--out", default="review_template.json")
+    ap.add_argument("--queue", default="review_queue.json",
+                    help="items added to the sample whatever build they were seen in (template only)")
     ap.add_argument("--feeds", default="feeds.yaml",
                     help="private feeds config (optional) → each row's declared (pre-refiner) layer")
     a = ap.parse_args()
@@ -103,6 +107,12 @@ def main():
                                             layer=i.get("stage"), strength=i.get("evidence_strength")))
             if r:
                 _add(i, "boundary: " + "; ".join(r))
+
+    try:                                  # queued items: added to this sample, no rule reads them
+        for i in json.load(open(a.queue, encoding="utf-8")).get("items", []):
+            _add(i, "queued: " + str(i.get("note") or "review"))
+    except (OSError, ValueError):
+        pass
 
     template = {"_comment": ["Weekly review template. For each row, confirm or correct the expect_* fields",
                              "(they are PRE-FILLED with the classifier's current labels). Move corrected/",

@@ -157,7 +157,7 @@ def test_stage_and_breakdown_counts():
     assert o["layers"] == GOLDEN_LAYERS
     assert dict(o["macro"]) == GOLDEN_REGIONS
     assert dict(o["focus"]) == GOLDEN_CLINICAL
-    bodies = {n: c for role in ("regulator", "payer") for n, c in o["bodies"].get(role, [])}
+    bodies = build.flat_bodies(o["bodies"])
     assert bodies == GOLDEN_BODIES
 
 
@@ -338,7 +338,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION == "2.70"
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71")
 
 
 def test_relevance_gate():
@@ -1074,8 +1074,8 @@ def test_coverage_stub_is_inert():
 
 def test_overtime_section():
     """Phase-2 Over-time analytics: guarded below the minimum build count; above it,
-    renders both charts (Market activity + Evidence journey) with all six stage colours
-    and a reconciled commercial-stage share. Deterministic, no <script>."""
+    renders both charts (Market activity + Domain mix) with all six stage colours
+    and a reconciled decision-related share. Deterministic, no <script>."""
     few = [{"date": f"2026-07-0{i}", "total": 3,
             "layers": {"research": 1, "clinical": 1, "regulation": 1, "heor": 0, "access": 0, "industry": 0}}
            for i in range(1, 3)]
@@ -1087,12 +1087,55 @@ def test_overtime_section():
              "layers": {"research": 1, "clinical": 1, "regulation": 1, "heor": 1, "access": 1, "industry": 1}}
             for d in range(1, 7)]
     out = build.overtime_html(many)
-    assert "Daily evidence volume" in out and "Evidence journey" in out
+    assert "Daily evidence volume" in out and "Domain mix" in out
     assert out.count("<svg") == 2
     assert "<script" not in out
     for hexcol in build.STAGE_COLOR.values():
         assert hexcol in out, f"missing stage colour {hexcol}"
-    assert "33%" in out                    # commercial share = (regulation+access)/total = 2/6
+    assert "33%" in out                    # decision-related share = (regulation+access)/total = 2/6
+    assert "Formal decisions:" not in out  # rows logged before materiality was recorded: no formal share shown
+    many[-1]["materiality"] = {"formal_regulatory_decision": 1, "coverage_or_payment_change": 0, "new_evidence": 2}
+    out = build.overtime_html(many)
+    assert "Formal decisions: <b>17%</b> of items · decision-related activity: <b>33%</b>" in out    # 1/6, 2/6
+
+
+def test_formal_decision_tiles_count_materiality_not_stage():
+    # the Formal decisions tiles and the decision-related activity table count what an item reports
+    # (materiality), and zeros are shown as they are
+    items, o = _pipeline()
+    from collections import Counter
+    import html
+    want = Counter(build.materiality(i) for i in items)
+    assert dict(o["materiality"]) == dict(want)
+    for k in build.DECISION_STAGES:
+        act, mats = o["decision_activity"][k]
+        assert act == o["layers"][k] and sum(mats.values()) == act
+    home, analysis = build.overview_html(items, None, o, [], "")
+    for k, label in build.DECISION_COUNTS:
+        assert html.escape(label) in analysis
+    for k in build.FORMAL_DECISIONS:
+        lbl = dict(build.DECISION_COUNTS)[k]
+        assert f'<div class="tl">{lbl}</div><div class="tv">{o["materiality"].get(k, 0)}</div>' in analysis
+    assert "Decision-related activity" in analysis and "<td>0</td>" in analysis
+    for name, _hint, ks in build.DIMENSIONS:              # stages grouped into the three dimensions + market context
+        assert html.escape(name) in home and html.escape(name) in analysis
+    assert sorted(k for _n, _h, ks in build.DIMENSIONS for k in ks) == sorted(build.LAYERS)
+
+
+def test_review_template_asks_for_a_materiality_verdict(tmp_path):
+    import sample_for_review as sfr
+    row = sfr.template_row("stratum", {"title": "t", "feed": "F", "stage": "access", "materiality": "proposed_decision"})
+    assert row["materiality_verdict"] == "" and row["materiality"] == "proposed_decision"
+    assert build.fresh_materiality_line([]).startswith("Not yet measured")
+    t = tmp_path / "review_template_x.json"
+    import json
+    t.write_text(json.dumps({"items": [
+        {"reviewed_on": "2026-12-11", "reviewer": "r1", "materiality_verdict": "ok"},
+        {"reviewed_on": "2026-12-11", "reviewer": "r1", "materiality_verdict": "wrong"},
+        {"reviewed_on": "2026-12-11", "reviewer": "machine-draft", "materiality_verdict": "ok"},
+        {"reviewed_on": "", "reviewer": "r1", "materiality_verdict": "ok"}]}), encoding="utf-8")
+    line = build.fresh_materiality_line([str(t)])
+    assert line.startswith("Checked against human-reviewed samples; latest: 50% (") and "sample of 2026-12-11" in line
 
 
 def test_history_reset():
@@ -4330,7 +4373,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4953,12 +4996,23 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     import html as _h
     import re as _re
     w = {"W1": build.W1_WHAT, "W2a": build.W2_TITLE, "W2b": build.W2_NOTE, "W3": build.W3_JOURNEY,
-         "W4": build.W4_COVERAGE}
+         "W3n": build.W3_NOTE, "W4": build.W4_COVERAGE, "roles": build.ROLES_NOTE,
+         "performance": build.PERFORMANCE_NOTE, "heor-placement": build.HEOR_PLACEMENT_NOTE,
+         "regulatory": build.LAYER_NAV["regulation"][1], "heor": build.LAYER_NAV["heor"][1]}
     assert len(build.W5_SHORT) <= 300
     page = _render_full_page()
     for k, v in w.items():
         assert _h.escape(v, quote=False) in page or v in page, k
     assert page.count(build.W3_JOURNEY) >= 2                          # home strip and Analysis journey
+    assert page.count(build.ROLES_NOTE) >= 2                          # About and Methodology
+    assert build.LAYER_NAV["regulation"][1].startswith("Regulatory, safety and governance developments — what "
+                                                       "requirements, expectations and authorisations apply")
+    assert "Guidance and consultations are not authorisations" in build.LAYER_NAV["regulation"][1]
+    assert build.LAYER_NAV["heor"][1].startswith("How is the clinical, economic and broader healthcare value of AI "
+                                                 "technologies assessed, and how can this evidence inform adoption")
+    for perf in ("Classification accuracy.", "Decision identification (materiality).", "Source coverage.",
+                 "recall measurement is exploratory"):
+        assert perf in page, perf
     assert page.count("Evidence to decisions") >= 2                   # panel heading and Browse-by-stage group
     assert build.ACCESS_MECHANISMS in build.LAYER_NAV["access"][1]   # market access category definition
     for prop in ('name="description"', 'property="og:description"'):
@@ -4976,13 +5030,16 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     readme = (_ROOT / "README.md").read_text(encoding="utf-8")
     assert build.W1_WHAT in readme
     docs = {"site": page, "rss": rss, "README.md": readme}
-    for name in ("SOURCES.md", "TAXONOMY.md"):
+    for name in ("SOURCES.md", "TAXONOMY.md", "EVALUATION.md"):
         docs[name] = (_ROOT / name).read_text(encoding="utf-8")
+    assert build.W3_JOURNEY in docs["TAXONOMY.md"] and build.PERFORMANCE_NOTE in docs["EVALUATION.md"]
     for name, text in docs.items():
         low = _h.unescape(text).lower()
         for phrase in ("can it be sold", "will it be paid", "two gates", "commercial gates", "two adoption questions",
                        "commercial pathway", "rather than payment", "bought directly", "instead of reimbursement",
-                       "alternative to reimbursement"):
+                       "alternative to reimbursement", "gates reimbursement", "gate reimbursement",
+                       "lifecycle an ai technology moves through", "assessed and paid for",
+                       "safely deployed and authorised", "payment decisions"):
             assert phrase not in low, (name, phrase)
 
 
@@ -5019,7 +5076,9 @@ def test_methodology_states_fresh_sample_accuracy_from_the_precision_data():
     assert build.fresh_accuracy_line() == want
     page = _render_page()
     meth = page.split("How the monitor is built", 1)[1].split('<div class="sec">What we monitor', 1)[0]
-    assert want in meth and "precision_report.md" in meth
+    # shown as the first of three performance dimensions, under its own label
+    assert "<b>Classification accuracy.</b> " + want.replace("Classification accuracy is checked", "Checked", 1) in meth
+    assert "precision_report.md" in meth
     # the report states the same figures
     rep = (_ROOT / "precision_report.md").read_text(encoding="utf-8")
     assert f"**{100*k/n:.0f}%**" in rep and f"{100*lo:.0f}–{100*hi:.0f}%" in rep and date in rep
@@ -5162,6 +5221,57 @@ def test_formal_regulatory_decision_excludes_strategies_reports_conferences_and_
     assert build.TAXONOMY_VERSION >= "2.69"
     tax = (_ROOT / "TAXONOMY.md").read_text(encoding="utf-8")
     assert "strategy documents" in tax
+
+
+def test_body_roles_split_hta_from_payer_with_a_per_item_rule():
+    # 2.71: main function per body; per item, a coverage / payment / procurement change counts a regulator or a body
+    # with both functions as payer / health system, and an HTA recommendation counts a dual body as an HTA body
+    R = build.BODY_ROLE
+    assert {b for b, r in R.items() if r == "hta"} == {
+        "NICE", "IQWiG", "HAS", "CADTH", "PBAC", "MSAC", "NECA", "HITAP", "ACE", "ICER", "KCE", "NCPE", "HIQA",
+        "AOTMiT", "RedETS", "CONITEC", "Zorginstituut", "TLV", "NoMA"}
+    assert {b for b, r in R.items() if r == "payer"} == {
+        "CMS", "NHS England", "Chuikyo", "NHSA", "Amgros", "G-BA", "HIRA", "AIFA"}
+    assert R["BfArM"] == "regulator" and "BfArM" in build.DUAL_ROLE_BODIES
+    f = build.body_role_for
+    assert f("BfArM", "coverage_or_payment_change") == "payer"           # e.g. a DiGA directory listing
+    assert f("BfArM", "formal_regulatory_decision") == "regulator"
+    assert f("FDA", "adoption_procurement") == "payer"                    # regulator-main: same rule
+    assert f("NICE", "formal_hta_recommendation") == "hta" and f("NICE", "coverage_or_payment_change") == "payer"
+    assert f("G-BA", "formal_hta_recommendation") == "hta" and f("G-BA", "new_evidence") == "payer"
+    assert f("IQWiG", "coverage_or_payment_change") == "hta"              # single function: always its main role
+    assert f("CMS", "formal_hta_recommendation") == "payer"
+    assert build.source_type({"source": "BfArM", "url": "https://example.org/x"}) == "Regulator"
+    # ranking is unchanged: the same nine bodies earn the major-body points
+    assert build.MAJOR_BODIES == ("FDA", "CMS", "EMA", "NICE", "MHRA", "G-BA", "HAS", "CADTH", "PMDA")
+    bc = {"regulator": [("FDA", 2)], "hta": [("NICE", 1)], "payer": [("NICE", 2), ("CMS", 1)]}
+    assert build.flat_bodies(bc) == {"FDA": 2, "NICE": 3, "CMS": 1}
+    assert build.body_display_role(bc, "NICE") == "payer or health system"
+    items, o = _pipeline()
+    home, analysis = build.overview_html(items, None, o, [], "")
+    assert "HTA bodies" in analysis and "Payers &amp; health systems" in analysis and "HTA &amp; payers" not in analysis
+    page = _render_full_page()
+    assert ">HTA body or payer</option>" in page or 'value="HTA / payer"' not in page
+    for old in ("HTA / payer body", "HTA/payer body"):
+        assert old not in page
+
+
+def test_review_queue_items_join_the_next_sample(tmp_path, monkeypatch):
+    import json
+    import sample_for_review as sfr
+    q = json.loads((_ROOT / "review_queue.json").read_text(encoding="utf-8"))
+    assert [i["title"] for i in q["items"]] == ["UK commission proposes new healthcare AI regulations"]
+    feed = tmp_path / "feed.json"
+    feed.write_text(json.dumps({"items": [{"id": "a1", "title": "t", "stage": "clinical", "source_type": "Other",
+                                           "url": "https://example.org/a"}]}), encoding="utf-8")
+    out = tmp_path / "rt.json"
+    monkeypatch.setattr(sys, "argv", ["sample_for_review.py", "--in", str(feed), "--out", str(out),
+                                      "--queue", str(_ROOT / "review_queue.json"), "--feeds", str(tmp_path / "none")])
+    sfr.main()
+    rows = json.loads(out.read_text(encoding="utf-8"))["items"]
+    queued = [r for r in rows if r["why_sampled"].startswith("queued:")]
+    assert [r["title"] for r in queued] == ["UK commission proposes new healthcare AI regulations"]
+    assert queued[0]["expect_stage"] == "industry" and queued[0]["materiality_verdict"] == ""
 
 
 if __name__ == "__main__":
