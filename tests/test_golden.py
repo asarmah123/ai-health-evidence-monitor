@@ -4598,18 +4598,19 @@ def test_without_the_private_extension_its_groups_are_skipped_with_a_neutral_not
 
 
 def test_public_repo_carries_no_payer_extraction_rules():
-    # 2026-12-09 (Part B): the payer-document parsing, the AI threshold and the device-list gating live in the private
-    # repository; the public engine keeps the hook, generic item fields and configuration group names only
+    # the payer-document parsing, the AI threshold and the device-list gating live behind the optional private
+    # extension; the public engine keeps the hook, generic item fields and configuration group names only
+    import re as _re
     import subprocess
     tracked = subprocess.run(["git", "ls-files"], cwd=_ROOT, capture_output=True, text=True).stdout.split()
-    assert "payer_sources.py" not in tracked and not (_ROOT / "payer_sources.py").exists()
-    for f in ("cms_ipps_final_synthetic.html", "cms_opps_final_synthetic.html", "fda_ai_devices_page_synthetic.html",
-              "fda_ai_devices_synthetic.csv"):
-        assert not (_ROOT / "tests" / "fixtures" / f).exists(), f
+    assert {f for f in tracked if "/" not in f and f.endswith(".py")} == {
+        "build.py", "promote_reviews.py", "run_precision.py", "sample_for_review.py", "validate_build.py",
+        "verify_deploy.py"}
+    assert not [f for f in tracked if f.startswith("tests/fixtures/") and _re.search(r"_final_synthetic|fda_ai_devices", f)]
     # the full rule-term check lives in the private repository's tests (listing the terms here would publish them)
     for name in ("build.py", "validate_build.py", "run_precision.py", "sample_for_review.py", "promote_reviews.py"):
         text = (_ROOT / name).read_text(encoding="utf-8")
-        assert "payer_sources" not in text and "import extractors" not in text, name
+        assert not _re.search(r"(?m)^\s*(?:import|from)\s+(?:extractors|cms_\w+)\b", text), name
 
 
 def test_workflow_checks_out_private_extensions_outside_docs_for_the_build_step_only():
