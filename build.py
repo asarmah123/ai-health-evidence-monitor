@@ -283,7 +283,10 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # 2.69: (2026-12-10) formal_regulatory_decision excludes, judged on the title / summary at a regulator's own channel:
 #       strategy documents and commission / advisory reports (other), conference / agenda news (news_commentary) and
 #       medicines notices with no AI / software signal (other).
-TAXONOMY_VERSION = "2.69"
+# 2.70: (2026-12-11) relevance misses: sunscreen formulation / materials design is out of scope; a trial sponsor's
+#       name is not an AI signal; "diagnose failures" (software) is not a health signal; conference proceedings
+#       collections are dropped. Gate only: no classification rule changed.
+TAXONOMY_VERSION = "2.70"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -398,9 +401,9 @@ def private_get(path, token):
         except Exception as e:   # noqa: BLE001 — network layer raises many types (SSLError, ConnectionError…)
             last = e
             if attempt < 3:
-                print(f"! private_get {path}: {type(e).__name__} — retry {attempt + 1}/3", file=sys.stderr)
+                print(f"! private store read: {type(e).__name__} — retry {attempt + 1}/3", file=sys.stderr)
                 time.sleep(2 * (attempt + 1))
-    print(f"! private_get {path}: {type(last).__name__} (gave up after 4 tries)", file=sys.stderr)
+    print(f"! private store read: {type(last).__name__} (gave up after 4 tries)", file=sys.stderr)
     return None, None
 
 
@@ -452,7 +455,7 @@ def private_put(path, text, token, sha=None, msg=None, report=None):
         except Exception as e:   # noqa: BLE001 — network layer raises many types
             rep["error"] = type(e).__name__
             if attempt < _PUT_ATTEMPTS - 1:
-                print(f"! private_put {path}: {type(e).__name__} — retry {attempt + 1}/{_PUT_ATTEMPTS - 1}",
+                print(f"! private store write: {type(e).__name__} — retry {attempt + 1}/{_PUT_ATTEMPTS - 1}",
                       file=sys.stderr)
                 time.sleep(2 * (attempt + 1))
             continue
@@ -460,9 +463,9 @@ def private_put(path, text, token, sha=None, msg=None, report=None):
             rep.update({"ok": True, "error": None})
         else:                                  # sha conflict: never retried with a stale sha
             rep["error"] = res
-            print(f"! private_put {path}: {res}", file=sys.stderr)
+            print(f"! private store write: {res}", file=sys.stderr)
         return rep["ok"]
-    print(f"! private_put {path}: {rep['error']} (gave up after {_PUT_ATTEMPTS} attempts)", file=sys.stderr)
+    print(f"! private store write: {rep['error']} (gave up after {_PUT_ATTEMPTS} attempts)", file=sys.stderr)
     return rep["ok"]
 
 
@@ -599,8 +602,14 @@ _HEALTH_RE = re.compile(
     r"|dementia|depress|psycholog|wearable|epidemiolog|prognos|comorbid|readmission")
 
 
+# 2.70: "diagnose failures / bugs / errors" is software troubleshooting, not a health signal
+_SOFTWARE_DIAG_RE = re.compile(r"\bdiagnos\w*\s+(?:the\s+)?(?:failures?|bugs?|errors?|issues?|problems?|crash\w*"
+                               r"|outages?|incidents?|faults?)\b")
+
+
 def _health_relevant(title, summary=""):
     text = (title + " " + (summary or "")).lower().replace("-", " ")
+    text = _SOFTWARE_DIAG_RE.sub(" ", text)
     return _HEALTH_RE.search(text) is not None
 
 
@@ -699,6 +708,9 @@ _OUT_OF_SCOPE_RE = re.compile(
     # AI×HEOR queries on generic words (e.g. 'resource utilization', 'machine learning'). Now that
     # PubMed abstracts flow into the gate, these backstop terms catch the paper on its content.
     r"|sodium.ion|lithium.ion|\bcathode\b|\banode\b|polyanion|supercapacitor|perovskite|photovoltaic"
+    # 2.70: formulation / materials design of sunscreens (cosmetic materials science, not health AI)
+    r"|\bsunscreens?\b.{0,80}\b(?:formulation|engineering|materials?)\b"
+    r"|\b(?:formulation|engineering|materials?) of\b.{0,40}\bsunscreens?\b"
     r"|electrocatal|battery (cathode|anode|electrolyte|cell|material|storage|technolog)"
     r"|high.entropy (alloy|engineering|material|oxide)"
     r"|river sediment|dredg(e|ed|ing)|wastewater|sewage sludge|\beffluent\b|geopolymer"
@@ -746,6 +758,10 @@ def is_safety_alert_source(i):
                 or "gov.uk/drug-device-alerts" in (i.get("url", "") or ""))
 
 
+_PROCEEDINGS_RE = re.compile(r"\bproceedings of\b.{0,100}\b(?:conference|congress|symposium|meeting|summit)\b"
+                             r"|\babstracts? (?:book|from|of) the\b.{0,100}\b(?:conference|congress|meeting)\b", re.I)
+
+
 def relevance_gate(items):
     """Global relevance gate. Inherently-AI sources (frontier AI + AI-native health sources) pass
     as-is. Everything else must be AI-relevant; Google-News-backed items must ALSO be health-relevant
@@ -757,6 +773,8 @@ def relevance_gate(items):
             continue   # correction / retraction / erratum / reply — administrative notice, not evidence
         if _FILENAME_TITLE_RE.search(i.get("title", "")):
             continue   # filename-like / non-article title (e.g. 'ListS_SFOPH-…') — ingestion artefact
+        if _PROCEEDINGS_RE.search(i.get("title", "")):
+            continue   # 2.70: a conference's proceedings / abstract collection, not a study
         if _EDUCATION_RE.search(i.get("title", "").lower()) and not _COMMERCIAL_PRIMARY_RE.search(
                 (i.get("title", "") + " " + i.get("summary", "")).lower()):
             continue   # pure education/training programme, no commercial signal — not evidence (decision 4)
@@ -794,7 +812,9 @@ def relevance_gate(items):
             continue
         # A safety-alert source has already passed its own, explicit signal test above (which includes plain
         # software / app alerts); every other source must pass the general AI keyword gate.
-        if not is_safety_alert_source(i) and not _ai_relevant(t, s):
+        # 2.70: a trial sponsor's name ("... Artificial Intelligence Group") is not an AI signal
+        _s_ai = s.replace(i["sponsor"], " ") if i.get("sponsor") else s
+        if not is_safety_alert_source(i) and not _ai_relevant(t, _s_ai):
             continue
         # Google-News items — whether configured as gnews or as plain Google-News RSS URLs.
         broad = i.get("gnews") or "news.google.com" in i.get("url", "")
@@ -2119,7 +2139,7 @@ def fetch_ctgov(sources, lookback):
                 "url": f"https://clinicaltrials.gov/study/{nct}",
                 "source": s["name"], "tier": s["tier"], "layer": s["layer"],
                 "date": when[:10] if when else "",
-                "geo_country": geo,
+                "geo_country": geo, "sponsor": sponsor,
                 "summary": clean(f"{bits} — primary endpoint: {primary}" if primary else bits, 220),
             })
     return items, dead
@@ -2726,7 +2746,7 @@ def log_detections(items, token=None, preloaded=None):
     if token:
         ok = private_put("feed-log.jsonl", out, token, sha, msg, report=put)
         if not ok:
-            ci_annotate("error", "Feed-log write FAILED", f"feed-log.jsonl was NOT written to private storage "
+            ci_annotate("error", "Detection log write FAILED", f"the detection log was NOT written to the private store "
                   f"({put.get('error')}, {put.get('attempts')} attempts) — today's {new} new rows are not logged")
         write_ok = bool(ok)
     else:
@@ -5490,7 +5510,7 @@ COV_NOT_APPLICABLE = {
 COV_NOT_MONITORED = {
     "us-fda": "AI devices whose public authorisation record does not identify them as AI; FDA web news outside "
               "the Federal Register",
-    "us-cms": "LCD full text (licence-gated); MAC bulletins and billing articles; NTAP continuation tables; "
+    "us-cms": "LCD full text (licence-gated); MAC bulletins and billing articles; some payer tables are not yet monitored; "
               "HCPCS/CPT code files",
     "us-other": "Commercial payer medical policies are not read directly (news search only)",
     "eu": "Notified-body CE certificates and EUDAMED (EU device authorisation is not by EMA); JCA reports are found "
@@ -5668,7 +5688,7 @@ def write_export(items):
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
             "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality",
-            "native_ref"]
+            "source_ref"]
 
     def row_of(i):
         _et, _str = (i.get("etype"), i.get("strength"))
@@ -5701,7 +5721,7 @@ def write_export(items):
             "subclass": AI_VENDOR_SUBCLASS if is_ai_vendor(i) else "",
             "materiality": i.get("materiality") or materiality(i),   # 2.63
             # G4: the id of the official payer item this news report is about; last column
-            "native_ref": i.get("native_ref", ""),
+            "source_ref": i.get("native_ref", ""),   # column renamed from native_ref (2026-12-11)
         }
 
     rows = [row_of(i) for i in items]
@@ -6667,7 +6687,7 @@ def load_feeds_config(token):
         print("config: private store")
     else:
         cfg_text = (ROOT / "feeds.yaml").read_text(encoding="utf-8")
-        print("config: local feeds.yaml")
+        print("config: local file")
     return yaml.safe_load(cfg_text)
 
 
@@ -6800,7 +6820,7 @@ def main():
         _s = {"write_ok": False if token else None, "write_error": f"exception: {type(e).__name__}",
               "write_attempts": 0}
         if token:
-            ci_annotate("error", "Feed-log write FAILED", f"log_detections raised {type(e).__name__}")
+            ci_annotate("error", "Detection log write FAILED", f"log_detections raised {type(e).__name__}")
 
     _cov_rows, _cov_summary = write_coverage(cfg, health, history, now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                              now.strftime("%d %b %Y %H:%M UTC"))

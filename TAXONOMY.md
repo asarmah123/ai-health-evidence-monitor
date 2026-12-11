@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.69**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.70**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and lifecycle signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*

@@ -171,7 +171,7 @@ def test_export_schema():
             "decision_type", "payer_type", "region", "country", "date", "score", "topics",
             "subclass",   # 2026-12-01 (A-16): additive, appended last — existing columns/positions unchanged
             "materiality",   # 2026-12-08 (taxonomy 2.63): additive, appended last
-            "native_ref"]    # 2026-12-08 (G4): additive, appended last — the native CMS item a news report links to
+            "source_ref"]    # 2026-12-08 (G4), renamed 2026-12-11: the official item a news report links to
     items = [
         {"id": "e1", "title": "FDA cleared AI", "url": "https://accessdata.fda.gov/K1",
          "source": "FDA — AI device authorisations", "layer": "regulation", "date": "2026-07-20",
@@ -4423,7 +4423,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4509,7 +4509,9 @@ def test_materiality_on_items_filter_and_export_last_column():
         assert i["materiality"] == build.materiality_from(i["layer"], i["stype"], i["etype"], i["decision_type"]), i["title"]
         assert i["materiality"] in build.MATERIALITY_VALUES
     assert 'id="fmateriality"' in page and "i.materiality" in page
-    assert js["fields"][-2] == "materiality" and rows[0][-2] == "materiality"   # G4: native_ref appended after
+    assert js["fields"][-2] == "materiality" and rows[0][-2] == "materiality"   # G4: source_ref appended after
+    assert js["fields"][-1] == "source_ref" and "native_ref" not in js["fields"] and rows[0][-1] == "source_ref"
+    assert "Export column renamed to source_ref." in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert [r["materiality"] for r in js["items"]] == [r[-2] for r in rows[1:] if r]
     assert {r["materiality"] for r in js["items"]} <= set(build.MATERIALITY_VALUES)
 
@@ -5247,9 +5249,9 @@ def test_formal_regulatory_decision_excludes_strategies_reports_conferences_and_
     it = {"title": _FRD_NOT[0][0], "source": "MHRA — GOV.UK (primary)", "url": "https://www.gov.uk/x",
           "layer": "regulation", "summary": "", "stype": "Regulator", "etype": "Regulatory guidance"}
     assert build.materiality(it) == "other"
-    assert build.TAXONOMY_VERSION == "2.69"
+    assert build.TAXONOMY_VERSION >= "2.69"
     tax = (_ROOT / "TAXONOMY.md").read_text(encoding="utf-8")
-    assert "**2.69**" in tax and "strategy documents" in tax
+    assert "strategy documents" in tax
 
 
 if __name__ == "__main__":
