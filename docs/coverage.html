@@ -33,6 +33,19 @@ h1{font-size:28px;margin:0 0 3px;letter-spacing:-.022em;font-weight:700}
 /* tiles */
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .tiles.g2{grid-template-columns:repeat(2,1fr)}
+.tiles.g3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:640px){.tiles.g3{grid-template-columns:1fr}}
+.dtabw{overflow-x:auto;margin:4px 0 6px}
+.dtab{border-collapse:collapse;font-size:12.5px;min-width:100%}
+.dtab th,.dtab td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:bottom}
+.dtab thead th{font-weight:600;color:#565656;font-size:11.5px}
+.dtab tbody th{text-align:left;font-weight:500;white-space:nowrap}
+.jgrp{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px}
+.jgrp-h{font-size:11px;color:#8a8a8a;margin:0 3px 0 2px}
+.jdim{margin:0 0 10px}
+.jdim-h{font-size:11.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:#8a8a8a;margin:12px 0 6px}
+.jdim-n{text-transform:none;letter-spacing:0;font-weight:400;color:#9a9a9a}
+.jdim .jstep+.jstep{margin-top:6px}
 .seccap{font-size:13.5px;color:#565656;margin:-2px 0 14px;line-height:1.6}
 .tile{border:1px solid var(--line);border-radius:9px;padding:11px 13px}
 .tl{font-size:11.5px;color:#565656;text-transform:uppercase;letter-spacing:.05em}
@@ -327,7 +340,7 @@ abbr[title]{text-decoration:underline dotted;text-decoration-color:#c9b3b3;text-
 .bh-m{flex:1;min-width:130px;border:1px solid var(--line);border-radius:9px;padding:11px 13px}
 .bh-v{font-size:21px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1}
 .bh-l{font-size:11px;color:#6a6a6a;margin-top:4px;line-height:1.3}
-/* evidence journey — vertical stepped flow */
+/* stages by dimension — vertical list */
 .journey{margin:2px 0 10px}
 .jstep{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:9px;padding:12px 15px;cursor:pointer;background:#fff;transition:background .12s}
 .jstep:hover{border-color:#bcbcbc;background:#fafafa}
@@ -360,7 +373,7 @@ abbr[title]{text-decoration:underline dotted;text-decoration-color:#c9b3b3;text-
 </style>
 </head><body><div class="wrap covwrap">
 <header><h1>Source coverage</h1>
-<div class="sub">Built 11 Dec 2026 21:22 UTC · 105 sources · 18 jurisdictions or regional groups with at least one source · <a href="index.html">back to the monitor</a></div>
+<div class="sub">Built 11 Dec 2026 21:40 UTC · 105 sources · 18 jurisdictions or regional groups with at least one source · <a href="index.html">back to the monitor</a></div>
 </header>
 <div class="abt">Depth varies by jurisdiction. <b>database</b>: the monitor queries an official API or database.
 <b>feed only</b>: it reads the body's own RSS feed or news page. <b>news search only</b>: it finds items through a
