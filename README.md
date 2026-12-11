@@ -2,15 +2,15 @@
 
 **Live → https://asarmah123.github.io/ai-health-evidence-monitor/**
 
-An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: from research and clinical validation to regulation, health technology assessment, reimbursement and adoption. For researchers and practitioners in HTA, HEOR, regulatory science and market access.
+An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions apply depends on what the technology is and how it reaches practice: some need regulatory authorisation, HTA or payer coverage; many are bought directly by hospitals, and some need none. The monitor tracks these decisions where they occur. For researchers and practitioners in HTA, HEOR, regulatory science and market access.
 
 `Curated public sources` · `regulators, HTA & payer bodies` · `North America · Europe · APAC · LATAM · MEA` · [coverage by jurisdiction](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)
 
 Regulators, HTA and payer bodies across many jurisdictions (the count is on the coverage page, rebuilt each day); depth varies by jurisdiction (official database, the body's own feed, or a news search only): see the **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page.
 
-It pulls public signals from regulators, journals, trial registries and industry press into one briefing that refreshes every morning — framed the way a market-access team thinks, around two questions: **can it be sold?** (authorisation) and **will it be paid for?** (coverage).
+It pulls public signals from regulators, journals, trial registries and industry press into one briefing that refreshes every morning.
 
-Built for **HEOR and market-access professionals** who need regulatory, evidentiary and payment signals in one place rather than five.
+For researchers and practitioners in HTA, HEOR, regulatory science and market access who need regulatory, evidentiary and payment signals in one place rather than five.
 
 ---
 
@@ -29,7 +29,7 @@ Built for **HEOR and market-access professionals** who need regulatory, evidenti
 - **Follow AI from research through reimbursement** — the six-stage evidence journey in a single view.
 - **See what matters first** — the day's featured development plus the top-ranked updates, pulled to the top by explicit rule.
 - **Spot what's unusual** — stage activity and term mentions compared against their own recent baseline (attention, not importance).
-- **Track the two gates** — *can it be sold?* (authorisation) vs *will it be paid?* (coverage).
+- **Track formal decisions — authorisation, HTA, coverage — where they apply.**
 - **Read leading indicators** — trials registering an economic endpoint, peer-reviewed value papers.
 - **Compare activity across regions and countries** — regulators, HTA and payer bodies across many jurisdictions; depth varies by jurisdiction, see [coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html).
 - **Explore and filter** — search and filter the feed by stage, region, source type and date.
@@ -83,9 +83,9 @@ Everything runs on a schedule and renders to a single static page, so there is n
 |---|---|
 | **Research** | arXiv (cs.AI / cs.LG / cs.CL) |
 | **Clinical evidence** | ClinicalTrials.gov, NEJM AI, Lancet Digital Health, Nature Medicine, Cochrane reviews |
-| **HEOR & HTA** | ICER, HTAi, ISPOR, PubMed AI × HTA searches |
+| **HEOR & HTA** | ICER, HTAi, ISPOR, PubMed |
 | **Regulation** | FDA, EMA, MHRA, PMDA, NMPA/CDSCO, ANVISA (openFDA, US Federal Register) |
-| **Reimbursement** | CMS, US commercial payers, NICE, DiGA, G-BA/IQWiG, CADTH, PBAC, NHSA, CONITEC, ABDM |
+| **Reimbursement** | CMS, US commercial payers (selected), NICE, DiGA, G-BA/IQWiG, CADTH, PBAC, NHSA, CONITEC, ABDM |
 | **Industry** | STAT, Endpoints, Fierce, MedTech Dive |
 
 ---

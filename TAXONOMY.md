@@ -102,6 +102,8 @@ Pulmonology.
 The access route a coverage-relevant item concerns (keyword-tagged): NTAP · CPT / coding · DiGA ·
 PECAN · NICE EVA · LCD / MAC · Reimbursement (general).
 
+Many technologies reach practice through procurement or need no payer decision; this facet tags only items that concern a payer route.
+
 ---
 
 ## 9. Ranking & trends
