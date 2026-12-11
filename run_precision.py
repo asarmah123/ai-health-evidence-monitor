@@ -19,6 +19,10 @@ from collections import Counter, defaultdict
 
 import build  # the classifier under test — same pipeline the site ships
 
+# Source roles from the optional private extension when it is configured (as the build does); else the fallback.
+_ext, _ = build.load_private_extensions()
+build.set_source_roles(getattr(_ext, "SOURCE_ROLES", None))
+
 FACETS = ["stage", "source_type", "region", "evidence_type", "strength", "decision_type", "payer_type", "materiality"]
 SPARSE = {"region", "decision_type", "payer_type", "materiality"}          # graded only where an expected value is set
 PER_CLASS = ["stage", "source_type"]                        # facets we break down by class
@@ -37,9 +41,17 @@ def wilson(k, n, z=1.96):
 
 
 # A template is MACHINE-drafted (never counted as a human verdict) if it carries one of these top-level keys
-# or a reviewer name containing one of these tokens.
+# or a machine reviewer name: one containing one of these tokens, or a legacy name listed by the optional
+# private extension (matched case-insensitively).
 _MACHINE_KEYS = ("_draft", "_suggestions_by")
 _MACHINE_REVIEWER = ("machine-draft", "draft", "assistant", "first-pass")
+_MACHINE_REVIEWER_LEGACY = tuple(str(t).lower() for t in (getattr(_ext, "MACHINE_REVIEWER_LEGACY", None) or ()))
+
+
+def is_machine_reviewer(name):
+    """True for a machine reviewer name (never a human verdict)."""
+    n = (name or "").lower()
+    return any(t in n for t in _MACHINE_REVIEWER + _MACHINE_REVIEWER_LEGACY)
 
 
 def human_verdicts(template_paths, rolling_items=()):
@@ -56,7 +68,7 @@ def human_verdicts(template_paths, rolling_items=()):
         v = (verdict or "").strip().lower()
         if v not in ("ok", "wrong", "ambiguous"):
             return
-        if any(t in (reviewer or "").lower() for t in _MACHINE_REVIEWER):
+        if is_machine_reviewer(reviewer):
             return
         key = url or f"{name}#{len(rows)}"
         if key in seen:

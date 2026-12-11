@@ -280,22 +280,84 @@ def test_ai_relevance_filter():
         assert not build._ai_relevant(t), f"should DROP: {t}"
 
 
+from contextlib import contextmanager as _cm
+
+
+@_cm
+def _roles(**roles):
+    """Install a stub source-role map (as the optional private extension would) for the duration of a test."""
+    saved = dict(build._SOURCE_ROLES)
+    build.set_source_roles(roles)
+    try:
+        yield
+    finally:
+        build._SOURCE_ROLES.clear()
+        build._SOURCE_ROLES.update(saved)
+
+
+# 2026-12-11 (taxonomy 2.70): relevance misses from the detection log. Fixture: public title, publisher and date; the
+# summary is a short synthetic stand-in carrying only the feature the rule reads.
+_REL_MISSES = [
+    {"title": "Machine-learning-guided carbon quantum dots for next-generation sunscreens: from structure-property "
+              "engineering to safe and sustainable photoprotection.", "source": "PubMed", "date": "2026-12-08",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/43157490/", "layer": "clinical",
+     "summary": "Review of UV filters, skin irritation and clinically effective photoprotection; machine learning "
+                "guides nanoparticle design."},
+    {"title": "Low-Density Lipoprotein Cholesterol (LDL-C) Goal Achievement in Patients on Lipid-Lowering Therapy in "
+              "the Middle East", "source": "ClinicalTrials.gov", "date": "2026-12-09",
+     "url": "https://clinicaltrials.gov/study/NCT07981844", "layer": "clinical",
+     "sponsor": "Example Research and Artificial Intelligence Group",
+     "summary": "Example Research and Artificial Intelligence Group · NOT_YET_RECRUITING — primary endpoint: "
+                "Proportion of participants with LDL-C below the risk-based goal"},
+    {"title": "Momentic builds software tests that adapt as products change", "source": "OpenAI", "date": "2026-12-02",
+     "url": "https://openai.com/business/customer-stories/momentic", "layer": "industry",
+     "summary": "AI agents test workflows, bug-bash apps, diagnose failures, and more, freeing engineers to build."},
+    {"title": "Generating Impact for SDG3: Proceedings of the Fifth Annual Scientific Conference of St. Francis "
+              "University College of Health and Allied Sciences, 2026.", "source": "PubMed", "date": "2026-12-07",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/43151764/", "layer": "clinical",
+     "summary": "Digital health and AI offer new opportunities; the annual scientific "
+                "conference was held in June 2026."},
+]
+_REL_KEEP = [
+    {"title": "Deep learning detection of melanoma on dermoscopy images", "source": "PubMed", "date": "2026-12-08",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/1/", "layer": "clinical", "summary": "skin cancer diagnosis"},
+    {"title": "AI-guided lipid management after myocardial infarction", "source": "ClinicalTrials.gov",
+     "date": "2026-12-09", "url": "https://clinicaltrials.gov/study/NCT0", "layer": "clinical",
+     "sponsor": "Example Research and Artificial Intelligence Group",
+     "summary": "Example Research and Artificial Intelligence Group · RECRUITING — primary endpoint: LDL-C"},
+    {"title": "A machine learning model to diagnose sepsis earlier", "source": "OpenAI", "date": "2026-12-02",
+     "url": "https://openai.com/index/sepsis", "layer": "industry", "summary": "hospital patients"},
+    {"title": "Cost-effectiveness of an AI triage tool: a conference abstract analysis", "source": "PubMed",
+     "date": "2026-12-07", "url": "https://pubmed.ncbi.nlm.nih.gov/2/", "layer": "heor", "summary": "health economics"},
+]
+
+
+def test_relevance_misses_are_dropped_by_narrow_rules():
+    kept = {i["title"] for i in build.relevance_gate([dict(i) for i in _REL_MISSES + _REL_KEEP])}
+    for i in _REL_MISSES:
+        assert i["title"] not in kept, i["title"]
+    for i in _REL_KEEP:
+        assert i["title"] in kept, i["title"]
+    assert build.TAXONOMY_VERSION == "2.70"
+
+
 def test_relevance_gate():
     """The global gate keeps inherently-AI sources even without a keyword (device names,
-    journal titles), and drops non-AI items from broad, non-AI-scoped sources. Note:
-    'AI/ML intervention trials' is NO LONGER exempt — it must carry an AI keyword."""
+    journal titles), and drops non-AI items from broad, non-AI-scoped sources. A trial query that is not
+    marked inherently AI must carry an AI keyword."""
     items = [
         {"source": "FDA — AI device authorisations", "layer": "regulation", "title": "OmniScan 3000", "summary": ""},
         {"source": "NEJM AI", "layer": "clinical", "title": "Detecting sepsis earlier", "summary": ""},
         {"source": "arXiv", "layer": "research", "title": "Foundation model for sepsis detection", "summary": ""},
-        {"source": "AI/ML intervention trials", "layer": "clinical", "title": "AI triage RCT for chest pain", "summary": ""},
-        {"source": "PubMed — AI × HTA/HEOR", "layer": "heor", "title": "Predictors of atrial fibrillation recurrence after ablation", "summary": ""},
+        {"source": "Trial query (test)", "layer": "clinical", "title": "AI triage RCT for chest pain", "summary": ""},
+        {"source": "PubMed — AI query (test)", "layer": "heor", "title": "Predictors of atrial fibrillation recurrence after ablation", "summary": ""},
         {"source": "CMS — coverage & payment notices", "layer": "access",
          "title": "Medicare Program; Prospective Payment System for Skilled Nursing Facilities", "summary": ""},
         {"source": "Value in Health", "layer": "heor", "title": "Cost-effectiveness of statins", "summary": ""},
         {"source": "Value in Health", "layer": "heor", "title": "Cost-effectiveness of an AI triage tool", "summary": ""},
     ]
-    kept = {i["title"] for i in build.relevance_gate(items)}
+    with _roles(ai_native={"arXiv", "NEJM AI", "PubMed — AI query (test)"}):
+        kept = {i["title"] for i in build.relevance_gate(items)}
     assert {"OmniScan 3000", "Detecting sepsis earlier", "Foundation model for sepsis detection",
             "AI triage RCT for chest pain", "Predictors of atrial fibrillation recurrence after ablation",
             "Cost-effectiveness of an AI triage tool"} <= kept
@@ -476,9 +538,12 @@ def test_litigation_digest_bucket():
 
 # --- prospective evidence corpus (feed-log schema 2) --------------------------
 # A durable, item-level dataset: each item retained once with its contemporaneous classification
-# and provenance; write-once + append-only; the boundary between monitor signals and any downstream
-# verified conclusions is enforced.
+# and provenance; write-once + append-only. Every field is a classification label, not a determination.
 import json as _json
+
+_LOG_RECORD_FIELDS = {"schema", "id", "url", "title", "source", "date", "first_detected", "canonical_url",
+                      "retrieved_at", "content_hash", "snapshot_ref", "historical_classification_available",
+                      "first_classification", "classification_history"}
 
 
 def _corpus_item(**over):
@@ -520,9 +585,8 @@ def test_persistent_record_schema():
     assert fc["clinical_area"] == ["Cardiology"] and fc["topics"] == ["cms-coverage", "ntap-activity"]
     assert fc["rank_score"] == 8 and fc["taxonomy_version"] == build.TAXONOMY_VERSION
     assert rec["classification_history"] == [fc]
-    # no downstream verified-conclusion fields leak into the monitor record
-    assert not ({"coverage_status", "verified_event_type", "payment_established", "series_state"}
-                & set(rec) & set(fc))
+    # without the optional extension the record holds identity, provenance and classification only
+    assert set(rec) == _LOG_RECORD_FIELDS, sorted(set(rec) ^ _LOG_RECORD_FIELDS)
 
 
 def test_legacy_record_preserved_not_fabricated():
@@ -564,18 +628,40 @@ def test_no_silent_overwrite_append_only():
     assert rec3["classification_history"][1]["stage"] == "regulation" and rec3["classification_history"][1]["rank_score"] == 10
 
 
-def test_persistent_record_is_valid_discovery_input():
-    """Integration: source item → the monitor → persistent record exposing everything a downstream
-    discovery/verification layer would need to stage a candidate (identity, canonical link, publication
-    date, detection date, content hash, and the classification), while carrying NO verified-event
-    conclusion — verification is out of scope and done elsewhere."""
+def test_persistent_record_carries_identity_and_classification():
+    """Integration: source item → the monitor → persistent record with identity, canonical link, publication
+    date, detection date, content hash and the classification. Every field is a classification label, not a
+    determination."""
     out, _, _ = build.build_detection_records("", [_corpus_item()], "2026-08-21", "2026-08-21T09:00:00Z")
     rec = _json.loads(out.strip())
     for field in ("id", "canonical_url", "date", "first_detected", "content_hash", "first_classification"):
         assert rec.get(field) is not None, f"record missing {field}"
     assert rec["first_classification"]["stage"] and rec["first_classification"]["topics"]
-    # boundary held: detection + classification only, not a downstream market-access conclusion
-    assert "verified_event_type" not in rec and "series_state" not in rec
+    # detection + classification only
+    assert set(rec) == _LOG_RECORD_FIELDS
+
+
+def test_optional_record_hooks_add_fields_only_when_installed():
+    """The optional private extension may add per-record fields to the private log; without it the record is
+    identity + classification only. The hooks never touch the frozen classification."""
+    import types as _types
+    fake = _types.SimpleNamespace(
+        record_context=lambda ctx: {"n": 1},
+        record_defaults=lambda: {"extra": None},
+        record_fields=lambda item, context: {"extra": (item.get("title") or "")[:4] + str(context["n"])},
+        record_summary=lambda text, context: {"note": "x"})
+    base, _, _ = build.build_detection_records("", [_corpus_item()], "2026-08-21", "2026-08-21T09:00:00Z")
+    assert "extra" not in _json.loads(base.strip())
+    saved = build._PRIVATE_EXT
+    try:
+        build._PRIVATE_EXT = fake
+        ctx = build._record_context(None)
+        out, _, _ = build.build_detection_records("", [_corpus_item()], "2026-08-21", "2026-08-21T09:00:00Z", ctx)
+    finally:
+        build._PRIVATE_EXT = saved
+    rec, b = _json.loads(out.strip()), _json.loads(base.strip())
+    assert rec["extra"] == (rec["title"] or "")[:4] + "1"
+    assert {k: v for k, v in rec.items() if k != "extra"} == b
 
 
 def test_first_classification_immutable():
@@ -836,21 +922,22 @@ def test_heor_precision():
 
 
 def test_ctgov_ai_gate_and_pr_junk():
-    """'AI/ML intervention trials' is now AI-gated (drops non-AI drug trials); 'Digital therapeutic
-    & device trials' stays exempt; market-research PR is dropped; plain Google-News URLs are health-gated."""
+    """A trial query not marked inherently AI is AI-gated (drops non-AI drug trials); one marked inherently AI
+    stays exempt; market-research PR is dropped; plain Google-News URLs are health-gated."""
     items = [
-        {"source": "AI/ML intervention trials", "layer": "clinical", "url": "https://clinicaltrials.gov/study/N1",
+        {"source": "Trial query (test)", "layer": "clinical", "url": "https://clinicaltrials.gov/study/N1",
          "title": "Testing the anti-cancer drug Glofitamab in mantle cell lymphoma", "summary": "Phase 2"},
-        {"source": "AI/ML intervention trials", "layer": "clinical", "url": "https://clinicaltrials.gov/study/N2",
+        {"source": "Trial query (test)", "layer": "clinical", "url": "https://clinicaltrials.gov/study/N2",
          "title": "Benchmarking large language models against tumour boards", "summary": "Observational"},
-        {"source": "Digital therapeutic & device trials", "layer": "clinical", "url": "https://clinicaltrials.gov/study/N3",
+        {"source": "Device trial query (test)", "layer": "clinical", "url": "https://clinicaltrials.gov/study/N3",
          "title": "Providing an Optimized and Empowered Pregnancy (POPPY) randomized trial", "summary": "RCT"},
         {"source": "MEA regulation", "layer": "regulation", "gnews": True, "url": "https://news.google.com/x",
          "title": "Digital Health Market Size to Worth USD 1171 Billion by 2035", "summary": ""},
         {"source": "AI policy & guidance", "layer": "regulation", "url": "https://news.google.com/y",
          "title": "Meta signs EU AI Act transparency code amid deepfake surge", "summary": ""},
     ]
-    kept = {i["title"][:12] for i in build.relevance_gate(items)}
+    with _roles(ai_native={"Device trial query (test)"}):
+        kept = {i["title"][:12] for i in build.relevance_gate(items)}
     assert "Benchmarking" in kept       # LLM trial passes AI gate
     assert "Providing an" in kept       # DTx source exempt, no keyword needed
     assert "Testing the " not in kept   # non-AI drug trial dropped
@@ -1987,105 +2074,6 @@ def _run(tests=None):
     return 1 if failed else 0
 
 
-# --- observation matching (schema 3) -----------------------------------------
-# The monitor's prospective resolution layer. Resolution is a SUBJECT claim ("appears to concern Technology X"),
-# never a verified conclusion; deterministic; explicitly `unresolved`/`ambiguous`, never guessed.
-_TEST_REG = build._norm_registry([
-    {"id": "heartflow-ffrct", "name": "HeartFlow FFRct", "aliases": ["HeartFlow"], "identifiers": ["MTG32"]},
-    {"id": "viz-lvo", "name": "Viz LVO", "aliases": ["ContaCT"], "identifiers": ["DEN170073"]},
-])
-
-
-def test_resolve_technology():
-    """Deterministic resolution: by name, by identifier, ambiguous (2 techs), unresolved, empty registry."""
-    r = build.resolve_technology({"title": "HeartFlow FFRct wins CMS payment", "summary": "", "source": "CMS"}, _TEST_REG)
-    assert r["technology_id"] == "heartflow-ffrct" and r["technology_match_status"] == "resolved"
-    r = build.resolve_technology({"title": "FDA clears DEN170073", "summary": "", "source": "FDA"}, _TEST_REG)
-    assert r["technology_id"] == "viz-lvo" and r["technology_match_confidence"] >= 0.95     # identifier hit
-    r = build.resolve_technology({"title": "HeartFlow and Viz LVO both featured", "summary": "", "source": ""}, _TEST_REG)
-    assert r["technology_id"] is None and r["technology_match_status"] == "ambiguous"       # 2 distinct → no pick
-    r = build.resolve_technology({"title": "Generic AI imaging roundup", "summary": "", "source": ""}, _TEST_REG)
-    assert r["technology_id"] is None and r["technology_match_status"] == "unresolved"
-    assert build.resolve_technology({"title": "HeartFlow"}, [])["technology_match_status"] == "unresolved"  # no registry
-
-
-def test_market_and_observation_type():
-    assert build.market_of({"country": "United States"}) == "us"
-    assert build.market_of({"country": "United Kingdom"}) == "uk"
-    assert build.market_of({"country": ""}) == ""                       # unknown → empty, never guessed
-    assert build.observation_type_of({"layer": "access"}) == "reimbursement_observation"
-    assert build.observation_type_of({"layer": "regulation"}) == "regulatory_observation"
-    assert build.observation_type_of({"layer": "industry"}) == "market_observation"
-
-
-def test_schema3_resolution_record():
-    """A new record carries the schema-3 time-series fields (technology_id/status/confidence ·
-    market · observation_type), and resolution never disturbs the frozen classification."""
-    item = _corpus_item(title="HeartFlow FFRct earns NICE MTG32 recommendation", summary="cardiology",
-                        country="United Kingdom", layer="access")
-    out, new, _ = build.build_detection_records("", [item], "2026-08-21", "2026-08-21T09:00:00Z", _TEST_REG)
-    rec = _json.loads(out.strip())
-    assert rec["schema"] == 3 and rec["schema"] == build.SCHEMA_VERSION
-    assert rec["technology_id"] == "heartflow-ffrct" and rec["technology_match_status"] == "resolved"
-    assert rec["market"] == "uk" and rec["observation_type"] == "reimbursement_observation"
-    frozen = rec["first_classification"]
-    out2, _, _ = build.build_detection_records(out, [], "2026-08-22", registry=_TEST_REG)   # rebuild, no new items
-    rec2 = _json.loads(out2.strip())
-    assert rec2["first_classification"] == frozen and len(rec2["classification_history"]) == 1
-    assert rec2["technology_id"] == "heartflow-ffrct"                   # resolution stable
-
-
-def test_observation_type_survives_rebuild():
-    """observation_type is re-derived on every build. An existing record that is NOT in today's items must
-    keep the type of its stored classification (latest snapshot's stage), not decay to other_observation
-    (the refresh pseudo-item used to carry no layer, so every row outside today's feed became 'other')."""
-    items = [_corpus_item(title="FDA clears new AI triage tool", layer="regulation"),
-             _corpus_item(title="Medicare adds payment for AI test", layer="access")]
-    items[1]["url"], items[1]["id"] = "https://x/access-2", "acc2"
-    out, _, _ = build.build_detection_records("", items, "2026-08-21", "2026-08-21T09:00:00Z", _TEST_REG)
-    out2, _, _ = build.build_detection_records(out, [], "2026-08-22", registry=_TEST_REG)
-    types = sorted(_json.loads(l)["observation_type"] for l in out2.splitlines() if l.strip())
-    assert types == ["regulatory_observation", "reimbursement_observation"]
-    legacy = _json.dumps({"id": "old1", "url": "https://x/old", "title": "Old item", "source": "STAT",
-                          "date": "2026-08-01", "first_detected": "2026-08-15"})
-    lout, _, _ = build.build_detection_records(legacy + "\n", [], "2026-08-22", registry=_TEST_REG)
-    assert _json.loads(lout.strip())["observation_type"] == "other_observation"   # no classification → other
-
-
-def test_resolution_is_rederivable_classification_frozen():
-    """Resolution IMPROVES as the registry grows without touching the frozen classification: a record
-    created with an empty registry is `unresolved`; a later build with a registry resolves it (re-derived
-    from stored title+source), while first_classification stays byte-identical."""
-    item = _corpus_item(title="HeartFlow FFRct coverage update", summary="", country="United States", layer="access")
-    out, _, _ = build.build_detection_records("", [item], "2026-08-21", registry=[])
-    r1 = _json.loads(out.strip())
-    assert r1["technology_match_status"] == "unresolved" and r1["technology_id"] is None
-    frozen = r1["first_classification"]
-    out2, _, _ = build.build_detection_records(out, [], "2026-08-22", registry=_TEST_REG)   # existing re-derived
-    r2 = _json.loads(out2.strip())
-    assert r2["technology_id"] == "heartflow-ffrct" and r2["technology_match_status"] == "resolved"
-    assert r2["market"] == "us" and r2["first_classification"] == frozen                    # classification untouched
-
-
-def test_log_detections_reports_resolution():
-    """log_detections returns a stats dict (new/reclassified/registry/resolved/ambiguous/unresolved) so the
-    daily CI log confirms at a glance that the registry loaded and matched — not silently all-unresolved."""
-    saved = (build.private_get, build.private_put, build.load_reference_list)
-    try:
-        build.private_get = lambda *a, **k: ("", None)      # no existing corpus
-        build.private_put = lambda *a, **k: True            # 'written to private' → no disk write
-        build.load_reference_list = lambda *a, **k: _TEST_REG
-        stats = build.log_detections([_corpus_item(title="HeartFlow FFRct US OPPS payment",
-                                                   summary="", country="United States", layer="access")],
-                                     token="tok")   # with a token the private repo is the only destination
-        assert isinstance(stats, dict)
-        assert stats["registry"] == len(_TEST_REG)
-        assert stats["new"] == 1 and stats["resolved"] >= 1
-        assert stats["resolved"] + stats["ambiguous"] + stats["unresolved"] == 1
-    finally:
-        build.private_get, build.private_put, build.load_reference_list = saved
-
-
 # --- Google-News URL resolution (provenance: publish primary links, not google redirects) ------
 def test_gnews_url_parser():
     """The batchexecute response parser extracts the publisher URL (pure, network-free)."""
@@ -2663,44 +2651,6 @@ def test_promote_reviews_builds_valid_gold_row():
     assert res["accuracy"]["stage"] == 1.0 and res["accuracy"]["strength"] == 1.0
 
 
-def test_technology_resolution_gold():
-    """Resolution factuality (the axis precision/dedup gold do not cover): the deterministic resolver must
-    (1) map a device-specific observation to the RIGHT technology_id, and (2) NOT resolve generic/policy
-    items — a false-positive tag is a factuality error. Registry entries here are the kind DISCOVERED from
-    the monitor's own corpus (names/aliases/identifiers); runtime matching stays deterministic (no LLM)."""
-    raw = [
-        {"id": "aidoc", "name": "Aidoc", "aliases": ["Aidoc BriefCase"], "identifiers": []},
-        {"id": "diagnos-cara", "name": "CARA System", "aliases": ["DIAGNOS"], "identifiers": []},
-        {"id": "suki", "name": "Suki", "aliases": ["Suki AI"], "identifiers": []},
-        {"id": "tempus", "name": "Tempus", "aliases": [], "identifiers": []},
-        {"id": "heartflow-ffrct", "name": "HeartFlow FFRct", "aliases": ["HeartFlow"], "identifiers": ["MTG32"]},
-    ]
-    registry = build._norm_registry(raw)
-
-    # (1) device-specific items the monitor caught → resolve to the right id
-    positives = [
-        ("CMS approves Medicare add-on payment for Aidoc CT triage AI", "aidoc"),
-        ("DIAGNOS Receives Saudi FDA Medical Device License for CARA System", "diagnos-cara"),
-        ("Tempus AI receives FDA clearance for pulmonary hypertension tool", "tempus"),
-        ("Suki launches AI clinical dictation tool", "suki"),
-        ("NICE MTG32: HeartFlow FFRct analysis for estimating FFR", "heartflow-ffrct"),
-    ]
-    for blob, expect in positives:
-        r = build.resolve_technology({"title": blob}, registry)
-        assert r["technology_match_status"] == "resolved" and r["technology_id"] == expect, (blob, r)
-
-    # (2) generic / policy items → MUST stay unresolved (no fabricated technology tag)
-    negatives = [
-        "NICE Listens: hearing the public's views on AI in health and care",
-        "How AI-enabled Software as Medical Devices are Reshaping Regulatory Routes",
-        "Primary care's AI opportunity depends on new payment models",
-        "South Korea certifies top AI digital medical device companies to speed approvals",
-    ]
-    for blob in negatives:
-        r = build.resolve_technology({"title": blob}, registry)
-        assert r["technology_match_status"] == "unresolved", (blob, r)
-
-
 # --- harness integrity ----------------------------------------------------------
 def test_standalone_runner_sees_every_test():
     """CI runs `python tests/test_golden.py` (the standalone runner), not pytest. The `__main__` guard
@@ -3103,9 +3053,9 @@ def _vendor_items():
     import datetime as _dt
     today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
     v1 = _vmk(30, title="More ways to move care forward with ChatGPT for Healthcare: coverage and reimbursement",
-              layer="industry", source="OpenAI News", url="https://openai.com/index/x", date=today)
+              layer="industry", source="OpenAI", url="https://openai.com/index/x", date=today)
     v2 = _vmk(31, title="FDA authorization pathway for AI agents explained", layer="regulation",
-              source="TLDR AI", url="https://tldr.tech/ai/x", date=today)
+              source="AI newsletter (test)", url="https://newsletter.example/ai/x", date=today)
     trade = _vmk(32, title="'Prof Oak' is now lending his expertise to Anthropic", layer="industry",
                  source="Endpoints News", url="https://endpoints.news/x", date=today)
     reg = _vmk(33, title="MHRA clarifies regulatory status of AI scribes", layer="regulation",
@@ -3114,6 +3064,14 @@ def _vendor_items():
 
 
 def test_ai_vendor_items_subclassed_listed_and_filterable():
+    with _roles(ai_vendor={"OpenAI", "AI newsletter (test)"}):
+        _ai_vendor_items_subclassed_listed_and_filterable()
+    # without the optional private extension, the domain fallback still marks the lab's own blog
+    v1, v2, trade, reg = _vendor_items()
+    assert build.is_ai_vendor(v1) and not build.is_ai_vendor(trade) and not build.is_ai_vendor(reg)
+
+
+def _ai_vendor_items_subclassed_listed_and_filterable():
     v1, v2, trade, reg = _vendor_items()
     assert build.is_ai_vendor(v1) and build.is_ai_vendor(v2)
     assert not build.is_ai_vendor(trade) and not build.is_ai_vendor(reg)   # trade press ABOUT a vendor is not
@@ -3133,6 +3091,11 @@ def test_ai_vendor_items_subclassed_listed_and_filterable():
 
 
 def test_mut_ai_vendor_excluded_from_market_access_and_featured():
+    with _roles(ai_vendor={"OpenAI", "AI newsletter (test)"}):
+        _mut_ai_vendor_excluded()
+
+
+def _mut_ai_vendor_excluded():
     v1, v2, trade, reg = _vendor_items()
     items = [v1, v2, trade, reg]
     o = build.overview_stats(items)
@@ -3265,12 +3228,11 @@ def test_mut_feed_log_write_failure_is_loud():
     """Mutation test: a failed feed-log PUT (with a token, i.e. in CI) must surface as a WARN in the validation
     output and in build.json — never as a silent local-file fallback that CI then discards."""
     import validate_build, datetime as _dt, tempfile, json as _j
-    saved = (build.private_get, build.private_put, build.load_reference_list, build.ROOT)
+    saved = (build.private_get, build.private_put, build.ROOT)
     tmp = Path(tempfile.mkdtemp())
     try:
         build.ROOT = tmp
         build.private_get = lambda *a, **k: ("", "sha0")
-        build.load_reference_list = lambda *a, **k: _TEST_REG
 
         def _fail(*a, **k):
             if k.get("report") is not None:
@@ -3279,7 +3241,7 @@ def test_mut_feed_log_write_failure_is_loud():
         build.private_put = _fail
         stats = build.log_detections([_corpus_item()], token="tok")
     finally:
-        build.private_get, build.private_put, build.load_reference_list, build.ROOT = saved
+        build.private_get, build.private_put, build.ROOT = saved
     assert stats["write_ok"] is False and stats["write_error"] == "ReadTimeout"
     assert not (tmp / "data" / "feed-log.jsonl").exists()          # no silent local fallback in CI
     items = [dict(i) for i in FIXTURES]
@@ -3313,21 +3275,21 @@ def test_feed_log_keys_on_id_not_url():
     b = _corpus_item(id="id-b", url="https://x/same", title="Second story")
     rows = []
     for it in (a, b):
-        out, _, _ = build.build_detection_records("", [it], "2026-11-01", registry=_TEST_REG)
+        out, _, _ = build.build_detection_records("", [it], "2026-11-01")
         rows.append(out.strip())
     text = "\n".join(rows) + "\n"
-    out, new, _ = build.build_detection_records(text, [], "2026-11-02", registry=_TEST_REG)
+    out, new, _ = build.build_detection_records(text, [], "2026-11-02")
     got = [_json.loads(l) for l in out.splitlines() if l.strip()]
     assert [r["id"] for r in got] == ["id-a", "id-b"] and new == 0
     changed = _corpus_item(id="id-a", url="https://x/same", title="First story", layer="regulation")
-    out2, new2, recl = build.build_detection_records(out, [changed], "2026-11-03", registry=_TEST_REG)
+    out2, new2, recl = build.build_detection_records(out, [changed], "2026-11-03")
     got2 = {r["id"]: r for r in (_json.loads(l) for l in out2.splitlines() if l.strip())}
     assert new2 == 0 and recl == 1 and set(got2) == {"id-a", "id-b"}
     assert len(got2["id-a"]["classification_history"]) == 2       # the change landed on id-a ...
     assert len(got2["id-b"]["classification_history"]) == 1       # ... not on the other row with that URL
     # an item with a NEW id is a new record, even if its URL is already logged
     c = _corpus_item(id="id-c", url="https://x/same", title="Third story")
-    out3, new3, _ = build.build_detection_records(out2, [c], "2026-11-04", registry=_TEST_REG)
+    out3, new3, _ = build.build_detection_records(out2, [c], "2026-11-04")
     assert new3 == 1 and len([l for l in out3.splitlines() if l.strip()]) == 3
 
 
@@ -3342,74 +3304,19 @@ def test_legacy_row_with_history_round_trips():
            "content_hash": None, "snapshot_ref": None, "historical_classification_available": False,
            "first_classification": None, "classification_history": [snap]}
     text = _json.dumps(row, ensure_ascii=False) + "\n"
-    out1, n1, r1 = build.build_detection_records(text, [], "2026-12-02", registry=_TEST_REG)
+    out1, n1, r1 = build.build_detection_records(text, [], "2026-12-02")
     rec = _json.loads(out1.strip())
     for k in ("id", "url", "title", "source", "date", "first_detected", "historical_classification_available",
               "first_classification", "classification_history"):
         assert rec[k] == row[k], k
-    assert (n1, r1) == (0, 0) and rec["observation_type"] == "reimbursement_observation"
-    out2, _, _ = build.build_detection_records(out1, [], "2026-12-03", registry=_TEST_REG)
+    assert (n1, r1) == (0, 0) and set(rec) == set(row)              # no extension: no extra fields
+    out2, _, _ = build.build_detection_records(out1, [], "2026-12-03")
     assert out2 == out1                                            # idempotent
     item = _corpus_item()                                          # same item re-observed, same classification
-    out3, n3, r3 = build.build_detection_records(out1, [item], "2026-12-04", registry=_TEST_REG)
+    out3, n3, r3 = build.build_detection_records(out1, [item], "2026-12-04")
     rec3 = _json.loads(out3.strip())
     assert (n3, r3) == (0, 0) and rec3["classification_history"] == [snap]
     assert rec3["first_classification"] is None and rec3["historical_classification_available"] is False
-
-
-# --- D1: observation matching reads TITLE + SOURCE only, on first logging and on every refresh --------------
-def test_resolution_title_and_source_only_reproducible():
-    """Decision D1 (2026-12-02): the resolver ignores `summary`. The log does not store summaries, so a first-day
-    match made on the summary disappeared on the next refresh (9 such rows, several false: "ARPA-H to award
-    $62.7M…" → tempus). The same row must get the same answer on the day it is logged and on every later day."""
-    r = build.resolve_technology({"title": "FDA device news", "summary": "cleared DEN170073 (Viz LVO)",
-                                  "source": "FDA"}, _TEST_REG)
-    assert r["technology_match_status"] == "unresolved" and r["technology_id"] is None
-    r = build.resolve_technology({"title": "FDA device news", "summary": "", "source": "Viz LVO newsroom"}, _TEST_REG)
-    assert r["technology_id"] == "viz-lvo"                        # the source still counts
-    summary_only = _corpus_item(id="s1", url="https://x/s1", title="Hospital adopts AI imaging",
-                                summary="uses HeartFlow FFRct for chest pain")
-    in_title = _corpus_item(id="s2", url="https://x/s2", title="Hospital adopts HeartFlow FFRct", summary="")
-    day1, _, _ = build.build_detection_records("", [summary_only, in_title], "2026-12-02", registry=_TEST_REG)
-    day2, _, _ = build.build_detection_records(day1, [], "2026-12-03", registry=_TEST_REG)
-    day3, _, _ = build.build_detection_records(day2, [summary_only, in_title], "2026-12-04", registry=_TEST_REG)
-    for text in (day1, day2, day3):
-        st = {r["id"]: r["technology_match_status"] for r in (_json.loads(l) for l in text.splitlines() if l.strip())}
-        assert st == {"s1": "unresolved", "s2": "resolved"}
-
-
-# --- D2: registry `level` (device | company); a company entry never resolves a device ---------------------------
-_LEVEL_REG = build._norm_registry([
-    {"id": "core-300", "name": "CORE 300", "aliases": [], "identifiers": [], "level": "device"},
-    {"id": "eko-health", "name": "Eko Health", "aliases": [], "identifiers": [], "level": "company"},
-    {"id": "acme", "name": "Acme Medical", "aliases": [], "identifiers": [], "level": "company"},
-    {"id": "heartflow-ffrct", "name": "HeartFlow FFRct", "aliases": ["HeartFlow"], "identifiers": ["MTG32"]},
-])
-
-
-def test_registry_level_company_never_resolves_a_device():
-    """Decision D2 (2026-12-02): registry entries carry `level: device | company` (missing = device). A company
-    entry may set `company_id` on an observation but NEVER technology_match_status = resolved; device
-    resolution (and its ambiguity) is decided by device entries alone."""
-    assert {t["id"]: t["level"] for t in _LEVEL_REG} == {"core-300": "device", "eko-health": "company",
-                                                         "acme": "company", "heartflow-ffrct": "device"}
-    r = build.resolve_technology({"title": "Eko Health raises $40M", "source": "STAT"}, _LEVEL_REG)
-    assert (r["technology_match_status"], r["technology_id"], r["company_id"]) == ("unresolved", None, "eko-health")
-    r = build.resolve_technology({"title": "Eko Health launches CORE 300 stethoscope", "source": "STAT"}, _LEVEL_REG)
-    assert (r["technology_match_status"], r["technology_id"], r["company_id"]) == ("resolved", "core-300",
-                                                                                     "eko-health")
-    r = build.resolve_technology({"title": "Eko Health and Acme Medical partner", "source": ""}, _LEVEL_REG)
-    assert r["technology_match_status"] == "unresolved" and r["company_id"] is None   # 2 companies → no pick
-    r = build.resolve_technology({"title": "HeartFlow FFRct gets NICE MTG32", "source": ""}, _LEVEL_REG)
-    assert (r["technology_id"], r["company_id"]) == ("heartflow-ffrct", None)
-    r = build.resolve_technology({"title": "Generic AI roundup", "source": ""}, _LEVEL_REG)
-    assert (r["technology_match_status"], r["company_id"]) == ("unresolved", None)
-    # the log record carries company_id, re-derived on refresh like the other resolution fields
-    item = _corpus_item(id="e1", url="https://x/e1", title="Eko Health raises $40M", summary="")
-    out, _, _ = build.build_detection_records("", [item], "2026-12-02", registry=_LEVEL_REG)
-    out2, _, _ = build.build_detection_records(out, [], "2026-12-03", registry=_LEVEL_REG)
-    rec = _json.loads(out2.strip())
-    assert rec["company_id"] == "eko-health" and rec["technology_match_status"] == "unresolved"
 
 
 # --- D4: narrative and scoping reviews are excluded like quick / mini reviews (systematic + meta-analyses stay) ---

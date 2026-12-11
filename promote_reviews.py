@@ -65,8 +65,8 @@ def main():
               "you confirm into a human-reviewed template first")
         return 2
     reviewed = [r for r in tmpl.get("items", []) if (r.get("verdict") or "").strip()]
-    machine = [r for r in reviewed if any(t in (r.get("reviewer") or "").lower()
-                                         for t in ("machine-draft", "draft", "assistant", "first-pass"))]
+    from run_precision import is_machine_reviewer   # one definition of a machine reviewer
+    machine = [r for r in reviewed if is_machine_reviewer(r.get("reviewer"))]
     if machine:
         print(f"refusing: {len(machine)} row(s) carry a machine reviewer name — only human verdicts are promoted")
         return 2

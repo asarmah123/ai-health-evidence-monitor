@@ -631,44 +631,63 @@ _BIOMED_TITLE_RE = re.compile(
     r"|rehabilit|prosthes|implant|\bicd\b|neuroimag|histopath|cytolog|glucose|\bcgm\b", re.I)
 
 
-# Sources trusted as inherently AI — keyword-filtering these would wrongly drop real AI items
-# whose title carries no keyword (a device trade name, a clinical trial title, an NEJM AI paper).
-# Everything else must pass the keyword test, because its query/feed is NOT AI-scoped.
-_AI_NATIVE_SOURCES = {"arXiv", "NEJM AI",
-                      # 'Digital therapeutic & device trials' stays exempt: DTx trial titles often
-                      # omit AI keywords. 'AI/ML intervention trials' is NOT exempt — its ClinicalTrials
-                      # query returns non-AI drug/cohort trials, so it must pass the AI keyword gate.
-                      "Digital therapeutic & device trials",
-                      # PubMed queries that REQUIRE AI/ML in the abstract — clinical titles are still AI
-                      "PubMed — AI × HTA/HEOR", "JAMA Network — AI in medicine", "BMJ — AI in medicine"}
+# ---- Source roles ---------------------------------------------------------------------------------------------
+# A few rules depend on what KIND of source an item comes from:
+#   ai_native  inherently AI (keyword-filtering would wrongly drop real AI items whose title has no AI keyword)
+#   lab_blog   a frontier-lab blog, monitored only as an upstream health-AI capability signal (health-gated)
+#   ai_vendor  general-AI vendor / AI newsletter: the 'AI-vendor / horizon' subclass (A-16), listed but never
+#              market access and never featured; a trade-press article ABOUT a vendor is ordinary news
+#   heor_body  an inherently-HEOR body or journal (always kept in the HEOR stream)
+# The source-level assignment comes from the optional private extension (SOURCE_ROLES). Without it, a generic
+# fallback reads the item's own link domain or publisher name (never a news-search redirect).
+SOURCE_ROLE_NAMES = ("ai_native", "lab_blog", "ai_vendor", "heor_body")
+_SOURCE_ROLES = {}
+_ROLE_DOMAINS = {"ai_native": ("arxiv.org", "ai.nejm.org"),
+                 "lab_blog": ("openai.com", "deepmind.google", "deepmind.com"),
+                 "ai_vendor": ("openai.com", "deepmind.google", "deepmind.com"),
+                 "heor_body": ("ispor.org", "inahta.org", "ohdsi.org")}
+_ROLE_PUBLISHERS = {"ai_native": ("arXiv", "NEJM AI"),
+                    "heor_body": ("Value in Health", "ISPOR", "INAHTA", "OHDSI")}
 
-# Frontier-lab blogs — monitored ONLY as an upstream HEALTH-AI capability signal (per the About page),
-# so a general consumer/product post ("ChatGPT for Teens") with no biomedical bearing is dropped. Their
-# direct feeds aren't gnews, so the standard health-gate (which only fires on gnews) would miss them.
-_LAB_BLOG_SOURCES = {"OpenAI News", "Google DeepMind Blog"}
 
-# A-16 (scope decision 2026-12-01: KEEP, but subclass). General-AI-vendor and AI-newsletter sources — frontier
-# labs' own blogs and AI newsletters — are an upstream capability / horizon signal, not a market-access event.
-# Their items stay listed and filterable (the 'ai-vendor-horizon' follow-topic + an exported `subclass`), but
-# are excluded from every market-access figure (regulatory/coverage actions, authorisation + coverage gates,
-# reimbursement-pathway tally) and from the featured slot. The stage partition (layer counts) is unchanged.
-# Keyed on the curated SOURCE (a trade-press article ABOUT a vendor is ordinary industry news, not this).
-_AI_VENDOR_SOURCES = frozenset({"OpenAI News", "Google DeepMind Blog", "TLDR AI", "Interconnects", "Ahead of AI"})
+def set_source_roles(roles):
+    """Install the source-level roles from the optional private extension ({role: iterable of sources})."""
+    _SOURCE_ROLES.clear()
+    for r in SOURCE_ROLE_NAMES:
+        if roles and r in roles:
+            _SOURCE_ROLES[r] = frozenset(roles[r])
+
+
+def has_role(i, role):
+    if role in _SOURCE_ROLES:
+        return (i.get("source", "") or "") in _SOURCE_ROLES[role]
+    url = i.get("url", "") or ""
+    if i.get("gnews") or "news.google.com" in url:
+        return False
+    from urllib.parse import urlparse
+    host = urlparse(url).netloc.lower()
+    if any(host == d or host.endswith("." + d) for d in _ROLE_DOMAINS.get(role, ())):
+        return True
+    pubs = _ROLE_PUBLISHERS.get(role, ())
+    names = {publisher_name(i), (i.get("journal") or "").split(":")[0].strip()}
+    return any(n and n.lower() == p.lower() for n in names for p in pubs)
+
+
 AI_VENDOR_SUBCLASS = "AI-vendor / horizon"
 
 
 def is_ai_vendor(i):
     """True for an item from a general-AI-vendor / AI-newsletter source (the 'AI-vendor / horizon' subclass)."""
-    return i.get("source", "") in _AI_VENDOR_SOURCES
+    return has_role(i, "ai_vendor")
 
 
 def _ai_native(i):
     # NB: the 'research' layer is NOT exempt here — it is health-gated in relevance_gate
     # (health-only research: keep AI-in-health work, drop general-AI capability news).
     s = i.get("source", "")
-    return (s in _AI_NATIVE_SOURCES
+    return (has_role(i, "ai_native")
             or s.startswith("FDA — AI device")            # openFDA authorisations
-            or bool(i.get("native_payer")))               # G4: native CMS items (AI sections extracted at source)
+            or bool(i.get("native_payer")))               # G4: official payer items (AI sections selected at source)
 
 
 # Market-research press-release padding ("… Market Size to Worth USD X Billion by 2035", CAGR
@@ -786,8 +805,7 @@ def relevance_gate(items):
         if is_safety_alert_source(i) and not _ALERT_DIGITAL_RE.search(_blob.replace("-", " ")):
             continue   # A-24: a medicines defect / device recall with no AI / software / digital signal
         t, s = i.get("title", ""), i.get("summary", "")
-        # Broad cross-journal PubMed standing queries ("PubMed — AI × HTA/HEOR", "PubMed — digital
-        # health value…") scope AI but NOT health, so they pull non-health science (materials
+        # Broad cross-journal PubMed standing queries scope AI but NOT health, so they pull non-health science (materials
         # chemistry, e-waste, environmental engineering) that merely uses ML. Now that abstracts flow,
         # require health-relevance for these. Targeted at the "PubMed —" standing queries only, so
         # health-JOURNAL feeds (NEJM AI, JAMA, Cochrane, Value in Health…) are unaffected.
@@ -820,7 +838,7 @@ def relevance_gate(items):
         broad = i.get("gnews") or "news.google.com" in i.get("url", "")
         if broad and not _health_relevant(t, s):
             continue   # AI item that isn't clearly about healthcare
-        if i.get("source", "") in _LAB_BLOG_SOURCES and not _health_relevant(t, s):
+        if has_role(i, "lab_blog") and not _health_relevant(t, s):
             continue   # frontier-lab blog with no biomedical bearing (e.g. a consumer product post)
         if _PR_JUNK_RE.search((t + " " + s).lower()):
             continue   # market-research / press-release padding, not evidence
@@ -910,8 +928,6 @@ def refine_access_layer(items):
 # methods/clinical papers here (forensic, reporting-quality, oncology) with no economic content.
 # Keep genuine value/economic/HTA/RWE evidence; reclassify the rest to 'clinical'. Inherently-HEOR
 # bodies/journals are always kept.
-_HEOR_BODY_SOURCES = {"Value in Health", "ISPOR — AI Strategic Initiative",
-                      "INAHTA (HTA network)", "OHDSI Blog", "FDA Sentinel (real-world evidence)"}
 # Tightened (category QA): HEOR requires an EXPLICIT economic / value-assessment signal. Bare
 # workflow/efficiency/productivity/operational are NOT HEOR triggers (they produced false positives);
 # an item needs cost/economics/QALY/HTA/reimbursement/value-assessment/RWE to stay in the value stream.
@@ -941,7 +957,7 @@ def refine_heor_layer(items):
         if re.search(r"\bdigest\b|weekly roundup|newsletter|bulletin", text):
             i["layer"] = "industry"
             continue
-        if i.get("source", "") not in _HEOR_BODY_SOURCES and not _HEOR_RE.search(text):
+        if not has_role(i, "heor_body") and not _HEOR_RE.search(text):
             i["layer"] = "clinical"
     return items
 
@@ -2402,129 +2418,45 @@ def drop_private_groups(cfg, ext):
     return {k: v for k, v in cfg.items() if k not in private_groups(None)}
 
 
-# feed-log.jsonl is the DURABLE, item-level prospective dataset — not a rolling view. Each published item
+# The detection log is the DURABLE, item-level prospective dataset — not a rolling view. Each published item
 # is retained once with its full CONTEMPORANEOUS classification and provenance. The classifier's verdict
 # at first detection is frozen; a genuine later reclassification appends a dated snapshot, so history is
-# reconstructable and never silently overwritten. The monitor records only "this document was detected and
-# classified as X" — a contemporaneous subject/classification claim, never a verified market-access
-# conclusion (verification is out of scope for this repo).
+# reconstructable and never silently overwritten. Every field is a classification label, not a determination.
 SCHEMA_VERSION = 3
 
 
-# ── Observation matching (schema 3) ─────────────────────────────────────────────────────────────
-# The monitor's prospective resolution layer: resolve each observation to a technology × market so the corpus
-# forms observation-grade series, not just classified documents. RESOLUTION ≠ CONCLUSION — a
-# `technology_id` asserts only "this observation APPEARS to concern Technology X in Market Y"; it is
-# never a verified market-access finding. Deterministic (device names / FDA·CPT·UDI·MTG identifiers /
-# aliases), explicitly `unresolved` when uncertain, never guessed. The registry is the monitor's OWN
-# reference data (like feeds.yaml) — a subject reference, not a verified conclusion.
-MARKET_CODES = {
-    "United States": "us", "United Kingdom": "uk", "Germany": "de", "France": "fr", "Japan": "jp",
-    "Canada": "ca", "Australia": "au", "Netherlands": "nl", "Italy": "it", "Spain": "es",
-    "China": "cn", "South Korea": "kr", "Brazil": "br", "Mexico": "mx", "India": "in",
-    "Switzerland": "ch", "Sweden": "se", "Belgium": "be", "Austria": "at",
-}
+# Optional private extension: extra per-record fields for the private log (re-derived every build). Without it
+# the log carries identity + classification only, and nothing in the public site, feeds or exports changes.
+def _ext_hook(name):
+    return getattr(_PRIVATE_EXT, name, None) if _PRIVATE_EXT is not None else None
 
 
-def market_of(item):
-    """Short market code from the item's resolved country (us/uk/de/fr/…).
-    Empty when the country is unknown — never guessed."""
-    return MARKET_CODES.get(item.get("country") or "", "")
-
-
-_OBS_TYPE = {"regulation": "regulatory_observation", "access": "reimbursement_observation",
-             "clinical": "evidence_observation", "research": "evidence_observation",
-             "heor": "evidence_observation", "industry": "market_observation"}
-
-
-def observation_type_of(item):
-    """Coarse observation class — a deliberately coarse subject label, not a verified closed vocabulary."""
-    return _OBS_TYPE.get(item.get("layer", ""), "other_observation")
-
-
-def _norm_registry(raw):
-    """Normalize a registry list into [{id, names[lower], idents[lower]}]. Names/aliases match on word
-    boundaries; identifiers match as substrings."""
-    out = []
-    for t in (raw or []):
-        if not isinstance(t, dict) or not t.get("id"):
-            continue
-        names = ([t["name"]] if t.get("name") else []) + list(t.get("aliases") or [])
-        out.append({"id": t["id"],
-                    # D2: `level` is device | company (missing = device). Only device entries can resolve.
-                    "level": "company" if str(t.get("level") or "").strip().lower() == "company" else "device",
-                    "names": [str(n).lower() for n in names if n],
-                    "idents": [str(i).lower() for i in (t.get("identifiers") or []) if i]})
-    return out
-
-
-def load_reference_list(token=None):
-    """The monitor's OWN technology reference (like feeds.yaml) — a subject reference. Fetched from the
-    private storage (local `data/` or root fallback); graceful [] if unavailable, so resolution simply
-    returns `unresolved` and the build never breaks."""
-    text = None
+def _record_context(token=None):
+    f = _ext_hook("record_context")
+    if f is None:
+        return None
     try:
-        text, _ = private_get("reference_list.yaml", token)
+        return f({"token": token, "private_get": private_get, "data_dir": str(ROOT / "data"), "root": str(ROOT)})
     except Exception:
-        text = None
-    if not text:
-        for p in (ROOT / "data" / "reference_list.yaml", ROOT / "reference_list.yaml"):
-            if p.exists():
-                text = p.read_text(encoding="utf-8"); break
-    if not text:
-        return []
+        return None
+
+
+def _record_defaults():
+    f = _ext_hook("record_defaults")
+    return dict(f()) if f else {}
+
+
+def _record_fields(item, context):
+    f = _ext_hook("record_fields")
+    return dict(f(item, context)) if f else {}
+
+
+def _record_summary(text, context):
+    f = _ext_hook("record_summary")
     try:
-        import yaml
-        data = yaml.safe_load(text) or {}
-        return _norm_registry(data.get("technologies", data if isinstance(data, list) else []))
+        return dict(f(text, context)) if f else {}
     except Exception:
-        return []
-
-
-def resolve_technology(item, registry):
-    """Deterministically resolve an observation to a technology from the monitor's registry.
-    Returns `{technology_id, technology_match_status, technology_match_confidence, company_id}`. RESOLUTION ≠
-    CONCLUSION. identifier hit → 0.95 · distinct product name/alias (word-boundary) → 0.9 (≥6 chars) or
-    0.75 · >1 distinct technologies → `ambiguous` (id=None) · none → `unresolved` (id=None). Never guessed.
-    D2: only `level: device` entries decide the technology status. A `level: company` hit sets `company_id`
-    (exactly one distinct company, else None) and never makes an observation `resolved`."""
-    if not registry:
-        return {"technology_id": None, "technology_match_status": "unresolved", "technology_match_confidence": 0.0,
-                "company_id": None}
-    # D1 (2026-12-02): TITLE + SOURCE only — never the summary. The log does not store summaries, so a summary
-    # match on the first day could not be reproduced by the next refresh. Same row, same answer, every day.
-    blob = (str(item.get("title", "")) + " " + str(item.get("source", ""))).lower()
-    hits, companies = {}, {}
-    for t in registry:
-        conf = 0.0
-        for ident in t["idents"]:
-            if ident and ident in blob:
-                conf = max(conf, 0.95)
-        for name in t["names"]:
-            if name and re.search(r"\b" + re.escape(name) + r"\b", blob):
-                conf = max(conf, 0.9 if len(name) >= 6 else 0.75)
-        if conf > 0:
-            bucket = companies if t.get("level") == "company" else hits
-            bucket[t["id"]] = max(bucket.get(t["id"], 0.0), conf)
-    company_id = next(iter(companies)) if len(companies) == 1 else None
-    if not hits:
-        return {"technology_id": None, "technology_match_status": "unresolved", "technology_match_confidence": 0.0,
-                "company_id": company_id}
-    if len(hits) > 1:
-        return {"technology_id": None, "technology_match_status": "ambiguous",
-                "technology_match_confidence": round(max(hits.values()), 2), "company_id": company_id}
-    tid, conf = next(iter(hits.items()))
-    return {"technology_id": tid, "technology_match_status": "resolved", "technology_match_confidence": round(conf, 2),
-            "company_id": company_id}
-
-
-def _observation_fields(item, registry):
-    """The schema-3 time-series fields for one item: resolution + market + observation type.
-    Re-derivable each build (improves as the registry grows) — distinct from the frozen classification."""
-    r = resolve_technology(item, registry)
-    r["market"] = market_of(item)
-    r["observation_type"] = observation_type_of(item)
-    return r
+        return {}
 
 
 def _canonical_url(item):
@@ -2594,29 +2526,24 @@ def _legacy_to_record(r):
         "id": r.get("id"), "url": r.get("url"), "title": r.get("title"),
         "source": r.get("source"), "date": r.get("date"), "first_detected": r.get("first_detected"),
         "canonical_url": None, "retrieved_at": None, "content_hash": None, "snapshot_ref": None,
-        "technology_id": None, "technology_match_status": "unresolved",
-        "technology_match_confidence": 0.0, "market": "", "observation_type": None,
+        **_record_defaults(),
         "historical_classification_available": False,
         "first_classification": None,
         "classification_history": [],
     }
 
 
-def build_detection_records(existing_text, items, today, retrieved_at=None, registry=None, stats=None):
-    """Pure, network-free core of the prospective evidence corpus (schema 3). Append-only + WRITE-ONCE
-    for classification; RE-DERIVABLE for observation matching:
-      • a NEW item → a full record with its contemporaneous classification frozen as first_classification,
-        plus schema-3 observation fields (technology_id/status/confidence · market · observation_type);
+def build_detection_records(existing_text, items, today, retrieved_at=None, context=None, stats=None):
+    """Pure, network-free core of the prospective evidence log (schema 3). Append-only + WRITE-ONCE for
+    classification:
+      • a NEW item → a full record with its contemporaneous classification frozen as first_classification;
       • an already-logged item → classification NEVER overwritten (a real change/taxonomy bump APPENDS a
-        dated snapshot; an unchanged re-observation appends nothing), while its observation-matching
-        fields are RE-DERIVED each build (resolution improves as the registry grows — it is observation
-        metadata, not a frozen verdict, and never a verified conclusion);
+        dated snapshot; an unchanged re-observation appends nothing);
       • a pre-schema line → upgraded once (idempotent), no fabricated classification.
-    The six original top-level fields (id/url/title/source/date/first_detected) are preserved. `registry`
-    is the monitor's own technology reference (empty → everything `unresolved`). Returns
-    (out_text, new_count, reclassified_count)."""
+    Extra per-record fields from the optional private extension are re-derived every build (`context` is
+    what its record_context returned). The six original top-level fields (id/url/title/source/date/
+    first_detected) are preserved. Returns (out_text, new_count, reclassified_count)."""
     retrieved_at = retrieved_at or today
-    registry = registry or []
     records, index = [], {}
     for line in (existing_text or "").splitlines():
         line = line.strip()
@@ -2631,19 +2558,18 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
         records.append(r)
         # A-26: `id` is the log's unique key (url-or-id collapsed two rows sharing a URL into one index slot)
         index[r.get("id")] = r
-    # Refresh every existing record to schema 3 + re-derive its resolution from stored fields (title +
-    # source + stored country). Cheap, deterministic, and improves coverage as the registry grows.
+    # Refresh every existing record to schema 3 + re-derive the extension fields from stored fields (title +
+    # source + stored country + current stage). Cheap and deterministic.
     for r in records:
         fc = r.get("first_classification") or {}
         country = (fc.get("jurisdiction") or {}).get("country", "")
-        # observation_type comes from the record's CURRENT stored classification (latest snapshot's stage).
-        # Without a layer here every row outside today's feed decayed to other_observation (3,076/3,201 rows
-        # on 2026-12-02). A legacy row with no classification stays other_observation.
+        # the stage comes from the record's CURRENT stored classification (latest snapshot); a legacy row with no
+        # classification has none.
         hist = r.get("classification_history") or []
         layer = ((hist[-1] if hist else fc) or {}).get("stage", "")
         pseudo = {"title": r.get("title", ""), "source": r.get("source", ""), "summary": "", "country": country,
                   "layer": layer}
-        r.update(_observation_fields(pseudo, registry))
+        r.update(_record_fields(pseudo, context))
         r["schema"] = SCHEMA_VERSION
     new = reclassified = new_backfill = 0
     for i in items:
@@ -2666,7 +2592,7 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
                 "first_classification": snap,
                 "classification_history": [snap],
             }
-            rec.update(_observation_fields(i, registry))   # resolve on title + source (D1), as the refresh does
+            rec.update(_record_fields(i, context))   # same inputs as the refresh (title + source, D1)
             if "backfill" in i:                  # K3: catch-up items are logged, flagged, and not counted as new
                 rec["backfill"] = bool(i["backfill"])
             records.append(rec)
@@ -2676,7 +2602,7 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, regi
             else:
                 new += 1
         else:                                    # EXISTING → append only on real change; never overwrite
-            rec.update(_observation_fields(i, registry))   # re-derive resolution (title + source, D1)
+            rec.update(_record_fields(i, context))   # re-derived (title + source, D1)
             # INVARIANT: first_classification is immutable once written. A later classifier change can ONLY
             # append to classification_history — the answer to "what did the monitor classify when it first
             # observed this evidence?" must never be lost. rec["first_classification"] is never reassigned.
@@ -2701,43 +2627,23 @@ def read_feed_log(token=None):
 
 
 def log_detections(items, token=None, preloaded=None):
-    """Append-only PROSPECTIVE EVIDENCE CORPUS (schema 3) — the durable, item-level prospective dataset and
-    resolution layer. Each newly published item is recorded ONCE with its full contemporaneous
-    classification, provenance, THREE dates (publication `date`, `first_detected`, `retrieved_at`), and a
-    OBSERVATION-MATCHING layer (technology_id/status/confidence · market · observation_type) so the
-    corpus forms technology × market observation time series — resolution being a subject claim, never a
-    verified conclusion. Classification is write-once + append-only; resolution is re-derived each build
-    (improves as the registry grows). Pre-schema lines are upgraded once with no fabricated
-    classification. Persisted to private storage (local `data/` fallback); never published. Never fatal."""
+    """Append-only PROSPECTIVE EVIDENCE LOG (schema 3) — the durable, item-level prospective dataset. Each newly
+    published item is recorded ONCE with its full contemporaneous classification, provenance and THREE dates
+    (publication `date`, `first_detected`, `retrieved_at`), plus any fields of the optional private extension.
+    Classification is write-once + append-only. Pre-schema lines are upgraded once with no fabricated
+    classification. Persisted to the private store (local `data/` fallback); never published. Never fatal."""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     retrieved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     path = ROOT / "data" / "feed-log.jsonl"
     text, sha = preloaded if preloaded is not None else read_feed_log(token)
-    try:
-        registry = load_reference_list(token)
-    except Exception:
-        registry = []
+    context = _record_context(token)
     _st = {}
-    out, new, reclassified = build_detection_records(text, items, today, retrieved_at, registry, stats=_st)
+    out, new, reclassified = build_detection_records(text, items, today, retrieved_at, context, stats=_st)
     new_backfill = _st.get("new_backfill", 0)
-    # Resolution tally over the WHOLE corpus — the CI signal that the registry loaded and matched.
-    resolved = ambiguous = unresolved = 0
-    for _l in out.splitlines():
-        _l = _l.strip()
-        if not _l:
-            continue
-        try:
-            _st = json.loads(_l).get("technology_match_status")
-        except json.JSONDecodeError:
-            continue
-        if _st == "resolved":
-            resolved += 1
-        elif _st == "ambiguous":
-            ambiguous += 1
-        else:
-            unresolved += 1
-    msg = (f"feed-log {today} (+{new} new, +{new_backfill} backfill, {reclassified} reclassified; "
-           f"resolved {resolved}/amb {ambiguous}/unres {unresolved}, registry {len(registry)})")
+    extra = _record_summary(out, context)
+    note = extra.pop("note", "")
+    msg = (f"detection log {today} (+{new} new, +{new_backfill} backfill, {reclassified} reclassified"
+           + (f"; {note}" if note else "") + ")")
     # A-25: with a token (CI) the private repo is the ONLY destination. A failed PUT used to fall back to a local
     # data/ file that CI discards, so a day's new rows vanished with one stderr line. Now it is LOUD: a GitHub
     # error annotation here, `feed_log.write_ok: false` in build.json, and an L01 WARN in the validation output.
@@ -2753,8 +2659,7 @@ def log_detections(items, token=None, preloaded=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(out, encoding="utf-8")
         write_ok = None                      # local development: no private write attempted
-    return {"new": new, "new_backfill": new_backfill, "reclassified": reclassified, "registry": len(registry),
-            "resolved": resolved, "ambiguous": ambiguous, "unresolved": unresolved,
+    return {**extra, "new": new, "new_backfill": new_backfill, "reclassified": reclassified,
             "write_ok": write_ok, "write_error": put.get("error"), "write_attempts": put.get("attempts", 0)}
 
 
@@ -6703,6 +6608,7 @@ def main():
     global _PRIVATE_EXT
     _PRIVATE_EXT, _px_status = load_private_extensions()
     print(f"private extensions: {_px_status}")
+    set_source_roles(getattr(_PRIVATE_EXT, "SOURCE_ROLES", None))   # optional private extension; else fallback
     _cfg_all = cfg
     cfg = drop_private_groups(cfg, _PRIVATE_EXT)      # without them, their groups are skipped (notice below)
     st = cfg["settings"]
@@ -6811,11 +6717,9 @@ def main():
     _s = {}
     try:                                     # item-level detection log — never blocks the build
         _s = log_detections(items, token, preloaded=_fl)
-        print(f"  feed-log: +{_s['new']} new (+{_s['new_backfill']} backfill), {_s['reclassified']} reclassified · "
-              f"resolved {_s['resolved']} / ambiguous {_s['ambiguous']} / unresolved {_s['unresolved']} "
-              f"(registry {_s['registry']} techs)")
+        print(f"  detection log: +{_s['new']} new (+{_s['new_backfill']} backfill), {_s['reclassified']} reclassified")
     except Exception as e:
-        print(f"  feed-log: skipped ({type(e).__name__})", file=sys.stderr)
+        print(f"  detection log: skipped ({type(e).__name__})", file=sys.stderr)
         # an exception here also loses the day's rows — make it as loud as a failed write (A-25)
         _s = {"write_ok": False if token else None, "write_error": f"exception: {type(e).__name__}",
               "write_attempts": 0}
