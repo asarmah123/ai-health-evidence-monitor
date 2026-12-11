@@ -2,7 +2,7 @@
 
 **Live → https://asarmah123.github.io/ai-health-evidence-monitor/**
 
-An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions apply depends on what the technology is and how it reaches practice: some need regulatory authorisation, HTA or payer coverage; many are bought directly by hospitals, and some need none. The monitor tracks these decisions where they occur. For researchers and practitioners in HTA, HEOR, regulatory science and market access.
+An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions apply depends on what the technology is and how it is used and funded: authorisation, HTA, reimbursement and provider purchasing are separate mechanisms that can apply alone or together. The monitor tracks these decisions where they occur. For researchers and practitioners in HTA, HEOR, regulatory science and market access.
 
 `Curated public sources` · `regulators, HTA & payer bodies` · `North America · Europe · APAC · LATAM · MEA` · [coverage by jurisdiction](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)
 
