@@ -2,10 +2,11 @@
   "ok": false,
   "email_trigger": false,
   "n_errors": 0,
-  "n_warnings": 1,
-  "generated_at": "2026-12-10T01:37:52Z",
+  "n_warnings": 2,
+  "generated_at": "2026-12-11T00:04:26Z",
   "taxonomy_version": "2.69",
   "codes": [
+    "E12_gnews_prevalence",
     "Q02_review_unpromoted"
   ],
   "layers_skipped": []
