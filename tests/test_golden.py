@@ -4373,7 +4373,7 @@ def test_site_claims_n_jurisdictions_with_depth_caveat_not_25_markets():
     assert "25+" not in page and "25 markets" not in page
     for prop in ('name="description"', 'property="og:description"'):
         m = _re.search(r'<meta ' + prop + r' content="([^"]*)"', page)
-        assert m and "across 18 jurisdictions" in m.group(1) and "depth varies by jurisdiction" in m.group(1), prop
+        assert m and m.group(1) == build.W5_SHORT, prop        # meta / og: the canonical short description (W5)
     assert "regulators, HTA and payer bodies across 18 jurisdictions; depth varies by jurisdiction" in page
     assert page.count('href="coverage.html"') >= 3
     assert "maintained separately" not in page
@@ -5015,13 +5015,81 @@ def test_positioning_is_research_framed_without_commercial_wording():
         xml = (build.DOCS / "feed.xml").read_text(encoding="utf-8")
     finally:
         build.DOCS = saved
-    assert f"<description>{lead}.</description>" in xml
+    assert f"<description>{build.W5_SHORT}</description>" in xml and build.W5_SHORT.startswith(lead)
     readme = (_ROOT / "README.md").read_text(encoding="utf-8")
     for text, name in ((page, "page"), (xml, "feed.xml"), (readme, "README.md")):
         low = text.lower()
         for w in ("market intelligence", "investment teams", "daily intelligence", "investors"):
             assert w not in low, (name, w)
     assert lead in readme
+
+
+def _render_full_page():
+    """The page with its home and Analysis panels (overview_html), as the build renders it."""
+    items, o = _pipeline()
+    home, analysis = build.overview_html(items, None, o, [], "")
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.render(items, [], [], "08 Dec 2026 07:13 UTC", overview=home, analysis_extra=analysis,
+                     health={"contributing": 1, "expected": 1, "failed": []}, o=o)
+        return (build.DOCS / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+
+
+def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
+    # site, README, SOURCES, TAXONOMY and RSS share one wording (W1-W5, stored once in build.py)
+    import html as _h
+    import re as _re
+    w = {"W1": build.W1_WHAT, "W2a": build.W2_TITLE, "W2b": build.W2_NOTE, "W3": build.W3_JOURNEY,
+         "W4": build.W4_COVERAGE}
+    assert len(build.W5_SHORT) <= 300
+    page = _render_full_page()
+    for k, v in w.items():
+        assert _h.escape(v, quote=False) in page or v in page, k
+    assert page.count(build.W3_JOURNEY) >= 2                          # home strip and Analysis journey
+    assert page.count("Evidence to decisions") >= 2                   # panel heading and Browse-by-stage group
+    for prop in ('name="description"', 'property="og:description"'):
+        m = _re.search(r"<meta " + prop + r' content="([^"]*)"', page)
+        assert m and _h.unescape(m.group(1)) == build.W5_SHORT, prop
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_rss([])
+        build.write_topic_feeds([])
+        rss = "".join(p.read_text(encoding="utf-8") for p in build.DOCS.glob("*.xml"))
+    finally:
+        build.DOCS = saved
+    assert rss.count(f"{build.W5_SHORT}</description>") == 1 + len(build.TOPICS)
+    readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+    assert build.W1_WHAT in readme
+    docs = {"site": page, "rss": rss, "README.md": readme}
+    for name in ("SOURCES.md", "TAXONOMY.md"):
+        docs[name] = (_ROOT / name).read_text(encoding="utf-8")
+    for name, text in docs.items():
+        low = _h.unescape(text).lower()
+        for phrase in ("can it be sold", "will it be paid", "two gates", "commercial gates", "two adoption questions",
+                       "commercial pathway"):
+            assert phrase not in low, (name, phrase)
+
+
+def test_home_snapshot_line_shows_the_relevance_mix_from_the_facet():
+    items, o = _pipeline()
+    rels = ["Direct clinical", "Direct clinical", "Healthcare operations", "Biomedical research"]
+    for n, i in enumerate(items):
+        i["relevance"] = rels[n % len(rels)]
+    mix = build.relevance_mix(items)
+    want = []
+    from collections import Counter as _C
+    c = _C(i["relevance"] for i in items)
+    for full, short in build.RELEVANCE_SHORT.items():
+        if c.get(full):
+            want.append(f"{c[full]} {short}")
+    assert mix == " · ".join(want) and mix.startswith(f"{c['Direct clinical']} direct clinical")
+    page = _render_full_page()
+    strip = page.split('<div class="activestrip">', 1)[1].split("</div>", 1)[0]
+    assert "direct clinical" in strip
 
 
 def test_methodology_states_fresh_sample_accuracy_from_the_precision_data():

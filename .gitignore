@@ -3,7 +3,6 @@ __pycache__/
 
 # Private data & internal notes — kept local / private; never public.
 feeds.yaml
-reference_list.yaml
 coverage.yaml
 PRODUCT_ROADMAP.md
 ENGINEERING_NOTES.md

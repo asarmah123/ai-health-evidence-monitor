@@ -189,8 +189,8 @@ is the stable regression *contract*; the rolling set is the evolving measurement
 
 ## PUBLISH → RECALL PROBES (curated gold) — *Are known events being detected?*
 
-- **In place:** `run_recall.py` + the curated `known_events.yaml` gold set (~32 events), run **weekly**
-  privately over the append-only `feed-log.jsonl`. Read-only; never touches the
+- **In place:** `run_recall.py` + the curated known-events gold set (~32 events), run **weekly**
+  privately over the append-only detection log. Read-only; never touches the
   build.
 - **How it works:** for each recent, monitorable gold event, checks whether a corpus item matched within
   the detection window; reports **probe recall** (detected / scoreable, excluding pre-log events) and
@@ -257,7 +257,7 @@ Ordered by value; deliberately **not** "add another eval subsystem."
 1. **Run several weekly review cycles** (the runbook below) and let evidence accumulate:
    `precision_history.jsonl` trend, the boundary-queue hit-rate, and which strata the recall probe keeps
    missing. That evidence — not guesswork — should drive the next engineering.
-2. **Broaden the recall probe by strata** — the principal open weakness. Expand `known_events.yaml`
+2. **Broaden the recall probe by strata** — the principal open weakness. Expand the known-events set
    across: regulator × geography, HTA × geography, specialty, journal/trial, reimbursement/payer, evidence
    type, and emerging AI/device activity. Goal: surface **coverage asymmetries**, not manufacture a
    flattering global recall %.
@@ -278,5 +278,5 @@ Ordered by value; deliberately **not** "add another eval subsystem."
    rolling gold; `promote_to_frozen` rows → *also* frozen gold; de-duplicated, nothing overwritten.
 5. **Grade** — `python run_precision.py` (overall + per-facet + per-class + week-over-week delta).
 6. **Watch** the boundary-queue hit-rate in `review_metrics.jsonl`.
-7. **Recall** — add missed known events to `evals/known_events.yaml`; note thin strata as blind spots.
+7. **Recall** — add missed known events to the known-events set; note thin strata as blind spots.
 8. **Record** unresolved error *categories* so patterns get fixed at the rule level, not item by item.

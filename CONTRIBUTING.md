@@ -34,7 +34,7 @@ assumed correct. Once a week:
    fix the rule (or open an issue). If a date can't be verified, it should read *"date unknown"* —
    never a guessed date.
 
-Per-source health is also recorded in the private `history.json` each run, so a source that reads
+Per-source health is also recorded in the private build history each run, so a source that reads
 zero for several days running (real breakage) is distinguishable from a one-day blip.
 
 ## Scope

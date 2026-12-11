@@ -55,7 +55,7 @@ jobs:
             echo "4. \`python promote_reviews.py --template ${TEMPLATE}\`  → rolling (all) + frozen (edge cases)."
             echo "5. \`python run_precision.py\`  → read per-facet / per-class + the week-over-week delta."
             echo "6. Watch the boundary-queue hit-rate in \`review_metrics.jsonl\` (~5% noisy · 40–60% useful triage)."
-            echo "7. Add any missed known events to \`evals/known_events.yaml\`; note thin recall strata."
+            echo "7. Add any missed known events to the known-events set; note thin recall strata."
             echo "8. Commit updated gold / history so the trend persists."
             echo ""
             echo "---"

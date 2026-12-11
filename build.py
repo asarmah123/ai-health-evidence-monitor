@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Build a static AI x HEOR x Market Access feed page.
+Static AI x HEOR x Market Access feed page generator.
 
 Fetches RSS feeds, the arXiv API, and a few non-RSS pages; classifies, ranks and
 dates every item by transparent rule (no language model); renders docs/index.html.
@@ -287,6 +287,27 @@ TAXONOMY_VERSION = "2.69"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
+# Canonical wording (one place): the site, the RSS feeds and the README check read these.
+W1_WHAT = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions "
+           "apply depends on what the technology is and how it reaches practice: some need regulatory authorisation, "
+           "HTA or payer coverage; many are bought directly by hospitals, and some need none. The monitor tracks "
+           "these decisions where they occur.")
+W2_TITLE, W2_NOTE = "Formal decisions", "Apply to some technologies, not all."
+W3_JOURNEY = "Stages an item can relate to, not a path every technology follows."
+W4_COVERAGE = ("For regulated AI devices, adoption often depends on clinical evidence, authorisation and payment; "
+               "other technologies reach practice through procurement or need no formal decision.")
+W5_SHORT = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: regulatory, HTA "
+            "and payer decisions where they apply.")
+# Short labels of the Relevance facet for the home snapshot line (facet counts only).
+RELEVANCE_SHORT = {"Direct clinical": "direct clinical", "Healthcare operations": "operations",
+                   "Biomedical research": "research", "Adjacent AI": "adjacent AI", "General AI": "general AI"}
+
+
+def relevance_mix(items):
+    """'51 direct clinical · 29 operations · 4 research' from the items' Relevance facet."""
+    from collections import Counter
+    c = Counter(i.get("relevance") for i in items)
+    return " · ".join(f"{c[k]} {v}" for k, v in RELEVANCE_SHORT.items() if c.get(k))
 _QA_STATS = {}   # populated by validate_or_abort, read by the build manifest
 _REACHABLE_SOURCES = set()   # native feeds that fetched OK with >=1 entry (even if all relevance-filtered)
 STAGE_COLOR = {"research": "#6a4c93", "clinical": "#9c2c44", "regulation": "#2f6f9f",
@@ -4232,16 +4253,16 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             f'<span class="jnl">{JSHORT[k]}</span></button>')
     journey_strip = ('<div class="jstrip">' + '<span class="jsep">→</span>'.join(_jnodes) + '</div>')
 
-    # ---- the two market-access gates, then leading indicators
+    # ---- formal decisions (authorisation, coverage), then leading indicators
     def render_tiles(rows):
         return "".join(
             f'<div class="tile"><div class="tl">{t}</div><div class="tv">{v}</div>'
             f'<div class="ts">{sub if "&" in sub else html.escape(sub)}</div></div>' for t, v, sub in rows)
     gate_tiles = [
         ("Authorisation", len(o["authorisations"]),
-         "AI device authorisations (FDA, Health Canada and others) — can it be sold? FDA publishes with a lag."),
+         "AI device authorisations (FDA, Health Canada and others). FDA publishes with a lag."),
         ("Coverage", len(o["coverage_actions"]),
-         "Recent CMS and NICE payment decisions — will it be paid for?"),
+         "Recent CMS and NICE payment decisions."),
     ]
     if not o["trials"]:
         _trial_sub = "No AI trials in this build."
@@ -4495,6 +4516,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
 </div>
 <div class="jstrip-h">Today’s evidence journey <span class="jstrip-sep">·</span> <span class="lnk" data-goto="analysis">See Analysis →</span></div>
 {journey_strip}
+<div class="dnote cnote">{W3_JOURNEY}</div>
 <div class="dnote cnote">{CLASSIFICATION_NOTE}</div>
 {top_updates}
 {trending}
@@ -4505,14 +4527,15 @@ def overview_html(items, cov_pub, o, history=None, take=""):
 <div class="seccap">Where activity concentrates in the current build — by lifecycle stage, region, regulator, specialty and coverage route.</div>
 <div class="dnote cnote">{CLASSIFICATION_NOTE}</div>
 {journey_html}
+<div class="dnote cnote">{W3_JOURNEY}</div>
 <div class="panels" style="margin-top:10px">{geo_panel}{regulators_panel}</div>
 <div class="panels" style="margin-top:8px">{payers_panel}{clinfocus}</div>
 <div style="margin-top:8px">{pathway}</div>
-<div class="sec">Commercial pathway</div>
-<div class="seccap">From evidence to adoption — early signals followed by the two commercial gates.</div>
+<div class="sec">Evidence to decisions</div>
+<div class="seccap">From evidence to adoption — early signals, then formal decisions where they apply.</div>
 <div class="subh">Early signals <span class="subh-n">Economic-endpoint trials and HTA studies</span></div>
 <div class="tiles g2">{ind_html}</div>
-<div class="subh" style="margin-top:12px">Commercial gates</div>
+<div class="subh" style="margin-top:12px">{W2_TITLE} <span class="subh-n">{W2_NOTE}</span></div>
 <div class="tiles g2">{gate_html}</div>'''
     return home, analysis
 
@@ -5173,7 +5196,7 @@ LAYER_LABEL = {"research": "AI research & models", "clinical": "Clinical evidenc
 # how the six layers cluster on the Feed tab
 LAYER_GROUPS = [
     ("Research & evidence", ["research", "clinical"]),
-    ("Commercial pathway", ["regulation", "heor", "access"]),
+    ("Evidence to decisions", ["regulation", "heor", "access"]),
     ("Market activity", ["industry"]),
 ]
 
@@ -5356,7 +5379,7 @@ def write_rss(items):
     ranked = rss_entries(items)
     (DOCS / "feed.xml").write_text(
         _rss_xml("AI in Health — Evidence Monitor",
-                 "An open, rule-based monitor of how AI in healthcare moves from evidence to decisions.",
+                 W5_SHORT,
                  ranked), encoding="utf-8")
     (DOCS / "feed.xsl").write_text(FEED_XSL, encoding="utf-8")
 
@@ -5366,7 +5389,7 @@ def write_topic_feeds(items):
     for t in TOPICS:
         subset = rss_entries([i for i in items if t["slug"] in i.get("topics", [])])
         title = "AI in Health — " + t["label"]
-        desc = t["label"] + " — " + t["pillar"] + " signals from the AI in Health monitor."
+        desc = t["label"] + " — " + W5_SHORT
         (DOCS / ("feed-" + t["slug"] + ".xml")).write_text(_rss_xml(title, desc, subset), encoding="utf-8")
     print(f"  topic feeds written: {len(TOPICS)}")
 
@@ -5839,7 +5862,7 @@ def overtime_html(history):
         f'<div style="{ott}"><b>{latest}</b> items in the latest build{wk_txt}</div>'
         f'{_svg_stacked(rows, normalize=False)}'
         '<div class="subh" style="margin-top:16px">Evidence journey <span class="subh-n">stage mix over time</span></div>'
-        f'<div style="{ott}">Commercial pathway stages (authorisation + coverage): <b>{cs_now:.0f}%</b> of the latest '
+        f'<div style="{ott}">Formal-decision stages: <b>{cs_now:.0f}%</b> of the latest '
         f'build vs {cs_ref:.0f}% {cs_ref_txt}</div>'
         f'{_svg_stacked(rows, normalize=True)}'
     )
@@ -5920,8 +5943,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     reach = ("regulators, HTA and payer bodies across "
              + (f"{n_jurisdictions} jurisdictions" if n_jurisdictions else "several jurisdictions")
              + "; depth varies by jurisdiction")
-    meta_desc = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: clinical evidence, regulatory authorisation, HTA and reimbursement. "
-                 f"For researchers and practitioners in HTA, HEOR, regulatory science and market access. Built from curated public sources: {reach}.")
+    meta_desc = W5_SHORT                                 # meta + og description (canonical W5)
 
     if not built_iso:                                    # derive the ISO build time from the display string
         try:
@@ -5971,6 +5993,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 
     # "most active today" strip on the feed directory — mirrors the homepage insights
     active_strip = ""
+    _active_parts = []
     if o:
         parts = []
         m = _clear_leader(o.get("macro"))
@@ -5985,9 +6008,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         f0 = _clear_leader(o.get("focus"))
         if f0:
             parts.append(f'<b>{html.escape(str(f0[0]))}</b> was the top clinical area ({f0[1]})')
-        if parts:
-            active_strip = (f'<div class="activestrip"><span class="as-l">Snapshot</span> '
-                            f'{" · ".join(parts)}</div>')
+        _active_parts = parts
 
     # attach a transparent importance score + reasons + jurisdiction, so the feed can
     # sort by importance/geography and show each item WHY it ranks where it does
@@ -6003,6 +6024,11 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["maturity"], i["maturity_lab"] = evidence_maturity(i)
         i["decision_type"], i["payer_type"] = access_facets(i)   # market-access normalisation
         i["materiality"] = materiality(i)                         # 2.63: derived from the fields above
+    # home snapshot line: the leaders above, then the Relevance facet mix (counts only)
+    _mix = relevance_mix(items)
+    if _active_parts or _mix:
+        active_strip = (f'<div class="activestrip"><span class="as-l">Snapshot</span> '
+                        f'{" · ".join(_active_parts + ([html.escape(_mix)] if _mix else []))}</div>')
 
     # Resolve Google-News redirect URLs to the publisher's real link where possible (best-effort, cached,
     # circuit-broken) so the feed publishes primary links instead of opaque google redirects. The `gnews`
@@ -6184,7 +6210,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <div class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</div>
   <div class="sec">Coverage &amp; cadence</div>
   <div class="panels">
-    <div class="panel"><div class="ph">Coverage philosophy</div><div class="psub">Healthcare AI adoption depends on clinical evidence, regulatory clearance and payment pathways. We therefore prioritise primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</div></div>
+    <div class="panel"><div class="ph">Coverage philosophy</div><div class="psub">{W4_COVERAGE} The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</div></div>
     <div class="panel"><div class="ph">Cadence</div><div class="psub">Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</div></div>
   </div>
   <div class="sec">Frequently asked</div>
@@ -6201,8 +6227,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 
 <div id="view-about" class="view">
   <div class="sec">What this is</div>
-  <div class="abt">An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: from research and clinical validation to regulation, HTA, reimbursement and adoption, rebuilt daily.</div>
-  <div class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing — framed around two adoption questions: <b>can it be sold?</b> (authorisation) and <b>will it be paid for?</b> (coverage).</div>
+  <div class="abt">{W1_WHAT}</div>
+  <div class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</div>
   <div class="abt scope">Scope: healthcare AI evidence, regulation, reimbursement and market signals — not a general AI news feed, investment advice or predictive analytics.</div>
   <div class="sec">Who it’s for</div>
   <div class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</div>
