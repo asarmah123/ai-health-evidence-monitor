@@ -34,7 +34,7 @@ _GNEWS_MAX_PCT = 15            # warn if more than this % of published items sti
 # Publishers that block datacenter IPs at their own domain (Cloudflare 403), so CI can ONLY read them via
 # Google News — their gnews share is irreducible (a native feed would 403). The E12 prevalence warning is
 # about *reducible* gnews reliance (publishers we could move to a native feed), so these are excluded from
-# the threshold test while still reported in the total. Kept in sync with the gnews: notes in feeds.yaml.
+# the threshold test while still reported in the total. Kept in sync with the gnews notes in the private configuration.
 _GNEWS_IP_BLOCKED = {"mobihealthnews", "healthcare it news", "massdevice"}
 _STALE_DAYS = 45              # a dated item materially older than this (vs build) is unusually old for a daily feed
 _STALE_MAX = 6               # warn only if MORE than this many items are stale (a few slow native feeds are fine)
@@ -966,12 +966,12 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             R.warn("Evaluation", code, title, detail)
 
     def check_feed_log_write():
-        """L01 — the private feed-log write failed (A-25). Today's new rows were NOT logged; the prospective corpus
+        """L01 — the private detection-log write failed (A-25). Today's new rows were NOT logged; the prospective corpus
         has a hole for this date unless the write is redone. Alert-only, like every check here."""
         fl = meta.get("feed_log") or {}
         if fl.get("write_ok") is False:
             R.warn("Pipeline", "L01_feed_log_write_failed",
-                   f"feed-log.jsonl was not written to private storage ({fl.get('write_error')})",
+                   f"the detection log was not written to the private store ({fl.get('write_error')})",
                    f"{fl.get('write_attempts', 0)} attempt(s); {fl.get('new', '?')} new row(s) from this build "
                    "are missing from the prospective corpus. Re-run the build (or the log step) once storage "
                    "is reachable.")
