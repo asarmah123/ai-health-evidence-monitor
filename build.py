@@ -286,7 +286,13 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # 2.70: (2026-12-11) relevance misses: sunscreen formulation / materials design is out of scope; a trial sponsor's
 #       name is not an AI signal; "diagnose failures" (software) is not a health signal; conference proceedings
 #       collections are dropped. Gate only: no classification rule changed.
-TAXONOMY_VERSION = "2.70"
+# 2.71: (2026-12-11) body roles: "HTA / payer" bodies split into HTA body (assesses value; recommendations inform
+#       decisions) and payer / health system (decides coverage, funding, purchasing). A body is shown under its main
+#       function; per item, a coverage, payment or procurement change counts a regulator or a body with both
+#       functions as payer / health system, and an HTA recommendation counts a body with both functions as an HTA
+#       body. BfArM's main function is regulator (its own channel is typed Regulator). The source type "HTA / payer"
+#       (materiality rules, gold) and the ranking are unchanged.
+TAXONOMY_VERSION = "2.71"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -296,13 +302,36 @@ W1_WHAT = ("An open, rule-based monitor of how AI in healthcare moves from evide
            "and provider purchasing are separate mechanisms that can apply alone or together. The monitor tracks "
            "these decisions where they occur.")
 W2_TITLE, W2_NOTE = "Formal decisions", "Apply to some technologies, not all."
-W3_JOURNEY = "Stages an item can relate to, not a path every technology follows."
+W3_JOURNEY = ("Six interconnected evidence and decision domains that technologies may encounter at different "
+              "stages of development and adoption.")
+W3_NOTE = "These dimensions interact, overlap, and are not all required for every technology."
 W4_COVERAGE = ("For regulated AI devices, adoption often depends on clinical evidence, authorisation and payment "
                "arrangements; providers may also purchase technologies from their own budgets, alone or alongside "
                "existing reimbursement.")
 # Market access category: procurement and reimbursement are distinct mechanisms, not alternatives.
 ACCESS_MECHANISMS = ("Procurement and reimbursement are different mechanisms and often work together: a provider may "
                      "purchase a technology while the care it supports is paid through existing reimbursement.")
+# Display-only grouping of the six stages into three dimensions plus market context; the stages and every rule
+# underneath are unchanged. HEOR, HTA & value is shown once, under institutional assessment: the evidence-maturity
+# facet does not separate value evidence from HTA outputs in a way that sums to the category.
+DIMENSIONS = (("Evidence generation", "research and clinical evidence", ("research", "clinical")),
+              ("Institutional assessment", "regulation, safety and governance; HEOR and HTA", ("regulation", "heor")),
+              ("Routes to adoption", "coverage, reimbursement, procurement, commissioning", ("access",)),
+              ("Market context", "industry and investment", ("industry",)))
+HEOR_PLACEMENT_NOTE = ("HEOR, HTA & value is shown once, under institutional assessment: value evidence and HTA "
+                       "outputs are classified together in one category.")
+ROLES_NOTE = ("Regulatory authorisation determines whether a regulated technology can be marketed for its intended "
+              "use. HTA informs decisions about its value, while payers and healthcare systems determine coverage, "
+              "funding and purchasing arrangements.")
+PERFORMANCE_NOTE = "Good classification accuracy does not imply complete decision coverage."
+# What an item reports (materiality, 2.63), shown next to stage activity; formal decisions are the first three.
+DECISION_COUNTS = (("formal_regulatory_decision", "Formal regulatory decisions"),
+                   ("formal_hta_recommendation", "Formal HTA recommendations"),
+                   ("coverage_or_payment_change", "Coverage or payment changes"),
+                   ("proposed_decision", "Proposed decisions / consultations"),
+                   ("adoption_procurement", "Adoption / procurement developments"))
+FORMAL_DECISIONS = ("formal_regulatory_decision", "formal_hta_recommendation", "coverage_or_payment_change")
+DECISION_STAGES = ("regulation", "heor", "access")
 W5_SHORT = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: regulatory, HTA "
             "and payer decisions where they apply.")
 # Short labels of the Relevance facet for the home snapshot line (facet counts only).
@@ -2301,12 +2330,13 @@ def log_history(items, terms, token=None, health=None, o=None):
         "terms": {t: len(re.findall(r"\b" + re.escape(t.lower()), blob)) for t in terms},
         # per-body counts (regulators + payers) so "above/below its recent norm" becomes
         # computable as history accrues — the honest, baseline-backed "what's unusual"
-        "bodies": {name: cnt for role in ("regulator", "payer")
-                   for name, cnt in _bc.get(role, [])},
+        "bodies": flat_bodies(_bc),
         # per-region and per-clinical-area counts — reuse overview_stats' numbers so the
         # history matches the rendered site exactly. Empty if o wasn't passed (e.g. tests).
         "regions": dict((o or {}).get("macro", [])),
         "clinical": dict((o or {}).get("focus", [])),
+        # what items report (materiality), for the formal-decision share
+        "materiality": dict(sorted(((o or {}).get("materiality") or {}).items())),
         # per-topic counts across the full Follow-topic registry (zeros kept, so the
         # time-series has a stable column set as topics come and go from a build).
         "topics": {t["slug"]: sum(1 for i in items if t["slug"] in i.get("topics", []))
@@ -2323,7 +2353,7 @@ def log_history(items, terms, token=None, health=None, o=None):
     row["trend"] = {
         "layers": {l: sum(1 for i in _fresh if i["layer"] == l) for l in LAYERS},
         "terms": {t: len(re.findall(r"\b" + re.escape(t.lower()), _fblob)) for t in terms},
-        "bodies": {name: cnt for role in ("regulator", "payer") for name, cnt in _fbc.get(role, [])},
+        "bodies": flat_bodies(_fbc),
     }
     if health:
         # compact health footprint, so "dead 1 day vs dead 5 days" becomes visible over time
@@ -2752,29 +2782,60 @@ def _clear_leader(ranked, floor=_MIN_LEADER):
         return None
     return r[0]
 
-# body -> role. Regulators gate market authorisation; HTA/payers gate reimbursement;
-# professional societies set standards but make no binding decisions.
+# body -> main function (2.71). Regulators determine whether a regulated technology can be marketed; HTA bodies
+# assess value and their recommendations inform decisions; payers / health systems decide coverage, funding and
+# purchasing; professional societies set standards but make no binding decisions.
 BODY_ROLE = {
     # regulators (market authorisation)
     "FDA": "regulator", "EMA": "regulator", "MHRA": "regulator",
     "PMDA": "regulator", "NMPA": "regulator", "TGA": "regulator", "MFDS": "regulator",
     "HSA": "regulator", "CDSCO": "regulator", "SFDA": "regulator", "SAHPRA": "regulator",
-    # HTA & payer bodies (coverage / assessment)
-    "CMS": "payer", "NICE": "payer", "G-BA": "payer", "IQWiG": "payer", "HAS": "payer", "BfArM": "payer",
-    "PBAC": "payer", "MSAC": "payer", "HIRA": "payer", "NECA": "payer", "Chuikyo": "payer",
-    "HITAP": "payer", "ACE": "payer", "CADTH": "payer", "MOHAP": "regulator",
-    "ICER": "payer", "AIFA": "payer", "TLV": "payer", "Zorginstituut": "payer",
-    "Swissmedic": "regulator", "Health Canada": "regulator", "NHSA": "payer",
-    # additional European HTA / payer bodies (per-body queries)
-    "KCE": "payer", "NCPE": "payer", "HIQA": "payer", "AOTMiT": "payer",
-    "RedETS": "payer", "Amgros": "payer", "NoMA": "payer", "Fimea": "regulator",
-    # Latin America — ANVISA/COFEPRIS/ANMAT authorise; CONITEC assesses/covers
-    "ANVISA": "regulator", "COFEPRIS": "regulator", "ANMAT": "regulator", "CONITEC": "payer",
-    # England's commissioner (2.65): matched by SOURCE only (not in SAFE_TEXT_BODIES)
-    "NHS England": "payer",
+    "BfArM": "regulator", "MOHAP": "regulator", "Swissmedic": "regulator", "Health Canada": "regulator",
+    "Fimea": "regulator", "ANVISA": "regulator", "COFEPRIS": "regulator", "ANMAT": "regulator",
+    # HTA bodies (assess value; recommendations inform decisions)
+    "NICE": "hta", "IQWiG": "hta", "HAS": "hta", "CADTH": "hta", "PBAC": "hta", "MSAC": "hta", "NECA": "hta",
+    "HITAP": "hta", "ACE": "hta", "ICER": "hta", "KCE": "hta", "NCPE": "hta", "HIQA": "hta", "AOTMiT": "hta",
+    "RedETS": "hta", "CONITEC": "hta", "Zorginstituut": "hta", "TLV": "hta", "NoMA": "hta",
+    # payers / health systems (decide coverage, funding, purchasing); NHS England, England's commissioner (2.65),
+    # is matched by SOURCE only (not in SAFE_TEXT_BODIES)
+    "CMS": "payer", "NHS England": "payer", "Chuikyo": "payer", "NHSA": "payer", "Amgros": "payer",
+    "G-BA": "payer", "HIRA": "payer", "AIFA": "payer",
     # professional societies & HTA networks (no binding decisions)
     "ISPOR": "professional", "HTAi": "professional", "INAHTA": "professional",
 }
+# bodies with both assessment and decision functions (2.71): shown under BODY_ROLE, counted per item by what it reports
+DUAL_ROLE_BODIES = {"NICE", "CONITEC", "Zorginstituut", "TLV", "NoMA", "G-BA", "HIRA", "AIFA", "BfArM"}
+_PAYER_MATERIALITY = ("coverage_or_payment_change", "adoption_procurement")
+BODY_ROLE_LABEL = {"regulator": "regulator", "hta": "HTA body", "payer": "payer or health system",
+                   "professional": "professional society"}
+
+
+def body_role_for(body, mat):
+    """A named body's role for one item (2.71): its main function (BODY_ROLE), unless the item reports otherwise.
+    A coverage, payment or procurement change counts a regulator (e.g. a DiGA directory listing) or a body with both
+    functions as payer / health system; an HTA recommendation counts a body with both functions as an HTA body."""
+    role = BODY_ROLE[body]
+    if mat in _PAYER_MATERIALITY and (role == "regulator" or body in DUAL_ROLE_BODIES):
+        return "payer"
+    if mat == "formal_hta_recommendation" and body in DUAL_ROLE_BODIES:
+        return "hta"
+    return role
+
+
+def flat_bodies(bc):
+    """{body: items} over regulators, HTA bodies and payers (a body counted under two roles on different items is
+    summed), for the history rows and the most-active lines."""
+    out = {}
+    for role in ("regulator", "hta", "payer"):
+        for name, cnt in (bc or {}).get(role, []):
+            out[name] = out.get(name, 0) + cnt
+    return out
+
+
+def body_display_role(bc, name):
+    """The role a body was counted under most often in this build (ties: regulator, then HTA body, then payer)."""
+    n = {r: dict((bc or {}).get(r, [])).get(name, 0) for r in ("regulator", "hta", "payer")}
+    return BODY_ROLE_LABEL[max(("regulator", "hta", "payer"), key=lambda r: (n[r], -("regulator", "hta", "payer").index(r)))]
 
 # bodies distinctive enough to match safely in free text (no source feed of their own).
 # Ambiguous acronyms (HAS, NICE, CMS, FDA, ACE) are matched by SOURCE only, never text.
@@ -2792,8 +2853,8 @@ SAFE_TEXT_BODIES = {"PMDA", "NMPA", "TGA", "MFDS", "HSA", "CDSCO", "SFDA", "SAHP
 # item is, independent of its lifecycle stage. Rule-based on source name / URL only.
 _ST_REGULATOR = ("FDA", "EMA", "MHRA", "Federal Register", "PMDA", "NMPA", "TGA", "MFDS",
                  "SFDA", "Swissmedic", "Health Canada", "MOHAP", "HSA", "CDSCO", "SAHPRA",
-                 "ANVISA", "COFEPRIS", "ANMAT")
-_ST_PAYER = ("CMS", "NICE", "G-BA", "IQWiG", "HAS", "BfArM", "CADTH", "PBAC", "MSAC",
+                 "ANVISA", "COFEPRIS", "ANMAT", "BfArM")
+_ST_PAYER = ("CMS", "NICE", "G-BA", "IQWiG", "HAS", "CADTH", "PBAC", "MSAC",
              "HIRA", "NECA", "AIFA", "TLV", "Zorginstituut", "HITAP", "ACE", "ICER", "NHSA",
              "KCE", "NCPE", "HIQA", "AOTMiT", "RedETS", "Amgros", "NoMA", "Fimea", "CONITEC",
              # 2.65 (2026-12-08 G2): NHS England is England's payer / commissioner. DHSC stays "Other" (government
@@ -2942,7 +3003,8 @@ _MARKET_ACCESS_RE = re.compile(
     r"|coverage with evidence|access pathway|funding pathway|adoption pathway"
     r"|value based (care|payment|contract|purchas)|managed entry|risk shar"
     r"|medicines funding|patient access|purchasing (framework|agreement)"
-    # hospital / national purchasing — a mechanism of its own, alone or alongside reimbursement
+    # provider procurement (a hospital / health system / national purchaser buys or implements) — a mechanism of
+    # its own, alone or alongside reimbursement; a vendor winning a contract is Industry
     r"|\btender\b|framework agreement|call for tender|national (tender|procurement)"
     r"|health.system contract|adoption fund|diagnostic fund")
 
@@ -3560,20 +3622,24 @@ def region_of(i, institutional_only=False):
 
 
 def _body_role_counts(items):
-    """Count items by named body, split into regulators / payers / professional.
-    Distinctive bodies (SAFE_TEXT_BODIES) are also matched in title/summary, so
-    APAC/MEA bodies surfacing via standing queries are captured even without a
+    """Count items by named body, split into regulators / HTA bodies / payers / professional (2.71: each body's
+    role for the item comes from body_role_for). Distinctive bodies (SAFE_TEXT_BODIES) are also matched in
+    title/summary, so APAC/MEA bodies surfacing via standing queries are captured even without a
     dedicated source feed. One body per role per item, to avoid over-counting."""
     from collections import Counter
-    out = {"regulator": Counter(), "payer": Counter(), "professional": Counter()}
+    out = {"regulator": Counter(), "hta": Counter(), "payer": Counter(), "professional": Counter()}
     for i in items:
         src = i.get("source", "")
         text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
         matched = set()
-        for b, role in BODY_ROLE.items():
-            if role in matched:
-                continue
+        mat = None
+        for b in BODY_ROLE:
             if (b in src) or (b in SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text)):
+                if mat is None:
+                    mat = i.get("materiality") or materiality(i)
+                role = body_role_for(b, mat)
+                if role in matched:
+                    continue
                 out[role][b] += 1
                 matched.add(role)
     return {k: v.most_common() for k, v in out.items()}
@@ -3762,12 +3828,17 @@ def overview_stats(items):
     macro = Counter(r for r in (MACRO.get(country_of(i)) for i in items) if r)
     # bodies by role (over all items, so ISPOR/HTAi in any layer are caught)
     bodies = _body_role_counts(items)
+    # what each item reports (materiality, 2.63), derived exactly as render() derives it; no item is changed here
+    _mat = [(i.get("layer"), i.get("materiality") or materiality(i)) for i in items]
+    materiality_counts = Counter(m for _l, m in _mat)
+    decision_activity = {k: (layers.get(k, 0), Counter(m for l, m in _mat if l == k)) for k in DECISION_STAGES}
 
     return {
         "reg": reg, "clears": clears, "authorisations": authorisations,
         "trials": trials, "econ": econ, "papers": papers,
         "research": research, "access": access, "pathways": pathways,
         "layers": layers, "coverage_actions": coverage_actions,
+        "materiality": materiality_counts, "decision_activity": decision_activity,
         "focus": clinical_focus(items),
         "countries": countries.most_common(), "macro": macro.most_common(),
         "bodies": bodies,
@@ -4125,8 +4196,8 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             "heor": "Health economics (HEOR)", "regulation": "Regulatory",
             "access": "Reimbursement", "industry": "Industry"}
     JLABEL = {"research": "Research", "clinical": "Clinical evidence",
-              "regulation": "Regulatory", "heor": "HEOR",
-              "access": "Market access", "industry": "Market activity"}
+              "regulation": "Regulatory", "heor": "HEOR & HTA",
+              "access": "Market access", "industry": "Industry & investment"}
     # K3: comparisons use each build's backfill-free counts (history rows' `trend`); displayed counts don't change
     _tl_today = ((history or [{}])[-1].get("trend") or {}).get("layers") or o["layers"]
 
@@ -4161,15 +4232,16 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         if run_lo >= 5:
             return f'<div class="jnote">lowest in {run_lo + 1} builds</div>'
         return ""
-    journey = "".join(
-        (('<div class="jarrow">\u2193</div>' if idx else '')
-         + f'<div class="jstep" role="button" tabindex="0" data-goto="feed" data-layer="{k}" data-label="{html.escape(LAYER_NAV[k][0])}" data-desc="{html.escape(LAYER_NAV[k][1])}" style="border-left:4px solid {STAGE_COLOR[k]}"><div class="jlabel">{JLABEL[k]}</div>'
-           f'<div class="jval">{o["layers"][k]} {pdelta(k)}{_rarity(k)}</div></div>')
-        for idx, k in enumerate(LAYERS))
-    journey_html = f'<div class="journey">{journey}</div>'
-    # compact one-line lifecycle strip for the Home page (detailed counts live in Analysis)
+    def _jstep(k):
+        return (f'<div class="jstep" role="button" tabindex="0" data-goto="feed" data-layer="{k}" data-label="{html.escape(LAYER_NAV[k][0])}" data-desc="{html.escape(LAYER_NAV[k][1])}" style="border-left:4px solid {STAGE_COLOR[k]}"><div class="jlabel">{JLABEL[k]}</div>'
+                f'<div class="jval">{o["layers"][k]} {pdelta(k)}{_rarity(k)}</div></div>')
+    # the six stages, grouped for display into three dimensions plus market context (no ordering implied)
+    journey_html = '<div class="journey">' + "".join(
+        f'<div class="jdim"><div class="jdim-h">{html.escape(name)} <span class="jdim-n">{html.escape(hint)}</span></div>'
+        + "".join(_jstep(k) for k in ks) + '</div>' for name, hint, ks in DIMENSIONS) + '</div>'
+    # compact one-line strip for the Home page, grouped the same way (detailed counts live in Analysis)
     JSHORT = {"research": "Research", "clinical": "Clinical", "regulation": "Regulatory",
-              "heor": "HEOR", "access": "Coverage", "industry": "Market"}
+              "heor": "HEOR &amp; HTA", "access": "Market access", "industry": "Industry"}
     _jnodes = []
     for k in LAYERS:
         _on = o["layers"].get(k, 0) > 0
@@ -4180,19 +4252,31 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             f'title="{JSHORT[k]}: {o["layers"].get(k, 0)} today">'
             f'<span class="jdot{" on" if _on else ""}" style="{_st}"></span>'
             f'<span class="jnl">{JSHORT[k]}</span></button>')
-    journey_strip = ('<div class="jstrip">' + '<span class="jsep">→</span>'.join(_jnodes) + '</div>')
+    _jn = dict(zip(LAYERS, _jnodes))
+    journey_strip = ('<div class="jstrip">' + '<span class="jsep">·</span>'.join(
+        f'<span class="jgrp"><span class="jgrp-h">{html.escape(name)}</span>' + "".join(_jn[k] for k in ks) + '</span>'
+        for name, _hint, ks in DIMENSIONS) + '</div>')
 
     # ---- formal decisions (authorisation, coverage), then leading indicators
     def render_tiles(rows):
         return "".join(
             f'<div class="tile"><div class="tl">{t}</div><div class="tv">{v}</div>'
             f'<div class="ts">{sub if "&" in sub else html.escape(sub)}</div></div>' for t, v, sub in rows)
-    gate_tiles = [
-        ("Authorisation", len(o["authorisations"]),
-         "AI device authorisations (FDA, Health Canada and others). FDA publishes with a lag."),
-        ("Coverage", len(o["coverage_actions"]),
-         "Recent CMS and NICE payment decisions."),
-    ]
+    _mc = o.get("materiality") or {}
+    _GATE_SUB = {"formal_regulatory_decision": "Authorisations and other formal determinations published by a "
+                                               "regulator. FDA device lists publish with a lag.",
+                 "formal_hta_recommendation": "Recommendations published by an HTA body.",
+                 "coverage_or_payment_change": "Coverage, coding or payment changes published by a payer or "
+                                               "health system."}
+    gate_tiles = [(lbl, _mc.get(k, 0), _GATE_SUB[k]) for k, lbl in DECISION_COUNTS if k in FORMAL_DECISIONS]
+    _da = o.get("decision_activity") or {}
+    decision_table = (
+        '<div class="dtabw"><table class="dtab"><thead><tr><th></th><th>Activity</th>'
+        + "".join(f'<th>{html.escape(lbl)}</th>' for _k, lbl in DECISION_COUNTS) + '</tr></thead><tbody>'
+        + "".join(f'<tr><th>{html.escape(LAYER_NAV[k][0])}</th><td>{_da[k][0]}</td>'
+                  + "".join(f'<td>{_da[k][1].get(mk, 0)}</td>' for mk, _l in DECISION_COUNTS) + '</tr>'
+                  for k in DECISION_STAGES if k in _da)
+        + '</tbody></table></div>')
     if not o["trials"]:
         _trial_sub = "No AI trials in this build."
     elif not o["econ"]:
@@ -4269,8 +4353,10 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                  f'<div class="subh" style="margin-top:9px">{_clabel}</div>{geo_rows(o.get("countries", []))}</div>')
     regulators_panel = bar_panel("Regulators", "",
                                  bodies.get("regulator", []), "No regulator activity today.", color="#2f6f9f")
-    payers_panel = bar_panel("HTA &amp; payers", "",
-                             bodies.get("payer", []), "No HTA / payer activity today.", color="#1f8a70")
+    hta_panel = bar_panel("HTA bodies", "",
+                          bodies.get("hta", []), "No HTA body activity today.", color="#1f8a70")
+    payers_panel = bar_panel("Payers &amp; health systems", "",
+                             bodies.get("payer", []), "No payer or health-system activity today.", color="#6a5fa0")
     clinfocus = bar_panel("Clinical areas", "",
                           o.get("focus", []), "No specialty clearly identified today.", color="#9c2c44")
     pathway = bar_panel("Coverage &amp; payment pathways", "",
@@ -4296,7 +4382,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             ln_mover = (f'<b>{LONG[k]}</b> activity {"increased" if d > 0 else "eased"} '
                         f'({"+" if d > 0 else "−"}{abs(d):.0f} vs last week)')
     # is the day's leading body unusual vs its OWN recent norm? (needs body history to accrue)
-    allb = o["bodies"]["regulator"] + o["bodies"]["payer"]
+    allb = list(flat_bodies(o["bodies"]).items())
     if allb:
         bname, bcnt = max(allb, key=lambda x: x[1])
         _tb_today = ((history or [{}])[-1].get("trend") or {}).get("bodies")
@@ -4343,12 +4429,11 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     # most active market + body — only asserted when the leader clears the credibility floor
     reg = _clear_leader(o.get("macro"))
     if reg:
-        allb_reg = o["bodies"]["regulator"]
-        allb = allb_reg + o["bodies"]["payer"]
+        allb = sorted(flat_bodies(o["bodies"]).items(), key=lambda x: -x[1])
         tb = _clear_leader(allb)
         line = f'Highest activity by region: <b>{html.escape(reg[0])}</b> ({reg[1]})'
         if tb:
-            _role = "regulator" if tb in allb_reg else "HTA / payer body"
+            _role = body_display_role(o["bodies"], tb[0])
             line += f' · Most active {_role}: <b>{html.escape(tb[0])}</b> ({tb[1]})'
         ln_region = line
     # dominant clinical area — a real distribution insight (no fabricated cause), only if a clear leader
@@ -4383,7 +4468,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     metrics = ('<div class="brief">'
                + _bm(len(items), "update", note=_updnote)
                + _bm(o["layers"].get("regulation", 0), "regulatory<br>update", hot=True)
-               + _bm(len(o["coverage_actions"]), "coverage<br>decision", hot=True)
+               + _bm(len(o["coverage_actions"]), "coverage &amp; payment<br>development", hot=True)
                + _bm(o["layers"].get("clinical", 0), "clinical<br>study")
                + '</div>')
     cta = '<button class="cta" data-goto="feed">Browse all evidence \u2192</button>'
@@ -4443,9 +4528,9 @@ def overview_html(items, cov_pub, o, history=None, take=""):
 {topstory}
 {hero}
 </div>
-<div class="jstrip-h">Today’s evidence journey <span class="jstrip-sep">·</span> <span class="lnk" data-goto="analysis">See Analysis →</span></div>
+<div class="jstrip-h">Today’s activity by domain <span class="jstrip-sep">·</span> <span class="lnk" data-goto="analysis">See Analysis →</span></div>
 {journey_strip}
-<div class="dnote cnote">{W3_JOURNEY}</div>
+<div class="dnote cnote">{W3_JOURNEY} {W3_NOTE}</div>
 <div class="dnote cnote">{CLASSIFICATION_NOTE}</div>
 {top_updates}
 {trending}
@@ -4453,19 +4538,21 @@ def overview_html(items, cov_pub, o, history=None, take=""):
 {cov_mini}
 <div class="homecta">{cta}</div>'''
     analysis = f'''<div class="sec nomt">Current evidence landscape</div>
-<div class="seccap">Where activity concentrates in the current build — by lifecycle stage, region, regulator, specialty and coverage route.</div>
+<div class="seccap">Where activity concentrates in the current build — by evidence and decision domain, region, regulator, specialty and coverage route.</div>
 <div class="dnote cnote">{CLASSIFICATION_NOTE}</div>
 {journey_html}
-<div class="dnote cnote">{W3_JOURNEY}</div>
+<div class="dnote cnote">{W3_JOURNEY} {W3_NOTE} {html.escape(HEOR_PLACEMENT_NOTE)}</div>
 <div class="panels" style="margin-top:10px">{geo_panel}{regulators_panel}</div>
-<div class="panels" style="margin-top:8px">{payers_panel}{clinfocus}</div>
-<div style="margin-top:8px">{pathway}</div>
+<div class="panels" style="margin-top:8px">{hta_panel}{payers_panel}</div>
+<div class="panels" style="margin-top:8px">{clinfocus}{pathway}</div>
 <div class="sec">Evidence to decisions</div>
 <div class="seccap">From evidence to adoption — early signals, then formal decisions where they apply.</div>
 <div class="subh">Early signals <span class="subh-n">Economic-endpoint trials and HTA studies</span></div>
 <div class="tiles g2">{ind_html}</div>
 <div class="subh" style="margin-top:12px">{W2_TITLE} <span class="subh-n">{W2_NOTE}</span></div>
-<div class="tiles g2">{gate_html}</div>'''
+<div class="tiles g3">{gate_html}</div>
+<div class="subh" style="margin-top:12px">Decision-related activity <span class="subh-n">items by stage, then what they report</span></div>
+{decision_table}'''
     return home, analysis
 
 
@@ -4589,6 +4676,19 @@ h1{font-size:28px;margin:0 0 3px;letter-spacing:-.022em;font-weight:700}
 /* tiles */
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .tiles.g2{grid-template-columns:repeat(2,1fr)}
+.tiles.g3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:640px){.tiles.g3{grid-template-columns:1fr}}
+.dtabw{overflow-x:auto;margin:4px 0 6px}
+.dtab{border-collapse:collapse;font-size:12.5px;min-width:100%}
+.dtab th,.dtab td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:bottom}
+.dtab thead th{font-weight:600;color:#565656;font-size:11.5px}
+.dtab tbody th{text-align:left;font-weight:500;white-space:nowrap}
+.jgrp{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px}
+.jgrp-h{font-size:11px;color:#8a8a8a;margin:0 3px 0 2px}
+.jdim{margin:0 0 10px}
+.jdim-h{font-size:11.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:#8a8a8a;margin:12px 0 6px}
+.jdim-n{text-transform:none;letter-spacing:0;font-weight:400;color:#9a9a9a}
+.jdim .jstep+.jstep{margin-top:6px}
 .seccap{font-size:13.5px;color:#565656;margin:-2px 0 14px;line-height:1.6}
 .tile{border:1px solid var(--line);border-radius:9px;padding:11px 13px}
 .tl{font-size:11.5px;color:#565656;text-transform:uppercase;letter-spacing:.05em}
@@ -4883,7 +4983,7 @@ abbr[title]{text-decoration:underline dotted;text-decoration-color:#c9b3b3;text-
 .bh-m{flex:1;min-width:130px;border:1px solid var(--line);border-radius:9px;padding:11px 13px}
 .bh-v{font-size:21px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1}
 .bh-l{font-size:11px;color:#6a6a6a;margin-top:4px;line-height:1.3}
-/* evidence journey — vertical stepped flow */
+/* stages by dimension — vertical list */
 .journey{margin:2px 0 10px}
 .jstep{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:9px;padding:12px 15px;cursor:pointer;background:#fff;transition:background .12s}
 .jstep:hover{border-color:#bcbcbc;background:#fafafa}
@@ -5139,12 +5239,15 @@ LAYER_NAV = {
         "Does it work in patients? Clinical studies, trials and real-world evaluations "
         "assessing AI performance, safety or effectiveness in healthcare settings."),
     "heor": ("HEOR, HTA & value assessment",
-        "How is the value of AI-enabled healthcare assessed and paid for? Health technology assessment, "
+        "How is the clinical, economic and broader healthcare value of AI technologies assessed, and how can "
+        "this evidence inform adoption and funding decisions? Health technology assessment, "
         "health economics, cost-effectiveness, budget impact, reimbursement evidence and frameworks for "
         "evaluating the clinical, economic and system value of AI-enabled healthcare technologies."),
     "regulation": ("Regulatory, safety & authorisation",
-        "Can AI be safely deployed and authorised for healthcare use? Regulatory guidance, AI governance "
-        "requirements, safety expectations and AI-enabled medical device authorisations."),
+        "Regulatory, safety and governance developments — what requirements, expectations and authorisations "
+        "apply to the technology? Regulatory guidance, AI governance requirements, safety expectations and "
+        "AI-enabled medical device authorisations. Guidance and consultations are not authorisations; an "
+        "authorisation is a formal regulatory determination."),
     "access": ("Market access, reimbursement & coverage",
         "How is AI reaching clinical practice? Coverage decisions, reimbursement policies, procurement "
         "and commissioning programmes, payer guidance, and other mechanisms that translate evidence and "
@@ -5181,7 +5284,7 @@ TOPICS = [
      "pred": lambda i: "MHRA" in i.get("source", "")},
     {"slug": "regulatory-activity", "pillar": "Authorisation", "label": "All regulatory activity",
      "pred": lambda i: i["layer"] == "regulation"},
-    {"slug": "cms-coverage", "pillar": "Coverage", "label": "CMS coverage decisions",
+    {"slug": "cms-coverage", "pillar": "Coverage", "label": "CMS coverage and payment developments",
      "pred": lambda i: "CMS" in i.get("source", "")},
     {"slug": "nice-evaluations", "pillar": "Coverage", "label": "NICE evaluations",
      "pred": lambda i: "NICE" in i.get("source", "")},
@@ -5704,7 +5807,7 @@ h1{font-size:24px;margin:0 0 6px}
 # Deterministic, static inline-SVG charts from the accrued history. No JS, no CDN — same
 # no-dependency, reproducible ethos as the rest of the engine. Descriptive only.
 _STAGE_JLABEL = {"research": "Research", "clinical": "Clinical", "regulation": "Regulatory",
-                 "heor": "HEOR", "access": "Coverage", "industry": "Market"}
+                 "heor": "HEOR & HTA", "access": "Market access", "industry": "Industry"}
 
 
 def _svg_stacked(rows, normalize=False, height=180):
@@ -5770,6 +5873,11 @@ def overtime_html(history):
         t = _tot(r)
         return ((r["layers"].get("regulation", 0) + r["layers"].get("access", 0)) / t * 100) if t else 0
     cs_now = _comm(rows[-1])
+
+    def _formal(r):          # share of items reporting a formal decision (materiality); None before it was logged
+        m, t = r.get("materiality"), _tot(r)
+        return (sum(m.get(k, 0) for k in FORMAL_DECISIONS) / t * 100) if (isinstance(m, dict) and t) else None
+    fd_now = _formal(rows[-1])
     # compare to ~7 builds ago (not the window start, which can be an incomplete early row)
     if len(hist) >= 8:
         cs_ref, cs_ref_txt = _comm(hist[-8]), "~7 builds ago"
@@ -5789,9 +5897,11 @@ def overtime_html(history):
         '<div class="subh">Daily evidence volume <span class="subh-n">items per build, by stage</span></div>'
         f'<div style="{ott}"><b>{latest}</b> items in the latest build{wk_txt}</div>'
         f'{_svg_stacked(rows, normalize=False)}'
-        '<div class="subh" style="margin-top:16px">Evidence journey <span class="subh-n">stage mix over time</span></div>'
-        f'<div style="{ott}">Formal-decision stages: <b>{cs_now:.0f}%</b> of the latest '
-        f'build vs {cs_ref:.0f}% {cs_ref_txt}</div>'
+        '<div class="subh" style="margin-top:16px">Domain mix <span class="subh-n">share of items by stage over time</span></div>'
+        f'<div style="{ott}">'
+        + (f'Formal decisions: <b>{fd_now:.0f}%</b> of items · decision-related activity: ' if fd_now is not None
+           else 'Decision-related activity: ')
+        + f'<b>{cs_now:.0f}%</b> of the latest build vs {cs_ref:.0f}% {cs_ref_txt}</div>'
         f'{_svg_stacked(rows, normalize=True)}'
     )
 
@@ -5820,6 +5930,39 @@ def fresh_accuracy_line(templates=None, rolling=None):
     lo, hi = rp.wilson(k, n)
     return (f"Classification accuracy is checked against human-reviewed samples; latest: {100*k/n:.0f}% "
             f"({100*lo:.0f}–{100*hi:.0f}%), sample of {dates[-1]}.")
+
+
+def fresh_materiality_line(templates=None):
+    """Decision identification (materiality): agreement on reviewed sample rows that carry a materiality verdict
+    (materiality_verdict: ok | wrong | ambiguous; machine first-pass rows excluded). 'Not yet measured' until some do."""
+    import glob
+    try:
+        import run_precision as rp
+    except ImportError:
+        rp = None
+    here = Path(__file__).resolve().parent
+    if templates is None:
+        templates = glob.glob(str(here / "review_template*.json"))
+    rows = []
+    for t in templates:
+        try:
+            d = json.loads(Path(t).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for r in (d.get("items", []) if isinstance(d, dict) else d if isinstance(d, list) else []):
+            if not isinstance(r, dict) or not r.get("reviewed_on"):
+                continue
+            if rp and rp.is_machine_reviewer(r.get("reviewer", "")):
+                continue
+            v = str(r.get("materiality_verdict", "")).strip().lower()
+            if v in ("ok", "wrong"):
+                rows.append((v, r["reviewed_on"]))
+    if not rows or rp is None:
+        return "Not yet measured: reviewed samples do not yet carry a materiality verdict."
+    n, k = len(rows), sum(1 for v, _d in rows if v == "ok")
+    lo, hi = rp.wilson(k, n)
+    return (f"Checked against human-reviewed samples; latest: {100*k/n:.0f}% ({100*lo:.0f}–{100*hi:.0f}%), "
+            f"sample of {max(d for _v, d in rows)}.")
 
 
 def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", health=None, o=None, history=None, show_coverage=True, analysis_extra="", n_jurisdictions=None, built_iso=None):
@@ -5880,8 +6023,13 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
             built_iso = ""
 
     _acc = fresh_accuracy_line()
-    _acc_html = (f'<div class="abt">{html.escape(_acc)} <a href="{PRECISION_REPORT_URL}">Precision report →</a></div>'
-                 if _acc else "")
+    _perf_html = (
+        '<div class="sec">Performance</div><ul class="principles">'
+        f'<li><b>Classification accuracy.</b> {html.escape((_acc or "Not yet measured.").replace("Classification accuracy is checked", "Checked", 1))} '
+        f'<a href="{PRECISION_REPORT_URL}">Precision report →</a></li>'
+        f'<li><b>Decision identification (materiality).</b> {html.escape(fresh_materiality_line())}</li>'
+        '<li><b>Source coverage.</b> <a href="coverage.html">See coverage</a>; recall measurement is exploratory.</li>'
+        f'</ul><div class="abt">{html.escape(PERFORMANCE_NOTE)}</div>')
 
     # fresh, stateless build-status object baked into the page each run
     undated = sum(1 for i in items if not i.get("date"))
@@ -5927,11 +6075,10 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         m = _clear_leader(o.get("macro"))
         if m:
             parts.append(f'<b>{html.escape(str(m[0]))}</b> led with {m[1]} updates')
-        allb_reg = o["bodies"]["regulator"]
-        allb = allb_reg + o["bodies"]["payer"]
+        allb = sorted(flat_bodies(o["bodies"]).items(), key=lambda x: -x[1])
         tb = _clear_leader(allb)
         if tb:
-            _r = "regulator" if tb in allb_reg else "HTA/payer body"
+            _r = body_display_role(o["bodies"], tb[0])
             parts.append(f'<b>{html.escape(str(tb[0]))}</b> was the most active {_r} ({tb[1]})')
         f0 = _clear_leader(o.get("focus"))
         if f0:
@@ -5970,6 +6117,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     # Evidence-tab filter options, from what's actually in this build
     _REG_ORDER = ["North America", "Europe", "Asia-Pacific", "Latin America", "Middle East & Africa"]
     _regs = [r for r in _REG_ORDER if any(i.get("region") == r for i in items)]
+    _ST_LABEL = {"HTA / payer": "HTA body or payer"}     # display only (2.71); the value is unchanged
     _ST_ORDER = ["Regulator", "HTA / payer", "Trial registry", "Journal / evidence",
                  "Preprint / research", "Industry press", "Other"]
     _stys = [s for s in _ST_ORDER if any(i.get("stype") == s for i in items)]
@@ -5986,7 +6134,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     region_opts = ('<option value="all">All regions</option>'
                    + "".join(f'<option value="{html.escape(r)}">{html.escape(r)}</option>' for r in _regs))
     stype_opts = ('<option value="all">All source types</option>'
-                  + "".join(f'<option value="{html.escape(s)}">{html.escape(s)}</option>' for s in _stys))
+                  + "".join(f'<option value="{html.escape(s)}">{html.escape(_ST_LABEL.get(s, s))}</option>'
+                            for s in _stys))
     strength_opts = ('<option value="all">All evidence</option>'
                      + "".join(f'<option value="{html.escape(s)}">{html.escape(s)}</option>' for s in _strs))
     relevance_opts = ('<option value="all">All relevance</option>'
@@ -6057,7 +6206,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     {active_strip}
     {topic_library}
     <div class="sec">Browse by stage</div>
-    <div class="dnote" style="margin-bottom:16px">Browse by lifecycle stage. Counts show the current build. {CLASSIFICATION_NOTE}</div>
+    <div class="dnote" style="margin-bottom:16px">Browse by stage. Counts show the current build. {CLASSIFICATION_NOTE}</div>
     {directory_html}
     <div style="margin-top:6px"><span class="seeall" data-showall="1">View all {len(items)} updates →</span></div>
     <div class="dnote" style="margin-top:16px;font-size:12.5px">Download this build —
@@ -6114,7 +6263,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <div class="parrow">↓</div>
     <div class="pstep"><div class="pstep-n">5</div><div class="pstep-b"><div class="pstep-t">Publish</div><div class="pstep-d">Rebuilt automatically every morning as a static site.</div></div></div>
   </div>
-  {_acc_html}
+  {_perf_html}
   <div class="sec">What we monitor</div>
   <div class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</div>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
@@ -6137,6 +6286,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <div class="sec">Privacy &amp; technical details</div>
   <div class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</div>
   <div class="sec">Coverage &amp; cadence</div>
+  <div class="abt">{ROLES_NOTE}</div>
   <div class="panels">
     <div class="panel"><div class="ph">Coverage philosophy</div><div class="psub">{W4_COVERAGE} The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</div></div>
     <div class="panel"><div class="ph">Cadence</div><div class="psub">Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</div></div>
@@ -6156,6 +6306,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <div id="view-about" class="view">
   <div class="sec">What this is</div>
   <div class="abt">{W1_WHAT}</div>
+  <div class="abt">{ROLES_NOTE}</div>
   <div class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</div>
   <div class="abt scope">Scope: healthcare AI evidence, regulation, reimbursement and market signals — not a general AI news feed, investment advice or predictive analytics.</div>
   <div class="sec">Who it’s for</div>

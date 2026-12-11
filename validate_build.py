@@ -813,7 +813,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         # pluralised by value ("regulatory<br>update" -> "Regulatory<br>updates"), so match on the stable
         # capitalised STEM before <br> and ignore the singular/plural suffix.
         for stem, expect in (("Regulatory", o["layers"].get("regulation", 0)),
-                             ("Coverage", len(o.get("coverage_actions", []))),
+                             ("Coverage &amp; payment", len(o.get("coverage_actions", []))),
                              ("Clinical", o["layers"].get("clinical", 0))):
             m = re.search(r'brief-v[^"]*">(\d+)</div><div class="brief-l">' + stem + r'<br>', h)
             if not m:
@@ -839,7 +839,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         # Z02 — Home metric tiles render '0' (not a blank/omission) for genuinely empty sections. Match
         # the capitalised stem before <br> (label is pluralised by value; see R05).
         for stem, val in (("Regulatory", o["layers"].get("regulation", 0)),
-                         ("Coverage", len(o.get("coverage_actions", []))),
+                         ("Coverage &amp; payment", len(o.get("coverage_actions", []))),
                          ("Clinical", o["layers"].get("clinical", 0))):
             if val == 0 and not re.search(r'brief-v[^"]*">0</div><div class="brief-l">' + stem + r'<br>', h):
                 R.warn("Empty-state", "Z02_zero_tile", f"'{stem}' is 0 but the tile does not clearly render 0")
