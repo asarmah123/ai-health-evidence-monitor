@@ -104,7 +104,9 @@ jobs:
         run: python build.py
 
       - name: Commit the rebuilt page
+        id: pub
         run: |
+          base=$(git rev-parse HEAD)          # the code this run built with
           git config user.name  "feed-bot"
           git config user.email "feed-bot@users.noreply.github.com"
           git add docs/index.html docs/coverage.html docs/feed.xml docs/feed.xsl docs/feed-*.xml docs/build.json docs/validation.json docs/data/
@@ -116,6 +118,13 @@ jobs:
           published=0
           for attempt in 1 2 3 4 5; do
             git fetch origin main
+            # never publish pages built by older code on top of newer code: if the engine or the taxonomy
+            # changed on main since this run's checkout, skip the push; the next run publishes with the new code
+            if ! git diff --quiet "$base" origin/main -- build.py TAXONOMY.md; then
+              echo "::notice title=Publish skipped::build.py or TAXONOMY.md changed on main since this run started; the next run publishes"
+              echo "skipped=1" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             if git rebase -X theirs origin/main; then
               if git push origin HEAD:main; then published=1; break; fi
             else
@@ -131,7 +140,7 @@ jobs:
       # build; a persistent mismatch annotates a warning (the build is already published, so this never
       # unpublishes — it just surfaces a stale-deploy so it gets investigated).
       - name: Verify live deploy is fresh
-        if: always()
+        if: always() && steps.pub.outputs.skipped != '1'
         continue-on-error: true
         run: |
           python verify_deploy.py --local docs/build.json \
