@@ -1122,8 +1122,9 @@ def test_formal_decision_tiles_count_materiality_not_stage():
     assert sorted(k for _n, _h, ks in build.DIMENSIONS for k in ks) == sorted(build.LAYERS)
 
 
-def test_review_template_asks_for_a_materiality_verdict(tmp_path):
+def test_review_template_asks_for_a_materiality_verdict():
     import sample_for_review as sfr
+    tmp_path = Path(tempfile.mkdtemp())
     row = sfr.template_row("stratum", {"title": "t", "feed": "F", "stage": "access", "materiality": "proposed_decision"})
     assert row["materiality_verdict"] == "" and row["materiality"] == "proposed_decision"
     assert build.fresh_materiality_line([]).startswith("Not yet measured")
@@ -2695,6 +2696,18 @@ def test_promote_reviews_builds_valid_gold_row():
 
 
 # --- harness integrity ----------------------------------------------------------
+def test_daily_run_never_publishes_pages_built_by_older_code():
+    # 2026-12-11: a run that started before a code push rebased its pages onto the newer code. The publish step
+    # now compares the engine and taxonomy at its checkout with origin/main and skips the push if they differ
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    step = wf.split("- name: Commit the rebuilt page", 1)[1].split("- name:", 1)[0]
+    assert "id: pub" in step and 'base=$(git rev-parse HEAD)' in step
+    guard = step.index('git diff --quiet "$base" origin/main -- build.py TAXONOMY.md')
+    assert step.index("git fetch origin main") < guard < step.index("git rebase -X theirs origin/main")
+    assert 'echo "skipped=1" >> "$GITHUB_OUTPUT"' in step[guard:step.index("git rebase -X theirs origin/main")]
+    assert "if: always() && steps.pub.outputs.skipped != '1'" in wf.split("- name: Verify live deploy is fresh", 1)[1][:80]
+
+
 def test_standalone_runner_sees_every_test():
     """CI runs `python tests/test_golden.py` (the standalone runner), not pytest. The `__main__` guard
     must be the LAST statement, or every test defined after it is silently skipped by the CI gate
@@ -2703,6 +2716,13 @@ def test_standalone_runner_sees_every_test():
     src = Path(__file__).read_text(encoding="utf-8")
     guard = _re.search(r'^if __name__ == "__main__":', src, _re.M).start()   # line-anchored: not this literal
     assert not _re.search(r"^def test_", src[guard:], _re.M), "test defined after the __main__ guard"
+    # the runner calls each test with no arguments, so pytest fixtures (tmp_path, monkeypatch, ...) are
+    # never supplied there: a test that needs one passes under pytest and fails the CI gate (2026-12-11)
+    import inspect as _inspect
+    needs_args = [n for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)
+                  and any(p.default is p.empty and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
+                          for p in _inspect.signature(f).parameters.values())]
+    assert not needs_args, ("tests the standalone runner cannot call", needs_args)
 
 
 # --- private store: files over 1 MB (feed-log truncation, 2026-11-14) --------------------------------
@@ -5256,18 +5276,23 @@ def test_body_roles_split_hta_from_payer_with_a_per_item_rule():
         assert old not in page
 
 
-def test_review_queue_items_join_the_next_sample(tmp_path, monkeypatch):
+def test_review_queue_items_join_the_next_sample():
     import json
     import sample_for_review as sfr
+    tmp_path = Path(tempfile.mkdtemp())
     q = json.loads((_ROOT / "review_queue.json").read_text(encoding="utf-8"))
     assert [i["title"] for i in q["items"]] == ["UK commission proposes new healthcare AI regulations"]
     feed = tmp_path / "feed.json"
     feed.write_text(json.dumps({"items": [{"id": "a1", "title": "t", "stage": "clinical", "source_type": "Other",
                                            "url": "https://example.org/a"}]}), encoding="utf-8")
     out = tmp_path / "rt.json"
-    monkeypatch.setattr(sys, "argv", ["sample_for_review.py", "--in", str(feed), "--out", str(out),
-                                      "--queue", str(_ROOT / "review_queue.json"), "--feeds", str(tmp_path / "none")])
-    sfr.main()
+    saved_argv = sys.argv
+    sys.argv = ["sample_for_review.py", "--in", str(feed), "--out", str(out),
+                "--queue", str(_ROOT / "review_queue.json"), "--feeds", str(tmp_path / "none")]
+    try:
+        sfr.main()
+    finally:
+        sys.argv = saved_argv
     rows = json.loads(out.read_text(encoding="utf-8"))["items"]
     queued = [r for r in rows if r["why_sampled"].startswith("queued:")]
     assert [r["title"] for r in queued] == ["UK commission proposes new healthcare AI regulations"]
