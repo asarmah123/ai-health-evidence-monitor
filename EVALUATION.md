@@ -18,6 +18,19 @@ each is labelled below by the question it actually answers.
 
 ---
 
+## Three performance dimensions
+
+The Methodology page reports performance on three separate dimensions.
+**Good classification accuracy does not imply complete decision coverage.**
+
+| Dimension | Question | Status |
+|---|---|---|
+| **Classification accuracy** | Is each item's stage and facets correct? | Measured on human-reviewed samples; the Methodology page shows the latest figure with its interval and sample date (72%, 52–86%, sample of 2026-09-14 at the time of writing). |
+| **Decision identification (materiality)** | Is a formal decision, a proposal or other activity identified as such? | Not yet measured. From 2026-12-11 the weekly review template carries a `materiality_verdict` field (ok / wrong / ambiguous); the figure appears once reviewed rows carry one. Existing reviewed data is unchanged. |
+| **Source coverage** | Are the relevant bodies and jurisdictions monitored, and are known events found? | Described on the coverage page (`docs/coverage.html`); recall measurement is exploratory (see the recall probe below). |
+
+---
+
 **Current reports (dated):** [classification precision — regression stability](precision_report.md) ·
 [recall / timeliness probe](recall_report.md). Each report carries its run date in its title.
 

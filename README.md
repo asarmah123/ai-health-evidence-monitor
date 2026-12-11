@@ -26,7 +26,7 @@ For researchers and practitioners in HTA, HEOR, regulatory science and market ac
 
 ## Features
 
-- **Follow AI from research through reimbursement** — the six-stage evidence journey in a single view.
+- **Follow AI across evidence and decisions** — six evidence and decision domains in a single view, grouped into evidence generation, institutional assessment and routes to adoption.
 - **See what matters first** — the day's featured development plus the top-ranked updates, pulled to the top by explicit rule.
 - **Spot what's unusual** — stage activity and term mentions compared against their own recent baseline (attention, not importance).
 - **Track formal decisions — authorisation, HTA, coverage — where they apply.**
@@ -42,7 +42,7 @@ For researchers and practitioners in HTA, HEOR, regulatory science and market ac
 
 ## How it's organised
 
-- **Home** — daily briefing: key metrics, featured development, evidence journey and ranked updates.
+- **Home** — daily briefing: key metrics, featured development, activity by domain and ranked updates.
 - **Evidence** — searchable feed, filtered by stage, region, source type and date.
 - **Analysis** — activity breakdowns, trends, commercial-pathway signals and baseline comparisons.
 - **Methodology** — pipeline, sources, limitations, privacy and FAQ.
