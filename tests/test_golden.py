@@ -4960,6 +4960,7 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
         assert _h.escape(v, quote=False) in page or v in page, k
     assert page.count(build.W3_JOURNEY) >= 2                          # home strip and Analysis journey
     assert page.count("Evidence to decisions") >= 2                   # panel heading and Browse-by-stage group
+    assert build.ACCESS_MECHANISMS in build.LAYER_NAV["access"][1]   # market access category definition
     for prop in ('name="description"', 'property="og:description"'):
         m = _re.search(r"<meta " + prop + r' content="([^"]*)"', page)
         assert m and _h.unescape(m.group(1)) == build.W5_SHORT, prop
@@ -4980,7 +4981,8 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     for name, text in docs.items():
         low = _h.unescape(text).lower()
         for phrase in ("can it be sold", "will it be paid", "two gates", "commercial gates", "two adoption questions",
-                       "commercial pathway"):
+                       "commercial pathway", "rather than payment", "bought directly", "instead of reimbursement",
+                       "alternative to reimbursement"):
             assert phrase not in low, (name, phrase)
 
 

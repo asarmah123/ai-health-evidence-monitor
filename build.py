@@ -292,13 +292,17 @@ TAXONOMY_VERSION = "2.70"
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
 # Canonical wording (one place): the site, the RSS feeds and the README check read these.
 W1_WHAT = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions "
-           "apply depends on what the technology is and how it reaches practice: some need regulatory authorisation, "
-           "HTA or payer coverage; many are bought directly by hospitals, and some need none. The monitor tracks "
+           "apply depends on what the technology is and how it is used and funded: authorisation, HTA, reimbursement "
+           "and provider purchasing are separate mechanisms that can apply alone or together. The monitor tracks "
            "these decisions where they occur.")
 W2_TITLE, W2_NOTE = "Formal decisions", "Apply to some technologies, not all."
 W3_JOURNEY = "Stages an item can relate to, not a path every technology follows."
-W4_COVERAGE = ("For regulated AI devices, adoption often depends on clinical evidence, authorisation and payment; "
-               "other technologies reach practice through procurement or need no formal decision.")
+W4_COVERAGE = ("For regulated AI devices, adoption often depends on clinical evidence, authorisation and payment "
+               "arrangements; providers may also purchase technologies from their own budgets, alone or alongside "
+               "existing reimbursement.")
+# Market access category: procurement and reimbursement are distinct mechanisms, not alternatives.
+ACCESS_MECHANISMS = ("Procurement and reimbursement are different mechanisms and often work together: a provider may "
+                     "purchase a technology while the care it supports is paid through existing reimbursement.")
 W5_SHORT = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: regulatory, HTA "
             "and payer decisions where they apply.")
 # Short labels of the Relevance facet for the home snapshot line (facet counts only).
@@ -2938,7 +2942,7 @@ _MARKET_ACCESS_RE = re.compile(
     r"|coverage with evidence|access pathway|funding pathway|adoption pathway"
     r"|value based (care|payment|contract|purchas)|managed entry|risk shar"
     r"|medicines funding|patient access|purchasing (framework|agreement)"
-    # hospital / national purchasing — market access via procurement even without reimbursement
+    # hospital / national purchasing — a mechanism of its own, alone or alongside reimbursement
     r"|\btender\b|framework agreement|call for tender|national (tender|procurement)"
     r"|health.system contract|adoption fund|diagnostic fund")
 
@@ -5144,8 +5148,7 @@ LAYER_NAV = {
     "access": ("Market access, reimbursement & coverage",
         "How is AI reaching clinical practice? Coverage decisions, reimbursement policies, procurement "
         "and commissioning programmes, payer guidance, and other mechanisms that translate evidence and "
-        "authorisation into routine clinical use — including where market access comes through purchasing "
-        "rather than payment."),
+        "authorisation into routine clinical use. " + ACCESS_MECHANISMS),
     "industry": ("Industry, investment & partnerships",
         "Who is doing business around healthcare AI? Commercial strategy, investment and M&A, "
         "partnerships and licensing, product launches, vendor/procurement decisions, build-vs-buy, "
