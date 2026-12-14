@@ -4530,13 +4530,14 @@ def test_daily_workflow_staggered_slots_keep_the_idempotency_gate():
     assert "group: build-feed" in wf and "cancel-in-progress: false" in wf
 
 
-def test_page_shows_updated_time_and_hidden_stale_notice():
+def test_page_shows_updated_time_and_no_static_stale_notice():
+    # 2026-12-14: the stale notice is never in the page source; the script creates it only for a stale build, so a
+    # text-only reader of a fresh page sees no warning
     page = _render_page(built_iso="2026-12-08T07:13:00Z")
-    assert 'id="fresh" data-built="2026-12-08T07:13:00Z"' in page
+    assert 'id="fresh" data-built="2026-12-08T07:13:00Z" data-shown="08 Dec 2026 07:13 UTC"' in page
     assert "Updated 08 Dec 2026 07:13 UTC" in page and 'id="fresh-ago"' in page
-    assert '<div id="stale" class="stalenote" role="status" hidden>' in page
-    assert "older than 36 hours" in page
-    assert build.FRESHNESS_FN in page
+    assert 'id="stale"' not in page and "older than 36 hours" not in page.lower()
+    assert build.FRESHNESS_FN in page and "staleNotice(f,el.dataset.shown" in page
 
 
 def _freshness_js(cases):
@@ -4544,7 +4545,8 @@ def _freshness_js(cases):
     node = shutil.which("node")
     if not node:
         return None
-    script = build.FRESHNESS_FN + "\nconst C=" + _j.dumps(cases) + ";console.log(JSON.stringify(C.map(c=>freshness(c[0],Date.parse(c[1])))));"
+    script = (build.FRESHNESS_FN + "\nconst C=" + _j.dumps(cases) + ";console.log(JSON.stringify(C.map(c=>{"
+              "const f=freshness(c[0],Date.parse(c[1]));return f&&Object.assign(f,{notice:staleNotice(f,'SHOWN')});})));")
     out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
     return _j.loads(out.stdout)
@@ -4559,13 +4561,18 @@ def test_freshness_notice_logic():
     if got is None:                       # no node on this machine: the JS itself cannot be run here
         print("node not found: freshness JS not executed")
         return
-    assert got[0] == {"hours": 0, "stale": False, "label": "less than 1 h ago"}, got[0]
-    assert got[1] == {"hours": 5, "stale": False, "label": "5 h ago"}, got[1]
-    assert got[2]["hours"] == 35 and got[2]["stale"] is False
-    assert got[3]["hours"] == 36 and got[3]["stale"] is False           # exactly 36 h: not yet "older than"
+    assert got[0] == {"hours": 0, "stale": False, "label": "less than 1 h ago", "notice": None}, got[0]
+    assert got[1] == {"hours": 5, "stale": False, "label": "5 h ago", "notice": None}, got[1]
+    assert got[2]["hours"] == 35 and got[2]["stale"] is False and got[2]["notice"] is None
+    assert got[3]["hours"] == 36 and got[3]["stale"] is False and got[3]["notice"] is None   # exactly 36 h
     assert got[4]["hours"] == 36 and got[4]["stale"] is True
-    assert got[5] == {"hours": 72, "stale": True, "label": "72 h ago"}, got[5]
-    assert got[6] == {"hours": 0, "stale": False, "label": "less than 1 h ago"}, got[6]   # clock skew
+    # a stale build: the script produces the notice (it is the only place the wording is assembled)
+    assert got[4]["notice"] == {"head": "This page is older than 36 hours",
+                                "rest": " (last updated SHOWN, 36 h ago). The daily build may be delayed or failing, "
+                                        "so recent items may be missing."}, got[4]
+    assert got[5]["hours"] == 72 and got[5]["stale"] is True and got[5]["label"] == "72 h ago"
+    assert got[5]["notice"]["head"] == "This page is older than 36 hours" and "72 h ago" in got[5]["notice"]["rest"]
+    assert got[6] == {"hours": 0, "stale": False, "label": "less than 1 h ago", "notice": None}, got[6]   # skew
     assert got[7] is None
 
 
@@ -5033,7 +5040,16 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     for perf in ("Classification accuracy.", "Decision identification (materiality).", "Source coverage.",
                  "recall measurement is exploratory"):
         assert perf in page, perf
-    assert page.count("Evidence to decisions") >= 2                   # panel heading and Browse-by-stage group
+    assert "Evidence to decisions" in page                            # Analysis panel heading
+    for name, _hint, ks in build.DIMENSIONS:                           # Browse by stage uses the same dimensions
+        assert (name, list(ks)) in build.LAYER_GROUPS
+    assert [g for g, _k in build.LAYER_GROUPS] == [n for n, _h, _k in build.DIMENSIONS]
+    assert build.WHY_TEXT["Regulatory actions"] == build.WHY_MATTERS["Regulatory actions"]   # featured + digest
+    assert build.WHY_MATTERS["Regulatory actions"] == ("Developments from a major regulator or HTA body can shape "
+                                                       "whether, and how, an AI product reaches patients.")
+    assert "<summary>HTA bodies &amp; payers</summary>" in page
+    assert "source, terminology and evidence signals" in page
+    assert "older than 36 hours" not in page.lower()
     assert build.ACCESS_MECHANISMS in build.LAYER_NAV["access"][1]   # market access category definition
     for prop in ('name="description"', 'property="og:description"'):
         m = _re.search(r"<meta " + prop + r' content="([^"]*)"', page)
@@ -5049,10 +5065,23 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     assert rss.count(f"{build.W5_SHORT}</description>") == 1 + len(build.TOPICS)
     readme = (_ROOT / "README.md").read_text(encoding="utf-8")
     assert build.W1_WHAT in readme
+    assert readme.startswith("# AI in Health — Clinical, Regulatory & Market Access Evidence Monitor\n")
+    assert "<title>AI in Health — Clinical, Regulatory &amp; Market Access Evidence Monitor</title>" in page
+    assert "- **Analysis** — decision-related activity, formal decisions, trends and baseline comparisons." in readme
     docs = {"site": page, "rss": rss, "README.md": readme}
     for name in ("SOURCES.md", "TAXONOMY.md", "EVALUATION.md"):
         docs[name] = (_ROOT / name).read_text(encoding="utf-8")
     assert build.W3_JOURNEY in docs["TAXONOMY.md"] and build.PERFORMANCE_NOTE in docs["EVALUATION.md"]
+    assert "source, terminology and evidence signals" in docs["TAXONOMY.md"]
+    # old wording, checked on what a reader sees: the page's visible text (markup, styles and scripts removed,
+    # so class names and identifiers do not count) and the full text of the feeds and documents
+    visible = _re.sub(r"<[^>]+>", " ", _re.sub(r"(?s)<script.*?</script>|<style.*?</style>", " ", page))
+    for name, text in dict(docs, site=visible).items():
+        low = _h.unescape(text).lower()
+        for phrase in ("lifecycle", "journey", "commercial gate", "commercial-pathway", "payment decision",
+                       "a move by a major regulator", "hta & payer bodies", "lifecycle signals",
+                       "clinical & market access evidence monitor", "older than 36 hours"):
+            assert phrase not in low, (name, phrase)
     for name, text in docs.items():
         low = _h.unescape(text).lower()
         for phrase in ("can it be sold", "will it be paid", "two gates", "commercial gates", "two adoption questions",
