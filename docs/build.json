@@ -1,6 +1,6 @@
 {
-  "build_id": "49391726604",
-  "generated_at": "2026-12-14T21:04:45Z",
+  "build_id": "49392050658",
+  "generated_at": "2026-12-14T21:09:02Z",
   "taxonomy_version": "2.72",
   "git_commit": "176e7ee3cca9f315adb55012e7e5ffbe56be5007",
   "items_published": 105,
@@ -32,7 +32,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 17,
+    "new": 1,
     "new_backfill": 0
   }
 }
