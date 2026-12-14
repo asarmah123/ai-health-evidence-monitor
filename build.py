@@ -292,7 +292,7 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       functions as payer / health system, and an HTA recommendation counts a body with both functions as an HTA
 #       body. BfArM's main function is regulator (its own channel is typed Regulator). The source type "HTA / payer"
 #       (materiality rules, gold) and the ranking are unchanged.
-TAXONOMY_VERSION = "2.71"
+TAXONOMY_VERSION = "2.72"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -740,7 +740,8 @@ _FILENAME_TITLE_RE = re.compile(r"^\s*lists?_|^\s*download\b|^\s*file[_\s]"
 # carry a material commercial signal (funding/partnership/M&A) — Industry is not an education bucket.
 _EDUCATION_RE = re.compile(r"executive (programme|program)|training (programme|program|course)|\bcurriculum\b"
                            r"|\bcertification\b|\bbootcamp\b|masterclass|short course|\bmooc\b"
-                           r"|fellowship programme|batch \d+ of|\bcohort\b (programme|intake)|enrol(l|ment)")
+                           r"|fellowship programme|batch \d+ of|\bcohort\b (programme|intake)|enrol(l|ment)"
+                           r"|leadership (?:course|programme|program|training)")   # 2.72
 # Commercial-primary signal: when this is the substantive event, an item stays in Industry even if it
 # also mentions regulation (a company story about a regulatory development is still commercial).
 _COMMERCIAL_PRIMARY_RE = re.compile(
@@ -752,6 +753,7 @@ _COMMERCIAL_PRIMARY_RE = re.compile(
 _OUT_OF_SCOPE_RE = re.compile(
     r"rhizosphere|abiotic stress|biotic stress|photosynth|agronom|agricultur|\bcrops?\b|crop yield"
     r"|dairy (cow|cattle)|milk yield|\bcattle\b|\bpoultry\b|\blivestock\b|veterinar|\bbovine\b"
+    r"|molecular farming"                                                   # 2.72: plant-based biomanufacturing
     r"|\bcanine\b|\bfeline\b|\bporcine\b|\bequine\b|transcription factor"
     # insect farming / aquaculture / animal feed, and non-health domains (sport) that slip broad queries
     r"|black soldier fly|\blarvae\b|crude protein|aquaculture|fishmeal|insect (protein|meal|farming|rearing)"
@@ -812,6 +814,11 @@ def is_safety_alert_source(i):
 
 _PROCEEDINGS_RE = re.compile(r"\bproceedings of\b.{0,100}\b(?:conference|congress|symposium|meeting|summit)\b"
                              r"|\babstracts? (?:book|from|of) the\b.{0,100}\b(?:conference|congress|meeting)\b", re.I)
+# 2.72: a title that is ONLY a generic conference-supplement header ("Abstract Supplement: Biomarkers.") names no study;
+# the whole title must match, so a study that merely mentions a supplement is unaffected
+_SUPPLEMENT_HEADER_RE = re.compile(
+    r"^\s*(?:abstracts?|posters?|meeting|conference|congress)\s+supplement\s*(?:[:\-–—]\s*[A-Za-z][A-Za-z ,&/'-]{0,60})?\.?\s*$"
+    r"|^\s*supplement\s*[:\-–—]\s*(?:abstracts?|posters?)\b[A-Za-z ,&/'-]{0,60}\.?\s*$", re.I)
 
 
 def relevance_gate(items):
@@ -825,8 +832,8 @@ def relevance_gate(items):
             continue   # correction / retraction / erratum / reply — administrative notice, not evidence
         if _FILENAME_TITLE_RE.search(i.get("title", "")):
             continue   # filename-like / non-article title (e.g. 'ListS_SFOPH-…') — ingestion artefact
-        if _PROCEEDINGS_RE.search(i.get("title", "")):
-            continue   # 2.70: a conference's proceedings / abstract collection, not a study
+        if _PROCEEDINGS_RE.search(i.get("title", "")) or _SUPPLEMENT_HEADER_RE.search(i.get("title", "")):
+            continue   # 2.70: a conference's proceedings / abstract collection, not a study (2.72: or its bare header)
         if _EDUCATION_RE.search(i.get("title", "").lower()) and not _COMMERCIAL_PRIMARY_RE.search(
                 (i.get("title", "") + " " + i.get("summary", "")).lower()):
             continue   # pure education/training programme, no commercial signal — not evidence (decision 4)
@@ -999,6 +1006,7 @@ def refine_heor_layer(items):
 # clinical evidence (category-2 boundary). Stronger than _HEOR_RE — an explicit economic-evaluation
 # signal, not a passing 'cost' mention.
 _ECON_EVAL_RE = re.compile(r"cost.?effective|cost.?util|cost.?benefit|cost.?minimi|budget impact|budget.impact"
+                           r"|economic impact"                       # 2.72: "clinical and economic impact of ..."
                            r"|\bqaly\b|\bdaly\b|economic evaluation|economic model|willingness.to.pay"
                            r"|value for money|incremental cost|\bicer\b|health.economic")
 
@@ -2007,7 +2015,7 @@ _PUBLISHER_BY_SOURCE = {}
 # The item fields the page script reads; nothing else is embedded in the page (an extension's own fields never ship).
 CLIENT_FIELDS = ("id", "title", "url", "resolved_url", "source", "publisher", "gnews", "date", "summary", "why", "layer",
                  "tier", "topics", "score", "region", "country", "stype", "etype", "strength", "relevance", "modality",
-                 "materiality", "maturity", "maturity_lab")
+                 "materiality", "maturity", "maturity_lab", "cluster_id", "is_primary")
 
 
 def set_publishers(cfg):
@@ -2957,6 +2965,9 @@ _EV_PROTO = re.compile(r"study protocol|trial protocol|protocol for")
 # regulation: separate market-access permission from AI-governance policy
 _EV_GOV = re.compile(r"\bai act\b|\bnist\b|governance|ethics framework|transparency code"
                      r"|risk management framework|assurance framework|responsible ai|\bstandards?\b for")
+# 2.72: a title that PROPOSES / SEEKS / PLANS / DRAFTS / CONSULTS ON / APPLIES FOR an authorisation reports no granted one
+_EV_NOT_GRANTED = re.compile(r"\bpropos\w*|\bseek(?:s|ing)?\b|\bsought\b|\bplans?\b|\bplanned\b|\bplanning\b|\bdraft\w*"
+                             r"|\bconsult\w*|\bappl(?:y|ies|ied|ying) for\b|\bfil(?:es|ed|ing) for\b|\bintends? to\b")
 _EV_AUTH = re.compile(r"clearance|cleared|510\(k\)|de novo|authoris|authoriz|\bapproval\b|\bapproved\b"
                       r"|ce mark|\bmdr\b|licen[sc]e|classification|premarket|marketing author")
 # industry: commercial-event subtype
@@ -3302,7 +3313,9 @@ def _classify_core(i):
     # industry must NOT be typed 'Regulatory guidance' just because its source carries a regulator token.
     if layer == "regulation":
         if _EV_GOV.search(t):          return "AI governance", "Policy signal"
-        if _EV_AUTH.search(t):         return "Regulatory authorisation", "Policy signal"
+        if _EV_AUTH.search(t):
+            if _EV_NOT_GRANTED.search(ti): return "Consultation / policy", "Policy signal"   # 2.72: not granted
+            return "Regulatory authorisation", "Policy signal"
         if _EV_REG_ENFORCE.search(t):  return "Enforcement / safety", "Policy signal"
         if _EV_REG_PROGRAMME.search(t): return "Regulatory programme", "Policy signal"
         if _EV_REG_CONSULT.search(t):  return "Consultation / policy", "Policy signal"
@@ -3717,12 +3730,17 @@ def clinical_area_of(item):
     Also the follow-topics' matcher (A-17). A preprint server's SUBJECT CATEGORY ('medRxiv — Oncology') is
     content classification and counts; a curated search-query name never does (query ≠ content)."""
     blob = (item.get("title", "") + " " + item.get("summary", "")).lower()
+    blob = _NON_ONCOLOGIC_MALIGNANT_RE.sub(" ", blob)        # 2.72
     src = item.get("source", "") or ""
     if _SUBJECT_CATEGORY_SRC_RE.match(src) and not (item.get("gnews") or "news.google.com" in item.get("url", "")):
         blob += " " + src.lower()
     return [label for label, keys in SPECIALTIES if any(k in blob for k in keys)]
 
 
+# 2.72: "malignant" names a cancer except in these non-oncology phrases (malignant ventricular arrhythmia,
+# malignant hypertension / hyperthermia, neuroleptic malignant syndrome, malignant otitis externa)
+_NON_ONCOLOGIC_MALIGNANT_RE = re.compile(r"malignant (?:ventricular )?(?:arrhythmi\w*|tachy\w*|fibrillation)"
+                                         r"|malignant (?:hypertension|hyperthermia|otitis)|neuroleptic malignant")
 _SUBJECT_CATEGORY_SRC_RE = re.compile(r"^(medrxiv|biorxiv)\s+—\s+", re.I)   # server-assigned subject category
 
 
@@ -3816,6 +3834,8 @@ def overview_stats(items):
     pathways.sort(key=lambda x: -x[1])
 
     layers = {k: sum(1 for i in items if i["layer"] == k) for k in LAYERS}
+    # 2.72: distinct events per stage (several reports of one development count once); items stay in `layers`
+    layer_events = {k: event_count([i for i in items if i["layer"] == k]) for k in LAYERS}
     # the two market-access gates, as concrete decisions — litigation about coverage is not a decision
     coverage_actions = [i for i in ma if i["layer"] == "access"
                         and any(k in i["source"] for k in ("CMS", "NICE", "Federal"))
@@ -3837,7 +3857,8 @@ def overview_stats(items):
         "reg": reg, "clears": clears, "authorisations": authorisations,
         "trials": trials, "econ": econ, "papers": papers,
         "research": research, "access": access, "pathways": pathways,
-        "layers": layers, "coverage_actions": coverage_actions,
+        "layers": layers, "layer_events": layer_events, "events_total": event_count(items),
+        "coverage_actions": coverage_actions,
         "materiality": materiality_counts, "decision_activity": decision_activity,
         "focus": clinical_focus(items),
         "countries": countries.most_common(), "macro": macro.most_common(),
@@ -4080,7 +4101,8 @@ def front_entry(members, score=None):
     score = score or (lambda i: rank_score(i)[0])
     best = max(members, key=score)
     base = {"source": best.get("source", ""), "publisher": publisher_name(best),
-            "date": best.get("date", ""), "items": list(members), "score": score(best), "lead": best}
+            "date": best.get("date", ""), "items": list(members), "score": score(best), "lead": best,
+            "also": list(best.get("also_reported_by") or [])}
     if len(members) < 2:
         return {**base, "group": False, "title": best.get("title", ""), "url": link_url(best), "term": ""}
     return {**base, "group": True, "title": doc_group_title(members),
@@ -4092,6 +4114,7 @@ def select_top_updates(items, n=TOP_N, per_source=TOP_PER_SOURCE, today=None, sc
     """Top updates: highest front-page score first (K2 recency penalty; stable on feed order), one entry per
     source document, at most `per_source` entries from one source."""
     score = score or (lambda i: front_score(i, today)[0])
+    items = [i for i in items if i.get("is_primary", True)]     # 2.72: one entry per event
     ents = [front_entry(m, score) for m in doc_groups(items).values()]
     ents.sort(key=lambda e: -e["score"])
     out, per = [], {}
@@ -4109,6 +4132,7 @@ def rss_entries(items, n=40, today=None):
     """RSS order (2026-12-10): the front-page rules. One entry per source document, front-page score (recency
     penalty), at most TOP_PER_SOURCE of the first TOP_N entries from one source; the rest follow by score."""
     score = lambda i: front_score(i, today)[0]
+    items = [i for i in items if i.get("is_primary", True)]     # 2.72: one entry per event
     ents = sorted((front_entry(m, score) for m in doc_groups(items).values()), key=lambda e: -e["score"])
     head, per = [], {}
     for e in ents:
@@ -4119,6 +4143,16 @@ def rss_entries(items, n=40, today=None):
             head.append(e)
     taken = {id(e) for e in head}
     return (head + [e for e in ents if id(e) not in taken])[:n]
+
+
+def also_reported_text(pubs):
+    """'also reported by N: A, B, C' (2.72 event clusters)."""
+    pubs = list(pubs or [])
+    return f"also reported by {len(pubs)}: {', '.join(pubs)}" if pubs else ""
+
+
+def also_reported_html(pubs):
+    return f' · <span class="also">{html.escape(also_reported_text(pubs))}</span>' if pubs else ""
 
 
 def featured_entry(items, hi):
@@ -4233,9 +4267,14 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         if run_lo >= 5:
             return f'<div class="jnote">lowest in {run_lo + 1} builds</div>'
         return ""
+    def _evn(k):
+        """2.72: '12 events (17 items)' where several items report one development, else the item count."""
+        n, e = o["layers"].get(k, 0), (o.get("layer_events") or {}).get(k, o["layers"].get(k, 0))
+        return f"{e} events ({n} items)" if e != n else f"{n}"
+
     def _jstep(k):
         return (f'<div class="jstep" role="button" tabindex="0" data-goto="feed" data-layer="{k}" data-label="{html.escape(LAYER_NAV[k][0])}" data-desc="{html.escape(LAYER_NAV[k][1])}" style="border-left:4px solid {STAGE_COLOR[k]}"><div class="jlabel">{JLABEL[k]}</div>'
-                f'<div class="jval">{o["layers"][k]} {pdelta(k)}{_rarity(k)}</div></div>')
+                f'<div class="jval">{_evn(k)} {pdelta(k)}{_rarity(k)}</div></div>')
     # the six stages, grouped for display into three dimensions plus market context (no ordering implied)
     journey_html = '<div class="journey">' + "".join(
         f'<div class="jdim"><div class="jdim-h">{html.escape(name)} <span class="jdim-n">{html.escape(hint)}</span></div>'
@@ -4250,7 +4289,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         _jnodes.append(
             f'<button class="jnode" data-goto="feed" data-layer="{k}" '
             f'data-label="{html.escape(LAYER_NAV[k][0])}" data-desc="{html.escape(LAYER_NAV[k][1])}" '
-            f'title="{JSHORT[k]}: {o["layers"].get(k, 0)} today">'
+            f'title="{JSHORT[k]}: {_evn(k)} today">'
             f'<span class="jdot{" on" if _on else ""}" style="{_st}"></span>'
             f'<span class="jnl">{JSHORT[k]}</span></button>')
     _jn = dict(zip(LAYERS, _jnodes))
@@ -4274,7 +4313,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     decision_table = (
         '<div class="dtabw"><table class="dtab"><thead><tr><th></th><th>Activity</th>'
         + "".join(f'<th>{html.escape(lbl)}</th>' for _k, lbl in DECISION_COUNTS) + '</tr></thead><tbody>'
-        + "".join(f'<tr><th>{html.escape(LAYER_NAV[k][0])}</th><td>{_da[k][0]}</td>'
+        + "".join(f'<tr><th>{html.escape(LAYER_NAV[k][0])}</th><td>{_evn(k)}</td>'
                   + "".join(f'<td>{_da[k][1].get(mk, 0)}</td>' for mk, _l in DECISION_COUNTS) + '</tr>'
                   for k in DECISION_STAGES if k in _da)
         + '</tbody></table></div>')
@@ -4285,7 +4324,8 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     else:
         _trial_sub = f"{len(o['econ'])} of {len(o['trials'])} AI trials in this build included an economic endpoint."
     ind_tiles = [
-        ("Economic-endpoint trials", len(o["econ"]), _trial_sub),
+        (f"Registered AI trials with an economic endpoint: {len(o['econ'])} of {len(o['trials'])} registered AI "
+         f"trials in this build", len(o["econ"]), "A registered endpoint is not a published economic evaluation."),
         ("HTA &amp; value evidence", len(o["papers"]),
          "HTA, health-economic and value-assessment items in this build." if o["papers"]
          else "No HTA or value evidence in this build."),
@@ -4350,6 +4390,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     _nc = len(o.get("countries", []))
     _clabel = f"By country (top 6 of {_nc})" if _nc > 6 else "By country"
     geo_panel = (f'<div class="panel"><div class="ph">Geography</div>'
+                 '<div class="psub">Detected activity in monitored sources, not the level of AI development or adoption.</div>'
                  f'<div class="subh">By region</div>{geo_rows(o.get("macro", []))}'
                  f'<div class="subh" style="margin-top:9px">{_clabel}</div>{geo_rows(o.get("countries", []))}</div>')
     regulators_panel = bar_panel("Regulators", "",
@@ -4402,13 +4443,14 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         for term, tnow in tt.items():
             tbase = [trend_counts(h, "terms").get(term, 0) for h in prior_h[-28:]]
             tavg = sum(tbase) / len(tbase) if tbase else 0
-            if tnow > 0 and tnow - tavg >= 1.5 and (tavg == 0 or tnow / tavg >= 2):
+            # 2.72: the Trending floor applies here too (3+ mentions, baseline 1+); below it, no "elevated" insight
+            if (tnow >= TREND_MIN_NOW and tavg >= TREND_MIN_BASE and tnow - tavg >= 1.5
+                    and tnow / tavg >= 2):
                 tmoves.append((tnow - tavg, term, tnow, tavg))
         if tmoves:
             tmoves.sort(key=lambda x: -x[0])
             _, tterm, tnow, tavg = tmoves[0]
-            _base_txt = f'~{tavg:.0f}' if tavg >= 1 else '~1'
-            ln_term = f'<b>{html.escape(tterm)}</b> mentions elevated ({tnow} vs {_base_txt} typical build)'
+            ln_term = (f'<b>{html.escape(tterm)}</b> mentions elevated ({tnow} vs baseline {tavg:.1f} per build)')
     # single most consequential item → promoted into its own dominant card (topstory)
     _featured = select_featured(o)   # shared rule (fresh + primary-source preference); validator reuses it
     if _featured:
@@ -4466,11 +4508,19 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                 f'<div class="brief-l">{label}</div>{note_html}</div>')
     _totp = [sum(h["layers"].values()) for h in prior if isinstance(h.get("layers"), dict) and h.get("layers")]
     _updnote = f"typical ~{sum(_totp)/len(_totp):.0f}" if len(_totp) >= 3 else ""
+    def _evnote(k=None, base=""):
+        n = len(items) if k is None else o["layers"].get(k, 0)
+        e = o.get("events_total", n) if k is None else (o.get("layer_events") or {}).get(k, n)
+        extra = f"{n} items" if e != n else ""
+        return " · ".join(x for x in (extra, base) if x)
+    _ev_all = o.get("events_total", len(items))
+    _ev_reg = (o.get("layer_events") or {}).get("regulation", o["layers"].get("regulation", 0))
+    _ev_cli = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
     metrics = ('<div class="brief">'
-               + _bm(len(items), "update", note=_updnote)
-               + _bm(o["layers"].get("regulation", 0), "regulatory<br>update", hot=True)
+               + _bm(_ev_all, "update", note=_evnote(None, _updnote))
+               + _bm(_ev_reg, "regulatory<br>update", hot=True, note=_evnote("regulation"))
                + _bm(len(o["coverage_actions"]), "coverage &amp; payment<br>development", hot=True)
-               + _bm(o["layers"].get("clinical", 0), "clinical<br>study")
+               + _bm(_ev_cli, "clinical<br>study", note=_evnote("clinical"))
                + '</div>')
     cta = '<button class="cta" data-goto="feed">Browse all evidence \u2192</button>'
 
@@ -4489,7 +4539,8 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             return (f'<a class="tbrow" href="{safe_url(link_url(i))}" target="_blank" rel="noopener">'
                     f'<span class="tbn">{n}</span>'
                     f'<span class="tbc"><span class="tbt">{html.escape(i["title"])}</span>'
-                    f'<span class="tbs">{html.escape(publisher_name(i))} · {i["date"] or "date unknown"}{_via_gnews_html(i)}</span></span></a>')
+                    f'<span class="tbs">{html.escape(publisher_name(i))} · {i["date"] or "date unknown"}{_via_gnews_html(i)}'
+                    f'{also_reported_html(e["also"])}</span></span></a>')
         _rows = "".join(_trow(n, e) for n, e in enumerate(_ranked, 1))
         top_updates = ('<div class="sec">Top updates</div>'
                        '<div class="seccap">Ranked automatically by transparent rule. <span class="lnk" data-goto="sources" data-anchor="ranking">How ranking works</span></div>'
@@ -4500,26 +4551,17 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     # ---- trending topics: tracked terms gaining mentions vs their recent baseline ----
     trending = ""
     if history and len(history) >= 4:
-        _tod = trend_counts(history[-1], "terms")
-        _pri = history[:-1]
-        _mv = []
-        for _t, _now in _tod.items():
-            if _now <= 0:
-                continue
-            _base = [trend_counts(h, "terms").get(_t, 0) for h in _pri[-28:]]
-            _avg = sum(_base) / len(_base) if _base else 0
-            _pct = 100.0 if _avg == 0 else ((_now - _avg) / _avg) * 100
-            if _pct > 0:
-                _mv.append((_pct, _t, _now))
-        _mv.sort(key=lambda r: -r[0])
-        if _mv:
+        _ranked, _low = trend_movers(history)
+        _mv = [r for r in _ranked if r[0] > 0]
+        if _mv or _low:
             _chips = "".join(
                 f'<button class="tchip" data-term="{html.escape(_t)}">'
-                f'{html.escape(TERM_DISPLAY.get(_t, _t))}<span class="tchip-n">{_now}</span></button>'
-                for _pct, _t, _now in _mv[:6])
+                f'{html.escape(TERM_DISPLAY.get(_t, _t))}<span class="tchip-n">{_trend_counts_txt(_now, _avg, _pct)}</span></button>'
+                for _pct, _t, _now, _avg in _mv[:6])
             trending = ('<div class="sec">Trending topics</div>'
-                        '<div class="seccap">Terms with the largest increase vs their 28-day baseline. Select one to see the updates behind it.</div>'
-                        f'<div class="tchips">{_chips}</div>')
+                        f'<div class="seccap">Terms with the largest increase vs their 28-day baseline (ranked only with '
+                        f'{TREND_MIN_NOW}+ mentions in this build and a baseline of {TREND_MIN_BASE:.0f}+). Select one to see the updates behind it.</div>'
+                        + (f'<div class="tchips">{_chips}</div>' if _mv else "") + _low_counts_html(_low))
 
     popular = popular_topics_html(items)
     home = f'''<div class="sec nomt">Today’s Brief</div>
@@ -4572,6 +4614,42 @@ def coverage_mini_html(pub):
     return ""
 
 
+# 2.72: a term is RANKED as a mover only with at least TREND_MIN_NOW mentions in this build and a 28-day baseline of
+# at least TREND_MIN_BASE per build; smaller counts are listed as "low counts, not ranked" (a +200% on 1 -> 3 is noise)
+TREND_MIN_NOW, TREND_MIN_BASE = 3, 1.0
+
+
+def trend_movers(history, window=28):
+    """(ranked, low): ranked = [(pct, term, now, avg)] for terms meeting the count floors, highest pct first;
+    low = [(term, now, avg)] for terms mentioned this build that do not."""
+    today, prior = history[-1], history[:-1]
+    ranked, low = [], []
+    for term, now in trend_counts(today, "terms").items():
+        if now <= 0:
+            continue
+        base = [trend_counts(h, "terms").get(term, 0) for h in prior[-window:]]
+        avg = sum(base) / len(base) if base else 0
+        if now >= TREND_MIN_NOW and avg >= TREND_MIN_BASE:
+            ranked.append((((now - avg) / avg) * 100, term, now, avg))
+        else:
+            low.append((term, now, avg))
+    ranked.sort(key=lambda r: -r[0])
+    low.sort(key=lambda r: (-r[1], r[0]))
+    return ranked, low
+
+
+def _trend_counts_txt(now, avg, pct):
+    return f"{now} this build · baseline {avg:.1f} · {'+' if pct >= 0 else ''}{pct:.0f}%"
+
+
+def _low_counts_html(low, n=8):
+    if not low:
+        return ""
+    names = ", ".join(f"{html.escape(TERM_DISPLAY.get(t, t))} ({now})" for t, now, _a in low[:n])
+    more = f" and {len(low) - n} more" if len(low) > n else ""
+    return f'<div class="tlow">Low counts, not ranked: {names}{more}.</div>'
+
+
 def _vol_level(now, lo, hi, n):
     if hi == lo:
         return "in line with its recent range"
@@ -4592,16 +4670,9 @@ def trends_html(items, history):
     today = history[-1]
     prior = history[:-1]
 
-    movers = []
+    movers, low = [], []
     if len(prior) >= 3:
-        for term, now in trend_counts(today, "terms").items():
-            base = [trend_counts(h, "terms").get(term, 0) for h in prior[-28:]]
-            avg = sum(base) / len(base) if base else 0
-            if now == 0 and avg < 0.5:
-                continue
-            pct = (100 if now else 0) if avg == 0 else ((now - avg) / avg) * 100
-            movers.append((pct, term, now, avg))
-        movers.sort(key=lambda r: -r[0])
+        movers, low = trend_movers(history)
 
     # highlight the single top mover as a card (leads the Trending topics section)
     highlight = ""
@@ -4612,7 +4683,7 @@ def trends_html(items, history):
         cls_tag = f'<span class="tclass">{html.escape(cls)}</span>' if cls else ""
         highlight = (f'<div class="tmcard"><div class="tmcard-l">Top mover</div>'
                      f'<div class="tmcard-t">{html.escape(TERM_DISPLAY.get(term, term))} {cls_tag}</div>'
-                     f'<div class="tmcard-s">{now} in this build · {avg_txt} typical · '
+                     f'<div class="tmcard-s">{now} in this build · baseline {avg:.1f} per build · '
                      f'<b class="tmcard-pct">{"+" if pct >= 0 else ""}{pct:.0f}%</b></div></div>')
 
     # the rest of the movers, listed below the highlight
@@ -4634,11 +4705,16 @@ def trends_html(items, history):
                      f'<span class="tnm">{html.escape(TERM_DISPLAY.get(term, term))}</span>{cls_html}</div>'
                      f'<div class="tb"><div class="tf{"" if up else " down"}" style="width:{min(abs(pct) / peak * 100, 100):.0f}%"></div></div>'
                      f'<div class="tp{"" if up else " dim"}">{"+" if up else ""}{pct:.0f}%</div>'
-                     f'<div class="tcount">{now} vs {("~%.0f" % avg) if avg >= 1 else "under 1"}</div></div>')
+                     f'<div class="tcount">{now} vs baseline {avg:.1f}</div></div>')
         rest = f'<div class="panel" style="margin-top:10px">{bars}</div>' if bars else ""
         trending = ('<div class="sec">Trending topics</div>'
-                    '<div class="seccap">Terms with the largest increase vs their 28-day baseline. Small bases can produce large percentage changes.</div>'
-                    f'{highlight}{rest}')
+                    f'<div class="seccap">Terms with the largest increase vs their 28-day baseline, ranked only with '
+                    f'{TREND_MIN_NOW}+ mentions in this build and a baseline of {TREND_MIN_BASE:.0f}+ per build.</div>'
+                    f'{highlight}{rest}{_low_counts_html(low)}')
+    elif len(prior) >= 3:
+        trending = ('<div class="sec">Trending topics</div>'
+                    '<div class="seccap">No term meets the ranking floor in this build '
+                    f'({TREND_MIN_NOW}+ mentions and a baseline of {TREND_MIN_BASE:.0f}+).</div>{_low_counts_html(low)}')
     else:
         need = max(4 - len(history), 1)
         trending = ('<div class="sec">Trending topics</div>'
@@ -4834,6 +4910,8 @@ button.f .n{opacity:.55;margin-left:4px;font-variant-numeric:tabular-nums}
 h3{font-size:16px;margin:0 0 6px;font-weight:600;line-height:1.4}
 h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .summ{font-size:13.5px;color:#3f3f3f;margin-bottom:9px}
+.tlow{font-size:12.5px;color:#666;margin:8px 0 0}
+.also{font-size:12.5px;color:#555;margin:0 0 8px}.also summary{cursor:pointer}.also ul{margin:6px 0 0 18px;padding:0}.also li{margin:3px 0}.tbs .also{color:#666}
 .acts{margin-top:9px}
 .acts button{background:none;border:none;padding:0;font-size:12px;color:var(--mute);cursor:pointer}
 .acts button:hover{color:var(--ink);text-decoration:underline}
@@ -5121,12 +5199,21 @@ function render(){
     source:(a,b)=>(a.publisher||a.source).localeCompare(b.publisher||b.source)||byDateDesc(a,b),
   }[sort]||((a,b)=>(b.score||0)-(a.score||0));
   list.sort(cmp);
+  // 2.72 event clusters: a secondary report nests under its primary when the primary is listed too
+  const listed=new Set(list.map(i=>i.id)), nested={};
+  const isNested=i=>i.cluster_id&&i.is_primary===false&&listed.has(i.cluster_id.slice(3));
+  list.forEach(i=>{ if(isNested(i)) (nested[i.cluster_id]=nested[i.cluster_id]||[]).push(i); });
+  const allN=list.length;
+  const shown=list.filter(i=>!isNested(i));
+  const alsoHtml=i=>{ const s=(i.is_primary&&nested[i.cluster_id])||[]; if(!s.length) return '';
+    const pubs=[...new Set(s.map(x=>x.publisher||x.source))].join(', ');
+    return `<details class="also"><summary>Also reported by ${s.length}: ${esc(pubs)}</summary><ul>${s.map(x=>`<li><a href="${esc(safeUrl(hrefOf(x)))}" target="_blank" rel="noopener">${esc(x.title)}</a> <span class="src">${esc(x.publisher||x.source)} · ${x.date||'date unknown'}</span></li>`).join('')}</ul></details>`; };
   const layerHas = ITEMS.filter(i=>(tier==='all'||i.tier===tier)&&(layer==='all'||i.layer===layer)).length;
   const emptyMsg = layerHas>0 ? 'Nothing matches — try another filter.'
     : layer==='access' ? 'No new coverage or reimbursement signals in this build’s window — AI-specific payment and HTA decisions are infrequent, and translate into this stage only when a payer or HTA body acts.'
     : layer==='all' ? 'No updates in the latest build.'
     : 'No updates in this category in the latest build’s window.';
-  $('#feed').innerHTML = list.map(i=>`
+  $('#feed').innerHTML = shown.map(i=>`
     <div class="card ${read.has(i.id)?'read':''}" style="border-left:3px solid ${SC[i.layer]||'#dcdcdc'}">
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
@@ -5138,6 +5225,7 @@ function render(){
         ${i.relevance&&i.relevance!=='Direct clinical'?`<span class="rel">${esc(i.relevance)}</span>`:''}</div>
       <h3><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
       ${i.summary?`<div class="summ">${esc(i.summary.length>200?i.summary.slice(0,200).replace(/\\s+\\S*$/,'')+'…':i.summary)}</div>`:''}
+      ${alsoHtml(i)}
       <div class="acts">
         <button data-i="${i.id}">${read.has(i.id)?'Mark unread':'Mark read'}</button>
         ${(i.why&&i.why.length)?`<details class="whyrank"><summary>Why ranked · ${i.score}</summary><ul>${i.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>`:''}
@@ -5159,7 +5247,7 @@ function render(){
   if(q)fp.push('“'+esc(q)+'”');
   $('#count').innerHTML = fp.length
     ? `<b>Showing ${list.length} of ${baseN}</b> · ${fp.join(' · ')} · ${read.size} read`
-    : `${list.length} update${list.length===1?'':'s'} · ${read.size} read`;
+    : `${shown.length!==allN?`${shown.length} events (${allN} items)`:`${allN} update${allN===1?'':'s'}`} · ${read.size} read`;
 }
 $$('[data-tier]').forEach(b=>b.onclick=()=>{tier=b.dataset.tier;
   $$('[data-tier]').forEach(x=>x.classList.toggle('on',x===b));render();});
@@ -5395,7 +5483,8 @@ def _rss_xml(title, desc, subset):
         d = _pdate(e.get("date", ""))
         pub = f"<pubDate>{format_datetime(datetime(d.year, d.month, d.day, tzinfo=timezone.utc))}</pubDate>" if d else ""
         link = safe_url(e["url"])
-        dsc = html.escape(e["publisher"] + sep + (e.get("date") or "date unknown"))
+        dsc = html.escape(e["publisher"] + sep + (e.get("date") or "date unknown")
+                          + (sep + also_reported_text(e.get("also")) if e.get("also") else ""))
         title_html = html.escape(e["title"])
         parts.append(
             f"<item><title>{title_html}</title>"
@@ -5707,7 +5796,7 @@ def write_export(items):
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
             "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality",
-            "source_ref"]
+            "source_ref", "cluster_id", "is_primary"]
 
     def row_of(i):
         _et, _str = (i.get("etype"), i.get("strength"))
@@ -5739,8 +5828,10 @@ def write_export(items):
             # A-16: 'AI-vendor / horizon' for general-AI-vendor / newsletter items (listed, never market access)
             "subclass": AI_VENDOR_SUBCLASS if is_ai_vendor(i) else "",
             "materiality": i.get("materiality") or materiality(i),   # 2.63
-            # G4: the id of the official payer item this news report is about; last column
+            # G4: the id of the official payer item this news report is about
             "source_ref": i.get("native_ref", ""),   # column renamed from native_ref (2026-12-11)
+            "cluster_id": i.get("cluster_id") or ("ev-" + str(i.get("id", ""))),   # 2.72: the event it reports
+            "is_primary": "yes" if i.get("is_primary", True) else "no",
         }
 
     rows = [row_of(i) for i in items]
@@ -5940,6 +6031,22 @@ def fresh_accuracy_line(templates=None, rolling=None):
             f"({100*lo:.0f}–{100*hi:.0f}%), sample of {dates[-1]}.")
 
 
+def audit_line(path=None):
+    """2026-12-14: the full-build audit sentence for the Methodology page, from PROMOTED audit measures only
+    (promote_reviews.py --audit writes audit_metrics.json). "" until a filled register has been promoted."""
+    here = Path(__file__).resolve().parent
+    p = Path(path) if path else here / "audit_metrics.json"
+    try:
+        metrics = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    try:
+        import audit_register as ar
+    except ImportError:
+        return ""
+    return ar.methodology_line(metrics)
+
+
 def fresh_materiality_line(templates=None):
     """Decision identification (materiality): agreement on reviewed sample rows that carry a materiality verdict
     (materiality_verdict: ok | wrong | ambiguous; machine first-pass rows excluded). 'Not yet measured' until some do."""
@@ -6036,7 +6143,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         f'<li><b>Classification accuracy.</b> {html.escape((_acc or "Not yet measured.").replace("Classification accuracy is checked", "Checked", 1))} '
         f'<a href="{PRECISION_REPORT_URL}">Precision report →</a></li>'
         f'<li><b>Decision identification (materiality).</b> {html.escape(fresh_materiality_line())}</li>'
-        '<li><b>Source coverage.</b> <a href="coverage.html">See coverage</a>; recall measurement is exploratory.</li>'
+        + (f'<li><b>Full-build audit.</b> {html.escape(_audit)}</li>' if (_audit := audit_line()) else '')
+        + '<li><b>Source coverage.</b> <a href="coverage.html">See coverage</a>; recall measurement is exploratory.</li>'
         f'</ul><div class="abt">{html.escape(PERFORMANCE_NOTE)}</div>')
 
     # fresh, stateless build-status object baked into the page each run
@@ -6319,7 +6427,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <div class="sec">Who it’s for</div>
   <div class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</div>
   <div class="sec">How it stays credible</div>
-  <div class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. <span class="lnk" data-goto="sources">Full methodology →</span></div>
+  <div class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <span class="lnk" data-goto="sources">Full methodology →</span></div>
   <div class="sec">Contact &amp; source</div>
   <div class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. Representative examples are shown; the full source list and query strings are maintained privately. See <a href="coverage.html">source coverage</a> for depth per jurisdiction.</div>
 </div>
@@ -6708,6 +6816,150 @@ def collapse_event_clusters(items):
     return keep
 
 
+# 2.72 (P-A18): EVENT CLUSTERS. Several items often report one development (a regulator's announcement and five
+# press write-ups of it). Unlike the two collapses above, nothing is dropped: items reporting the same development are
+# GROUPED. Same development = the same body named (title, or the body's own channel as the source) + overlapping key
+# terms in the titles + dates within EVENT_WINDOW_DAYS. The primary is the body's own item when there is one, else the
+# earliest, then the highest-ranked. Every item gets `cluster_id` and `is_primary`; a primary with secondaries also
+# gets `also_reported_by` (their publishers). Counts show events (items in brackets where they differ); Top updates
+# and RSS list events; exports keep every item.
+EVENT_WINDOW_DAYS = 3
+_EVENT_STOP = {
+    "the", "and", "for", "with", "from", "into", "onto", "over", "under", "about", "after", "before", "amid", "its",
+    "their", "this", "that", "these", "those", "are", "was", "were", "has", "have", "had", "will", "would", "can",
+    "could", "may", "might", "should", "new", "news", "says", "said", "how", "what", "why", "when", "who", "which",
+    "more", "most", "make", "makes", "making", "easier", "set", "sets", "out", "up", "via", "amp", "first", "now",
+    "part", "plus", "all", "any", "not", "than", "then", "also", "just", "here", "there", "our", "your", "you", "we",
+    "they", "his", "her", "one", "two", "three", "year", "years", "week", "today", "report", "reports",
+    "announce", "announces", "announced", "help", "helps", "support", "supports", "stat", "exclusive", "opinion",
+}
+# wording that names the same kind of step in different words ("seeks views on" = "proposes" = "draft guidance")
+_EVENT_CONCEPTS = (("~proposal", ("consult", "propos", "draft", "plan", "seek")),
+                   ("~change", ("chang", "updat", "improv", "modif", "amend")))
+# terms that, alone, say nothing about WHICH development (two different stories share them)
+_EVENT_GENERIC = {"ai", "medical", "device", "health", "digital", "software", "technology", "tool", "model", "system",
+                  "data", "patient", "clinical", "care", "healthcare", "artificial", "intelligence", "enabled"}
+
+
+def _event_stem(w):
+    for suf in ("ments", "ment", "ings", "ing", "ations", "ation", "ions", "ion", "ies", "es", "ed", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            return w[: -len(suf)]
+    return w
+
+
+def _event_terms(title):
+    words = re.findall(r"[a-z0-9]+", (title or "").lower().replace("-", " "))
+    out = set()
+    for w in words:
+        if (len(w) < 3 and w != "ai") or w in _EVENT_STOP:
+            continue
+        st = _event_stem(w)
+        out.add(next((c for c, pre in _EVENT_CONCEPTS if st.startswith(pre)), st))
+    return out
+
+
+def _event_bodies(i):
+    """Bodies named in the title (case-sensitive acronyms, so 'HAS' is not 'has'), plus the body whose own channel
+    the item comes from."""
+    t, src = i.get("title", "") or "", i.get("source", "") or ""
+    named = {b for b in BODY_ROLE if re.search(rf"(?<![A-Za-z]){re.escape(b)}(?![A-Za-z])", t)}
+    return named | _official_bodies(i)
+
+
+def _official_bodies(i):
+    """The body (or bodies) whose own channel published this item: a regulator / HTA / payer source named after it."""
+    st = i.get("stype") or source_type(i)
+    if st not in ("Regulator", "HTA / payer"):
+        return set()
+    src = i.get("source", "") or ""
+    return {b for b in BODY_ROLE if re.search(rf"(?<![A-Za-z]){re.escape(b)}(?![A-Za-z])", src)}
+
+
+def _event_link(a, b):
+    """True when items a and b report the same development (see EVENT CLUSTERS above)."""
+    shared_body = a["_ev_bodies"] & b["_ev_bodies"]
+    if not shared_body:
+        return False
+    # two items from a body's own channel are two documents (two decisions, two notices), never one story twice
+    if (_official_bodies(a) & shared_body and _official_bodies(b) & shared_body) or (
+            a.get("native_payer") and b.get("native_payer")):
+        return False
+    da, db = _pdate(a.get("date")), _pdate(b.get("date"))
+    if not da or not db or abs((da - db).days) > EVENT_WINDOW_DAYS:
+        return False
+    body_terms = {_event_stem(w) for bd in shared_body for w in re.findall(r"[a-z0-9]+", bd.lower())}
+    shared = (a["_ev_terms"] & b["_ev_terms"]) - body_terms
+    distinctive = shared - _EVENT_GENERIC
+    return len(distinctive) >= 2 or (len(shared) >= 3 and len(distinctive) >= 1)
+
+
+def assign_event_clusters(items):
+    """Group items reporting the same development (nothing dropped). Mutates and returns items."""
+    for i in items:
+        i["_ev_bodies"] = _event_bodies(i)
+        i["_ev_terms"] = _event_terms(i.get("title", ""))
+    parent = list(range(len(items)))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    cand = [n for n, i in enumerate(items) if i["_ev_bodies"]]
+    for x in range(len(cand)):
+        for y in range(x + 1, len(cand)):
+            a, b = cand[x], cand[y]
+            if _event_link(items[a], items[b]):
+                ra, rb = find(a), find(b)
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
+    groups = {}
+    for n in range(len(items)):
+        groups.setdefault(find(n), []).append(items[n])
+
+    def _rank(i):
+        sc = i.get("score")
+        return sc if isinstance(sc, (int, float)) else rank_score(i)[0]
+    for members in groups.values():
+        if len(members) == 1:
+            m = members[0]
+            m["cluster_id"], m["is_primary"] = "ev-" + str(m.get("id", "")), True
+            m.pop("also_reported_by", None)
+            continue
+        shared = set.intersection(*(m["_ev_bodies"] for m in members)) or set().union(*(m["_ev_bodies"] for m in members))
+        official = [m for m in members if _official_bodies(m) & shared]
+        pool = official or members
+        primary = min(pool, key=lambda m: (_pdate(m.get("date")) or datetime.max.date(), -_rank(m)))
+        cid = "ev-" + str(primary.get("id", ""))
+        for m in members:
+            m["cluster_id"], m["is_primary"] = cid, m is primary
+            m.pop("also_reported_by", None)
+        pubs = []
+        for m in members:
+            if m is not primary and publisher_name(m) not in pubs:
+                pubs.append(publisher_name(m))
+        primary["also_reported_by"] = pubs
+    for i in items:
+        i.pop("_ev_bodies", None)
+        i.pop("_ev_terms", None)
+    n_ev = len(groups)
+    if n_ev < len(items):
+        print(f"  event clusters: {len(items)} items report {n_ev} events")
+    return items
+
+
+def event_count(items):
+    """Number of distinct events among items (an item without a cluster counts as its own event)."""
+    return len({i.get("cluster_id") or ("ev-" + str(i.get("id", ""))) for i in items})
+
+
+def events_label(items, noun="events"):
+    """'12 events (17 items)' when they differ, else '12'."""
+    e, n = event_count(items), len(items)
+    return f"{e} {noun} ({n} items)" if e != n else f"{n}"
+
+
 def validate_or_abort(items):
     """Pre-publish QA gate. Drops items that cannot be shown or cited (missing title/
     source/layer, or a non-http(s) URL), blanks impossible future dates, and ABORTS the
@@ -6840,6 +7092,7 @@ def main():
     items = link_native_items(items)         # G4: news reports of a native CMS decision link to it
     items = validate_or_abort(items)   # QA gate: drop unusable items; abort on systemic corruption
     items = tag_topics(items)   # attach Follow-topic slugs to each item
+    items = assign_event_clusters(items)   # 2.72: group reports of the same development (nothing dropped)
     # HEOR lens removed: it was LLM-generated, which conflicts with the site's
     # deterministic, no-model positioning. Cache retained only for the "seen" timestamp.
     cache, cache_sha = load_cache(token)

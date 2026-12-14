@@ -197,6 +197,7 @@ def main():
     ap.add_argument("--out", default="precision_report.md")
     ap.add_argument("--templates", default="review_template*.json",
                     help="glob of review templates whose HUMAN verdicts feed the fresh-sample headline")
+    ap.add_argument("--audit", default="", help="a filled full-build audit register (.xlsx) to score")
     a = ap.parse_args()
     import glob
     fresh_rows, fresh_src = human_verdicts(glob.glob(a.templates), _load(a.rolling) or [])
@@ -214,6 +215,10 @@ def main():
     # HEADLINE = current accuracy on fresh human-reviewed samples (A-09). The gold numbers below are shown
     # separately and labelled as regression stability, so the two can't be mistaken for each other.
     L += render_fresh(fresh_rows, fresh_src)
+    if a.audit:                                   # full-build audit (audit_register.py): a separate, labelled section
+        import audit_register as ar
+        _label, _rows = ar.read_register(a.audit)
+        L += ar.render(ar.score(_rows, _label or "full-build audit"))
     L += ["## Regression stability (gold)", ""]
     # Honesty caveat (do not remove): these numbers are REGRESSION STABILITY against the classifier's own
     # human-corrected gold, not accuracy on fresh content. A high number means the classifier still reproduces

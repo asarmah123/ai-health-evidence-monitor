@@ -812,9 +812,13 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         # R05 — rendered Home metric tiles equal the recomputed numbers. The label is capitalised and
         # pluralised by value ("regulatory<br>update" -> "Regulatory<br>updates"), so match on the stable
         # capitalised STEM before <br> and ignore the singular/plural suffix.
-        for stem, expect in (("Regulatory", o["layers"].get("regulation", 0)),
+        # 2026-12-14 (2.72): the Regulatory and Clinical tiles count EVENTS (reports of one development grouped),
+        # recomputed here from each item's cluster_id (an unclustered item is its own event)
+        def _events(layer):
+            return len({i.get("cluster_id") or i.get("id") for i in items if i.get("layer") == layer})
+        for stem, expect in (("Regulatory", _events("regulation")),
                              ("Coverage &amp; payment", len(o.get("coverage_actions", []))),
-                             ("Clinical", o["layers"].get("clinical", 0))):
+                             ("Clinical", _events("clinical"))):
             m = re.search(r'brief-v[^"]*">(\d+)</div><div class="brief-l">' + stem + r'<br>', h)
             if not m:
                 R.warn("Render", "R00_parse", f"could not read the '{stem}' metric tile")

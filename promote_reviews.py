@@ -17,6 +17,10 @@ optional `promote_to_frozen: true`), it:
 De-duplicates by URL so re-running is safe. Nothing is overwritten.
 
   python promote_reviews.py --template review_template.filled.json
+
+A filled full-build audit register (audit_register.py) is promoted separately, as aggregate measures only:
+
+  python promote_reviews.py --audit <register.xlsx>      # writes audit_metrics.json (read by the Methodology page)
 """
 import argparse, json, sys, datetime as dt
 
@@ -48,15 +52,36 @@ def _gold_row(r, reviewer, today):
     return row
 
 
+def promote_audit(register, out, today):
+    """Aggregate measures of a human-filled audit register -> audit_metrics.json. Refuses an unfilled register.
+    Only counts and intervals are written; the register itself (titles, links, notes) is never copied."""
+    import audit_register as ar
+    label, rows = ar.read_register(register)
+    res = ar.score(rows, label or "full-build audit")
+    if not res["n_reviewed"]:
+        print("refusing: the audit register has no reviewed rows (fill ai_relevant first)")
+        return 2
+    res["promoted_on"] = today
+    json.dump(res, open(out, "w", encoding="utf-8"), indent=1)
+    print(f"promoted audit measures ({res['n_reviewed']} reviewed items) -> {out}")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--template", required=True, help="the reviewer-completed review template JSON")
+    ap.add_argument("--template", help="the reviewer-completed review template JSON")
+    ap.add_argument("--audit", help="a filled full-build audit register (.xlsx): promote its aggregate measures")
+    ap.add_argument("--audit-out", default="audit_metrics.json")
     ap.add_argument("--rolling", default="classification_gold_rolling.json")
     ap.add_argument("--frozen", default="classification_gold.json")
     ap.add_argument("--metrics", default="review_metrics.jsonl")
     ap.add_argument("--reviewer", default="weekly-review")
     a = ap.parse_args()
     today = dt.date.today().isoformat()
+    if a.audit:
+        return promote_audit(a.audit, a.audit_out, today)
+    if not a.template:
+        ap.error("--template or --audit is required")
 
     tmpl = json.load(open(a.template, encoding="utf-8"))
     # Never promote machine suggestions: only verdicts a HUMAN filled may enter the gold (guardrail).
