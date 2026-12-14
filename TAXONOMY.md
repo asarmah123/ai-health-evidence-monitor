@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.71**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.72**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -27,6 +27,9 @@ A precision-refinement pipeline corrects boundary cases after the first-pass sta
 News/VC/commercial item never sits in an evidence stage; a regulator/HTA body's *safe-AI-adoption*
 plan routes to Regulation; a policy/opinion "review" is treated as commentary and excluded; and
 out-of-scope items (pharmaceutical drug approvals, veterinary/agriculture/materials science) are dropped.
+A title that is only a conference-supplement header ("Abstract Supplement: …") names no study and is dropped (2.72).
+An economic evaluation (economic impact, cost-effectiveness, budget impact, cost-utility) is **HEOR**, even when it
+also reports clinical outcomes (2.72).
 
 **Procurement has two perspectives.** *Provider procurement* — a hospital, health system or national purchaser decides to buy or implement a technology, or runs a tender — is **Market access** (materiality `adoption_procurement` when published by the purchasing body's own channel, 2.64). *Vendor-side commercial activity* — a company wins a contract, signs a distribution agreement or announces a partnership — is **Industry**.
 
@@ -45,7 +48,9 @@ then study-design / regulatory / commercial signals.
 - **Cross-cutting:** `News` · `Legal / litigation` · `Commentary` (commentary is excluded from the feed)
 
 *Type rules of note:* `Executive move` requires a genuine appointment/departure (not a C-suite title
-in an interview); a journal-published paper is a `Journal study`, never a `Preprint`.
+in an interview); a journal-published paper is a `Journal study`, never a `Preprint`. `Regulatory authorisation`
+means a granted authorisation; an authorisation that is proposed, sought, planned, drafted, consulted on or applied for
+is `Consultation / policy` (2.72), and a news report of it stays news commentary.
 
 ---
 
@@ -103,7 +108,8 @@ government policy (source type Other), never a formal decision. Official payer r
 
 Specialty tagged by keyword: Radiology & imaging · Cardiology · Oncology · Ophthalmology ·
 Pathology · Neurology · Gastroenterology · Dermatology · Mental health · Endocrine / diabetes ·
-Pulmonology.
+Pulmonology. "Malignant" in a non-cancer phrase (malignant arrhythmia, malignant hypertension or hyperthermia) is not
+Oncology (2.72).
 
 ---
 
@@ -123,6 +129,12 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   its own "why ranked" breakdown. Ranking reflects **priority, not confidence**.
 - **Trends** compare each tracked term to its own trailing 28-day baseline, framed as **attention,
   not importance**; term counts use a leading word-boundary match so "agent" isn't inflated by "reagent".
+- **Trending** ranks a term only with at least 3 mentions in the build and a baseline of at least 1 per build;
+  the count, baseline and percentage are shown together, and smaller counts are listed as "low counts, not
+  ranked"; the Home insights use the same floor (2.72).
+- **Events.** Items reporting the same development (the same body named, overlapping key terms, dates within ±3
+  days) are grouped as one event led by the body's own item when there is one; counts show events, with items in
+  brackets where they differ; nothing is dropped and exports keep every item with `cluster_id` and `is_primary` (2.72).
 - **No causal or predictive claims** — the monitor reports *what changed and how unusual it is versus
   a baseline*, never *why* or *what's next*.
 

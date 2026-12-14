@@ -171,7 +171,8 @@ def test_export_schema():
             "decision_type", "payer_type", "region", "country", "date", "score", "topics",
             "subclass",   # 2026-12-01 (A-16): additive, appended last — existing columns/positions unchanged
             "materiality",   # 2026-12-08 (taxonomy 2.63): additive, appended last
-            "source_ref"]    # 2026-12-08 (G4), renamed 2026-12-11: the official item a news report links to
+            "source_ref",    # 2026-12-08 (G4), renamed 2026-12-11: the official item a news report links to
+            "cluster_id", "is_primary"]   # 2026-12-14 (2.72): event clusters, additive, appended last
     items = [
         {"id": "e1", "title": "FDA cleared AI", "url": "https://accessdata.fda.gov/K1",
          "source": "FDA — AI device authorisations", "layer": "regulation", "date": "2026-07-20",
@@ -338,7 +339,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72")
 
 
 def test_relevance_gate():
@@ -1813,6 +1814,23 @@ def test_mut_metric_tile_wrong():
                        r'\g<1>77\g<2>', html)
     assert "R05_metric_tile" in _codes_after(m)
 
+
+def test_metric_tile_counts_events_when_reports_are_grouped():
+    # 2.72: two reports of one regulatory development are one event; the tile shows 1 and R05 recomputes 1
+    import re as _re
+
+    def grouped(it):
+        it.append(dict(it[2], id="v3b", url="https://example.org/report", source="Industry press",
+                       title="Press report: MHRA clarifies regulatory status of AI scribes"))
+        it[2]["cluster_id"] = it[-1]["cluster_id"] = "ev-" + it[2]["id"]
+        o = build.overview_stats(it)
+        return _render_html(it, o)                                     # mock tile shows items (2)
+    assert "R05_metric_tile" in _codes_after(grouped)
+
+    def grouped_events(it):
+        html = grouped(it)
+        return _re.sub(r'(<div class="brief-v">)\d+(</div><div class="brief-l">Regulatory<br>)', r'\g<1>1\g<2>', html)
+    assert "R05_metric_tile" not in _codes_after(grouped_events)
 
 def test_mut_false_empty_state():
     # a featured story exists but the page renders the 'A quiet day' empty state
@@ -4393,7 +4411,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4479,10 +4497,11 @@ def test_materiality_on_items_filter_and_export_last_column():
         assert i["materiality"] == build.materiality_from(i["layer"], i["stype"], i["etype"], i["decision_type"]), i["title"]
         assert i["materiality"] in build.MATERIALITY_VALUES
     assert 'id="fmateriality"' in page and "i.materiality" in page
-    assert js["fields"][-2] == "materiality" and rows[0][-2] == "materiality"   # G4: source_ref appended after
-    assert js["fields"][-1] == "source_ref" and "native_ref" not in js["fields"] and rows[0][-1] == "source_ref"
+    assert js["fields"][-4] == "materiality" and rows[0][-4] == "materiality"   # G4: source_ref appended after
+    assert js["fields"][-3] == "source_ref" and "native_ref" not in js["fields"] and rows[0][-3] == "source_ref"
+    assert js["fields"][-2:] == ["cluster_id", "is_primary"] and rows[0][-2:] == ["cluster_id", "is_primary"]   # 2.72
     assert "Export column renamed to source_ref." in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert [r["materiality"] for r in js["items"]] == [r[-2] for r in rows[1:] if r]
+    assert [r["materiality"] for r in js["items"]] == [r[-4] for r in rows[1:] if r]
     assert {r["materiality"] for r in js["items"]} <= set(build.MATERIALITY_VALUES)
 
 
@@ -5173,7 +5192,7 @@ def test_backfill_marks_new_source_first_build_and_items_published_long_before_d
 
 def _k3_history(today_layers, today_trend_layers, today_terms, today_trend_terms):
     prior = [{"date": f"2026-12-0{d}", "total": 2, "layers": {k: (2 if k == "research" else 0) for k in build.LAYERS},
-              "terms": {"agent": 0}, "bodies": {}} for d in range(1, 9)]
+              "terms": {"agent": 1}, "bodies": {}} for d in range(1, 9)]   # 2.72: a baseline >= 1 so the term can rank
     row = {"date": "2026-12-09", "total": sum(today_layers.values()), "layers": today_layers,
            "terms": today_terms, "bodies": {},
            "trend": {"layers": today_trend_layers, "terms": today_trend_terms, "bodies": {}}}
@@ -5327,6 +5346,230 @@ def test_review_queue_items_join_the_next_sample():
     assert [r["title"] for r in queued] == ["UK commission proposes new healthcare AI regulations"]
     assert queued[0]["expect_stage"] == "industry" and queued[0]["materiality_verdict"] == ""
 
+
+# ---- 2026-12-14 (taxonomy 2.72): full-build audit, error class B, event clusters, analysis display ----
+
+def test_audit_register_freezes_blank_verdicts_and_scores_only_human_rows():
+    import json
+    import audit_register as ar
+    tmp = Path(tempfile.mkdtemp())
+    export = tmp / "feed.json"
+    export.write_text(json.dumps({"generated_at": "2026-12-14T10:28:24Z", "taxonomy_version": "2.72", "items": [
+        {"id": f"a{n}", "title": f"Item {n}", "url": f"https://example.org/{n}", "resolved_url": "",
+         "stage": "clinical", "evidence_type": "Journal study", "healthcare_relevance": "Direct clinical",
+         "materiality": "new_evidence"} for n in range(4)]}), encoding="utf-8")
+    reg = tmp / "register.xlsx"
+    assert ar.freeze(str(export), "", str(reg)) == 4
+    label, rows = ar.read_register(str(reg))
+    assert label == "full-build audit, 2026-12-14"
+    assert all(r[c] in (None, "") for r in rows for c in ar.COLUMNS_HUMAN)      # nothing pre-filled
+    assert ar.score(rows, label)["n_reviewed"] == 0
+    # a reviewer fills 3 rows: 2 AI-relevant (one with a corrected stage), 1 not
+    rows[0].update(ai_relevant="y")
+    rows[1].update(ai_relevant="y", correct_stage="heor", correct_materiality="new_evidence")
+    rows[2].update(ai_relevant="n")
+    res = ar.score(rows, label)
+    m = res["measures"]
+    assert res["n_reviewed"] == 3
+    assert (m["ai_relevance"]["k"], m["ai_relevance"]["n"]) == (2, 3)
+    assert (m["stage"]["k"], m["stage"]["n"]) == (1, 2)
+    assert (m["evidence_type"]["k"], m["materiality"]["k"]) == (2, 2)
+    lo, hi = m["stage"]["ci95"]
+    assert 0 < lo < 0.5 < hi < 1
+    line = ar.methodology_line(res)
+    assert line.startswith("Full-build audit, 2026-12-14 (3 items)") and "classification accuracy (stage) 50%" in line
+
+
+def test_audit_methodology_line_changes_only_after_promotion():
+    import json
+    import promote_reviews as pr
+    import audit_register as ar
+    tmp = Path(tempfile.mkdtemp())
+    assert build.audit_line(str(tmp / "absent.json")) == ""                 # nothing promoted: no audit line
+    export = tmp / "feed.json"
+    export.write_text(json.dumps({"generated_at": "2026-12-14T00:00:00Z", "items": [
+        {"id": "a", "title": "t", "url": "https://example.org/a", "stage": "clinical",
+         "evidence_type": "Journal study", "materiality": "new_evidence"}]}), encoding="utf-8")
+    reg = tmp / "register.xlsx"
+    ar.freeze(str(export), "", str(reg))
+    out = tmp / "audit_metrics.json"
+    assert pr.promote_audit(str(reg), str(out), "2026-12-15") == 2 and not out.exists()   # unfilled: refused
+    from openpyxl import load_workbook
+    wb = load_workbook(reg)
+    wb["register"]["I2"] = "y"
+    wb.save(reg)
+    assert pr.promote_audit(str(reg), str(out), "2026-12-15") == 0
+    saved = json.loads(out.read_text(encoding="utf-8"))
+    assert saved["n_reviewed"] == 1 and "items" not in saved and "rows" not in saved          # aggregates only
+    assert build.audit_line(str(out)).startswith("Full-build audit, 2026-12-14 (1 items)")
+
+
+def _eval(title, source="PubMed", layer="clinical", url="https://pubmed.ncbi.nlm.nih.gov/1/", summary=""):
+    return build.classify_for_eval({"title": title, "source": source, "url": url, "declared_layer": layer,
+                                    "summary": summary})
+
+
+def test_economic_evaluations_go_to_heor_even_with_clinical_terms():
+    got = _eval("The Clinical and Economic Impact of Coronary CT Angiography, FFR(CT), and AI-Enabled Plaque "
+                "Analysis in the US")
+    assert got["stage"] == "heor"
+    for t in ("Cost-effectiveness of AI-assisted colonoscopy", "Budget impact of an AI triage tool",
+              "A cost-utility analysis of deep-learning retinal screening"):
+        assert _eval(t)["stage"] == "heor", t
+    assert _eval("Deep learning for polyp detection: a randomised trial")["stage"] == "clinical"
+
+
+def test_only_a_granted_authorisation_is_typed_regulatory_authorisation():
+    news = dict(source="Securities.io", layer="regulation", url="https://www.securities.io/x")
+    for t in ("MHRA Proposes Advance Approval Path for AI Medical Device Updates",
+              "GEHC's icometrix Seeks FDA Clearance for Expanded AI Brain MRI Tools",
+              "Startup applies for FDA clearance of AI ECG tool",
+              "Regulator plans new approval route for AI software"):
+        got = _eval(t, **news)
+        assert got["evidence_type"] == "Consultation / policy", t
+        assert got["materiality"] == "news_commentary", t                  # news reports stay news
+    for t in ("Vara receives CE mark for first autonomous breast cancer screening",
+              "DIAGNOS Receives Saudi FDA Medical Device License for CARA System"):
+        assert _eval(t, **news)["evidence_type"] == "Regulatory authorisation", t
+
+
+def test_stage_and_area_fixes_from_the_audit():
+    s = "Leadership development matters as artificial intelligence reshapes radiology practice."
+    lead = {"title": "Training the next generation of leaders in radiology: lessons from the inaugural ESOR "
+                     "leadership course.", "summary": s, "source": "PubMed", "url": "https://pubmed.ncbi.nlm.nih.gov/2/",
+            "layer": "clinical"}
+    plant = {"title": "Synthetic biology-enabled plant molecular farming for vaccines and monoclonal antibodies.",
+             "summary": "Plants as AI-optimised bioreactors.", "source": "PubMed",
+             "url": "https://pubmed.ncbi.nlm.nih.gov/3/", "layer": "heor"}
+    assert build.relevance_gate([lead]) == [] and build.relevance_gate([plant]) == []
+    dci = {"title": "Dynamic Curling Index: a machine learning-based approach for the echocardiographic diagnosis of "
+                    "posterior systolic curling.",
+           "summary": "PSC is a risk factor for malignant ventricular arrhythmias and sudden cardiac death."}
+    areas = build.clinical_area_of(dci)
+    assert "Cardiology" in areas and "Oncology" not in areas
+    assert "Oncology" in build.clinical_area_of({"title": "Deep learning for malignant melanoma detection"})
+    assert "Oncology" in build.clinical_area_of({"title": "AI triage of malignant pleural effusion"})
+
+
+_MHRA_EVENT = [
+    ("MHRA seeks views on software and AI medical devices improvements", "MHRA", "https://www.gov.uk/government/news/x",
+     "2026-12-11", "Regulator"),
+    ("MHRA sets out plans to streamline AI medical device updates", "Digital Health", "https://example.org/a",
+     "2026-12-14", "Industry press"),
+    ("MHRA debuts draft guidance to streamline AI-enabled medical device regulation", "Medical Device Network",
+     "https://example.org/b", "2026-12-11", "Industry press"),
+    ("MHRA Proposes Bounded Change Plans for AI Medical Devices", "Unite.AI", "https://example.org/c", "2026-12-11",
+     "Other"),
+    ("MHRA opens consultation on draft guidance for planned changes to AI medical devices", "CASRAI",
+     "https://example.org/d", "2026-12-11", "Other"),
+    ("New MHRA proposals to make it easier to change and improve AI devices", "The Pharmacist",
+     "https://example.org/e", "2026-12-11", "Other"),
+]
+
+
+def _ev_items(rows):
+    return [{"id": f"m{n}", "title": t, "source": src, "url": u, "date": d, "stype": st, "layer": "regulation",
+             "score": 5} for n, (t, src, u, d, st) in enumerate(rows)]
+
+
+def test_mhra_pccp_reports_form_one_event_led_by_the_official_item():
+    items = build.assign_event_clusters(_ev_items(_MHRA_EVENT))
+    assert len(items) == 6                                              # nothing dropped
+    assert build.event_count(items) == 1 and build.events_label(items) == "1 events (6 items)"
+    prim = [i for i in items if i["is_primary"]]
+    assert [p["id"] for p in prim] == ["m0"] and all(i["cluster_id"] == "ev-m0" for i in items)
+    assert len(prim[0]["also_reported_by"]) == 5
+    assert build.also_reported_text(prim[0]["also_reported_by"]).startswith("also reported by 5: ")
+    ents = build.select_top_updates(items)
+    assert [e["lead"]["id"] for e in ents] == ["m0"] and len(ents[0]["also"]) == 5
+    assert [e["lead"]["id"] for e in build.rss_entries(items)] == ["m0"]
+
+
+def test_event_clusters_do_not_merge_different_developments():
+    rows = [
+        # two official items of one body are two documents, never one story
+        ("CMS CY2027 OPPS final rule: payment for DeepView AI System", "CMS", "https://www.cms.gov/1",
+         "2026-11-06", "HTA / payer"),
+        ("CMS CY2027 OPPS final rule: payment for NeuroMatch", "CMS", "https://www.cms.gov/2", "2026-11-06",
+         "HTA / payer"),
+        # same body, same week, different developments
+        ("STAT+: White House, FDA, and state officials wrestle with 'puzzle' of health AI oversight", "STAT",
+         "https://example.org/s1", "2026-12-09", "Industry press"),
+        ("FDA tech chief eyes more postmarket oversight for gen AI-powered medical devices", "Endpoints News",
+         "https://example.org/s2", "2026-12-10", "Industry press"),
+        # same wording, outside the +-3-day window
+        ("MHRA opens consultation on draft guidance for planned changes to AI medical devices", "CASRAI",
+         "https://example.org/d", "2026-12-01", "Other"),
+        ("MHRA Proposes Bounded Change Plans for AI Medical Devices", "Unite.AI", "https://example.org/c",
+         "2026-12-11", "Other"),
+    ]
+    items = build.assign_event_clusters(_ev_items(rows))
+    assert build.event_count(items) == 6 and all(i["is_primary"] for i in items)
+    assert build.events_label(items) == "6"
+
+
+def test_counts_show_events_with_items_in_brackets():
+    items = build.assign_event_clusters(_ev_items(_MHRA_EVENT))
+    for i in items:
+        i.update(tier="daily", topics=[], summary="")
+    o = build.overview_stats(items)
+    assert o["layers"]["regulation"] == 6 and o["layer_events"]["regulation"] == 1 and o["events_total"] == 1
+    home, analysis = build.overview_html(items, None, o, [], "")
+    assert "1 events (6 items)" in analysis
+    assert "6 items" in home
+
+
+def test_trending_ranks_only_terms_with_enough_mentions():
+    prior = [{"date": f"2026-12-0{d}", "terms": {"scribe": 2, "agent": 0, "sandbox": 1}} for d in range(1, 9)]
+    today = {"date": "2026-12-09", "terms": {"scribe": 6, "agent": 4, "sandbox": 2}}
+    ranked, low = build.trend_movers(prior + [today])
+    assert [r[1] for r in ranked] == ["scribe"] and ranked[0][2:] == (6, 2.0) and round(ranked[0][0]) == 200
+    assert sorted(t for t, _n, _a in low) == ["agent", "sandbox"]           # baseline 0, or fewer than 3 now
+    assert "Low counts, not ranked:" in build._low_counts_html(low)
+    assert build._trend_counts_txt(6, 2.0, 200.0) == "6 this build · baseline 2.0 · +200%"
+
+
+def test_analysis_wording_for_endpoints_geography_and_scope():
+    items, o = _pipeline()
+    home, analysis = build.overview_html(items, None, o, [], "")
+    both = home + analysis
+    assert "Registered AI trials with an economic endpoint: " in both and " registered AI trials in this build" in both
+    assert "A registered endpoint is not a published economic evaluation." in both
+    assert "Detected activity in monitored sources, not the level of AI development or adoption." in both
+    assert "Economic-endpoint trials</div>" not in both
+    page = _render_page()
+    assert "The monitor supports automated evidence discovery; it does not appraise evidence quality." in page
+
+
+
+def test_key_insight_term_needs_the_trending_floor():
+    # 2.72: Key insights names an "elevated" term only above the Trending floor (3+ mentions, baseline 1+)
+    items, o = _pipeline()
+
+    def home(prior_n, now_n):
+        prior = [{"date": f"2026-12-0{d}", "total": 2, "layers": {}, "terms": {"scribe": prior_n}, "bodies": {}}
+                 for d in range(1, 9)]
+        hist = prior + [{"date": "2026-12-09", "total": 2, "layers": {}, "terms": {"scribe": now_n}, "bodies": {}}]
+        return build.overview_html(items, None, o, hist, "")[0]
+    assert "mentions elevated" not in home(0, 5)          # no baseline: below the floor, no insight
+    assert "mentions elevated" not in home(1, 2)          # fewer than 3 mentions
+    h = home(1, 6)
+    assert "<b>scribe</b> mentions elevated (6 vs baseline 1.0 per build)" in h
+
+
+def test_generic_conference_supplement_headers_are_dropped():
+    # 2.72: a title that is only a conference-supplement header names no study (one build carried ten identical
+    # "Abstract Supplement: Biomarkers." records under different links); a study about supplements is kept
+    def item(t, n):
+        return {"title": t, "source": "PubMed", "url": f"https://pubmed.ncbi.nlm.nih.gov/9{n}/", "layer": "clinical",
+                "summary": "Deep learning model for early diagnosis of Alzheimer disease from plasma biomarkers."}
+    headers = [item("Abstract Supplement: Biomarkers.", n) for n in range(10)]
+    headers += [item("Abstract Supplement: Basic Science and Pathogenesis.", 10), item("Poster supplement", 11)]
+    assert build.relevance_gate(headers) == []
+    kept = [item("Explainable machine learning for classifying iron-folic acid supplementation adherence among "
+                 "pregnant women: a cross-sectional study.", 20),
+            item("Deep learning on plasma biomarkers: abstract supplement analysis of the ADNI cohort", 21)]
+    assert [i["title"] for i in build.relevance_gate(kept)] == [i["title"] for i in kept]
 
 if __name__ == "__main__":
     sys.exit(_run())
