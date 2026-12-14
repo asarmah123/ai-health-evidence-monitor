@@ -2113,16 +2113,32 @@ def _captured(t, buf):
         t()
 
 
+class _Skipped(Exception):
+    """Raised by _skip() outside pytest: the standalone runner reports SKIP (never PASS) and does not fail on it."""
+
+
+def _skip(reason):
+    """Skip a test whose optional, non-build dependency is absent (2026-12-14). The reason is printed, so a skipped
+    check is visible in CI; under pytest this is an ordinary pytest.skip."""
+    if "pytest" in sys.modules:
+        import pytest
+        pytest.skip(reason)
+    raise _Skipped(reason)
+
+
 def _run(tests=None):
     """Each test's stdout is captured; it is shown (neutralised) only when the test fails (2026-12-07)."""
     import io
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)] if tests is None else tests
-    failed = 0
+    failed = skipped = 0
     for t in tests:
         buf = io.StringIO()
         try:
             _captured(t, buf)
             print(f"  PASS  {t.__name__}")
+        except _Skipped as e:
+            skipped += 1
+            print(f"  SKIP  {t.__name__}: {_neutralise(str(e))}")
         except AssertionError as e:
             failed += 1
             print(f"  FAIL  {t.__name__}: " + _neutralise(str(e)).lstrip(" |"), end="")
@@ -2131,8 +2147,9 @@ def _run(tests=None):
             failed += 1
             print(f"  ERROR {t.__name__}: {type(e).__name__}: " + _neutralise(str(e)).lstrip(" |"), end="")
             print(_neutralise(buf.getvalue()), end="")
-    print(f"\n{len(tests) - failed}/{len(tests)} golden tests passed"
-          f" (taxonomy v{build.TAXONOMY_VERSION})")
+    print(f"\n{len(tests) - failed - skipped}/{len(tests)} golden tests passed"
+          + (f", {skipped} skipped" if skipped else "")
+          + f" (taxonomy v{build.TAXONOMY_VERSION})")
     return 1 if failed else 0
 
 
@@ -4693,11 +4710,12 @@ def test_public_repo_carries_no_payer_extraction_rules():
     import subprocess
     tracked = subprocess.run(["git", "ls-files"], cwd=_ROOT, capture_output=True, text=True).stdout.split()
     assert {f for f in tracked if "/" not in f and f.endswith(".py")} == {
-        "build.py", "promote_reviews.py", "run_precision.py", "sample_for_review.py", "validate_build.py",
-        "verify_deploy.py"}
+        "audit_register.py", "build.py", "promote_reviews.py", "run_precision.py", "sample_for_review.py",
+        "validate_build.py", "verify_deploy.py"}
     assert not [f for f in tracked if f.startswith("tests/fixtures/") and _re.search(r"_final_synthetic|fda_ai_devices", f)]
     # the full rule-term check lives in the private repository's tests (listing the terms here would publish them)
-    for name in ("build.py", "validate_build.py", "run_precision.py", "sample_for_review.py", "promote_reviews.py"):
+    for name in ("build.py", "validate_build.py", "run_precision.py", "sample_for_review.py", "promote_reviews.py",
+                 "audit_register.py"):
         text = (_ROOT / name).read_text(encoding="utf-8")
         assert not _re.search(r"(?m)^\s*(?:import|from)\s+(?:extractors|cms_\w+)\b", text), name
 
@@ -5349,21 +5367,18 @@ def test_review_queue_items_join_the_next_sample():
 
 # ---- 2026-12-14 (taxonomy 2.72): full-build audit, error class B, event clusters, analysis display ----
 
-def test_audit_register_freezes_blank_verdicts_and_scores_only_human_rows():
-    import json
+def _audit_rows(n=4):
     import audit_register as ar
-    tmp = Path(tempfile.mkdtemp())
-    export = tmp / "feed.json"
-    export.write_text(json.dumps({"generated_at": "2026-12-14T10:28:24Z", "taxonomy_version": "2.72", "items": [
-        {"id": f"a{n}", "title": f"Item {n}", "url": f"https://example.org/{n}", "resolved_url": "",
-         "stage": "clinical", "evidence_type": "Journal study", "healthcare_relevance": "Direct clinical",
-         "materiality": "new_evidence"} for n in range(4)]}), encoding="utf-8")
-    reg = tmp / "register.xlsx"
-    assert ar.freeze(str(export), "", str(reg)) == 4
-    label, rows = ar.read_register(str(reg))
-    assert label == "full-build audit, 2026-12-14"
-    assert all(r[c] in (None, "") for r in rows for c in ar.COLUMNS_HUMAN)      # nothing pre-filled
-    assert ar.score(rows, label)["n_reviewed"] == 0
+    return [dict({c: "" for c in ar.COLUMNS_BUILD + ar.COLUMNS_HUMAN}, id=f"a{k}", title=f"Item {k}",
+                 link=f"https://example.org/{k}", current_stage="clinical", evidence_type="Journal study",
+                 relevance="Direct clinical", materiality="new_evidence") for k in range(n)]
+
+
+def test_audit_scoring_counts_only_human_rows():
+    import audit_register as ar
+    label = "full-build audit, 2026-12-14"
+    rows = _audit_rows()
+    assert ar.score(rows, label)["n_reviewed"] == 0                         # nothing filled: nothing scored
     # a reviewer fills 3 rows: 2 AI-relevant (one with a corrected stage), 1 not
     rows[0].update(ai_relevant="y")
     rows[1].update(ai_relevant="y", correct_stage="heor", correct_materiality="new_evidence")
@@ -5386,22 +5401,45 @@ def test_audit_methodology_line_changes_only_after_promotion():
     import audit_register as ar
     tmp = Path(tempfile.mkdtemp())
     assert build.audit_line(str(tmp / "absent.json")) == ""                 # nothing promoted: no audit line
-    export = tmp / "feed.json"
-    export.write_text(json.dumps({"generated_at": "2026-12-14T00:00:00Z", "items": [
-        {"id": "a", "title": "t", "url": "https://example.org/a", "stage": "clinical",
-         "evidence_type": "Journal study", "materiality": "new_evidence"}]}), encoding="utf-8")
-    reg = tmp / "register.xlsx"
-    ar.freeze(str(export), "", str(reg))
-    out = tmp / "audit_metrics.json"
-    assert pr.promote_audit(str(reg), str(out), "2026-12-15") == 2 and not out.exists()   # unfilled: refused
-    from openpyxl import load_workbook
-    wb = load_workbook(reg)
-    wb["register"]["I2"] = "y"
-    wb.save(reg)
-    assert pr.promote_audit(str(reg), str(out), "2026-12-15") == 0
+    rows = _audit_rows(1)
+    saved_read = ar.read_register
+    ar.read_register = lambda path: ("full-build audit, 2026-12-14", rows)  # the workbook reader is tested below
+    try:
+        out = tmp / "audit_metrics.json"
+        assert pr.promote_audit("register.xlsx", str(out), "2026-12-15") == 2 and not out.exists()   # unfilled: refused
+        rows[0]["ai_relevant"] = "y"
+        assert pr.promote_audit("register.xlsx", str(out), "2026-12-15") == 0
+    finally:
+        ar.read_register = saved_read
     saved = json.loads(out.read_text(encoding="utf-8"))
     assert saved["n_reviewed"] == 1 and "items" not in saved and "rows" not in saved          # aggregates only
     assert build.audit_line(str(out)).startswith("Full-build audit, 2026-12-14 (1 items)")
+
+
+def test_audit_register_workbook_round_trip():
+    # freeze -> workbook -> read back: reviewer columns blank, label kept, a filled cell is read and scored
+    try:
+        import openpyxl
+    except ImportError:
+        _skip("openpyxl not installed (the audit register is a local review tool; the build does not need it)")
+    import json
+    import audit_register as ar
+    tmp = Path(tempfile.mkdtemp())
+    export = tmp / "feed.json"
+    export.write_text(json.dumps({"generated_at": "2026-12-14T10:28:24Z", "taxonomy_version": "2.72", "items": [
+        {"id": f"a{n}", "title": f"Item {n}", "url": f"https://example.org/{n}", "resolved_url": "",
+         "stage": "clinical", "evidence_type": "Journal study", "healthcare_relevance": "Direct clinical",
+         "materiality": "new_evidence"} for n in range(4)]}), encoding="utf-8")
+    reg = tmp / "register.xlsx"
+    assert ar.freeze(str(export), "", str(reg)) == 4
+    label, rows = ar.read_register(str(reg))
+    assert label == "full-build audit, 2026-12-14" and len(rows) == 4
+    assert all(r[c] in (None, "") for r in rows for c in ar.COLUMNS_HUMAN)      # nothing pre-filled
+    wb = openpyxl.load_workbook(reg)
+    wb["register"]["I2"] = "y"
+    wb.save(reg)
+    label, rows = ar.read_register(str(reg))
+    assert rows[0]["ai_relevant"] == "y" and ar.score(rows, label)["n_reviewed"] == 1
 
 
 def _eval(title, source="PubMed", layer="clinical", url="https://pubmed.ncbi.nlm.nih.gov/1/", summary=""):
