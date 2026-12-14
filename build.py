@@ -2850,7 +2850,7 @@ SAFE_TEXT_BODIES = {"PMDA", "NMPA", "TGA", "MFDS", "HSA", "CDSCO", "SFDA", "SAHP
                     # in BODY_ROLE and would match only via a dedicated source name.
 
 # source-type: a cross-cutting lens for the Evidence filter — what KIND of source an
-# item is, independent of its lifecycle stage. Rule-based on source name / URL only.
+# item is, independent of its stage. Rule-based on source name / URL only.
 _ST_REGULATOR = ("FDA", "EMA", "MHRA", "Federal Register", "PMDA", "NMPA", "TGA", "MFDS",
                  "SFDA", "Swissmedic", "Health Canada", "MOHAP", "HSA", "CDSCO", "SAHPRA",
                  "ANVISA", "COFEPRIS", "ANMAT", "BfArM")
@@ -3431,7 +3431,7 @@ def ai_modality(i):
 
 
 # --- evidence-maturity (Phase 2) ---------------------------------------------
-# A 0–4 lifecycle level for evidence-bearing items (research / clinical / HEOR): how far the
+# A 0–4 evidence-maturity level for evidence-bearing items (research / clinical / HEOR): how far the
 # evidence has matured, from model discovery to real-world use. Deterministic — from the evidence
 # type plus a prospective/retrospective keyword check. Blank for policy/market items, where the
 # concept doesn't apply. Descriptive ordering aid, never a quality judgement of the work.
@@ -3927,8 +3927,8 @@ WHY_TEXT = {
                              "FDA publication may lag the decision date.",
     "Trials · economic endpoint": "An economic endpoint marks a trial designed to support the "
                                   "reimbursement case, not just clinical validation.",
-    "Regulatory actions": "A move by a major regulator or HTA body — the decisions that shape whether, "
-                          "and how, an AI product reaches patients.",
+    "Regulatory actions": "Developments from a major regulator or HTA body can shape whether, and how, an AI "
+                          "product reaches patients.",
     "Coverage / access": "A coverage, reimbursement or procurement move — how an AI product actually "
                          "reaches routine clinical use.",
     "Legal / litigation": "A legal or court case bearing on how AI is regulated, covered or used — an "
@@ -3940,7 +3940,8 @@ WHY_TEXT = {
 WHY_MATTERS = {
     "Device authorisations": "Authorisation is the first step from evidence toward commercial deployment.",
     "Trials · economic endpoint": "Economic endpoints build the reimbursement case, not just clinical proof.",
-    "Regulatory actions": "Major-regulator and HTA actions shape how — and whether — a product reaches patients.",
+    "Regulatory actions": "Developments from a major regulator or HTA body can shape whether, and how, an AI "
+                          "product reaches patients.",
     "Legal / litigation": "Litigation and legal challenges can reshape AI coverage, liability and regulation ahead of any formal decision.",
 }
 
@@ -5008,16 +5009,26 @@ abbr[title]{text-decoration:underline dotted;text-decoration-color:#c9b3b3;text-
 """
 
 # 2026-12-08: freshness. The page is static, so "n h ago" is computed in the browser from the build time baked into
-# the header (data-built). A build older than 36 h shows a visible notice: the daily build may be delayed or failing.
-FRESHNESS_FN = ("function freshness(builtIso,nowMs){const b=Date.parse(builtIso);if(isNaN(b))return null;"
+# the header (data-built). A build older than 36 h gets a visible notice: the daily build may be delayed or failing.
+# 2026-12-14: the notice is not in the static HTML at all (a text-only reader of a fresh page sees no warning); the
+# script creates and inserts it only when the build is actually stale. Its wording is assembled from STALE_H so the
+# page source never carries the warning sentence either.
+FRESHNESS_FN = ("const STALE_H=36;"
+                "function freshness(builtIso,nowMs){const b=Date.parse(builtIso);if(isNaN(b))return null;"
                 "const ms=Math.max(0,nowMs-b);const h=Math.floor(ms/3600000);"
-                "return {hours:h,stale:ms>36*3600000,label:h<1?'less than 1 h ago':h+' h ago'};}")
+                "return {hours:h,stale:ms>STALE_H*3600000,label:h<1?'less than 1 h ago':h+' h ago'};}"
+                "function staleNotice(f,shown){if(!f||!f.stale)return null;"
+                "return {head:'This page is older than '+STALE_H+' hours',"
+                "rest:' (last updated '+shown+', '+f.hours+' h ago). The daily build may be delayed or failing, "
+                "so recent items may be missing.'};}")
 FRESHNESS_JS = FRESHNESS_FN + (
     "(function(){const el=document.getElementById('fresh');if(!el)return;"
     "const f=freshness(el.dataset.built,Date.now());if(!f)return;"
     "const a=document.getElementById('fresh-ago');if(a)a.textContent='('+f.label+')';"
-    "const s=document.getElementById('stale');"
-    "if(s&&f.stale){const n=s.querySelector('.stale-h');if(n)n.textContent=f.hours;s.hidden=false;}})();")
+    "const t=staleNotice(f,el.dataset.shown||'');if(!t)return;"
+    "const s=document.createElement('div');s.id='stale';s.className='stalenote';s.setAttribute('role','status');"
+    "const b=document.createElement('b');b.textContent=t.head;s.appendChild(b);"
+    "s.appendChild(document.createTextNode(t.rest));el.insertAdjacentElement('afterend',s);})();")
 
 JS = """
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -5223,11 +5234,8 @@ LAYER_LABEL = {"research": "AI research & models", "clinical": "Clinical evidenc
                "access": "Market access, reimbursement & coverage", "industry": "Industry, investment & partnerships"}
 
 # how the six layers cluster on the Feed tab
-LAYER_GROUPS = [
-    ("Research & evidence", ["research", "clinical"]),
-    ("Evidence to decisions", ["regulation", "heor", "access"]),
-    ("Market activity", ["industry"]),
-]
+# Browse by stage: grouped like Analysis (DIMENSIONS); display only, stages unchanged
+LAYER_GROUPS = [(name, list(ks)) for name, _hint, ks in DIMENSIONS]
 
 # self-explanatory name + what the feed represents (shown at the top of each list)
 LAYER_NAV = {
@@ -5848,7 +5856,7 @@ def _svg_stacked(rows, normalize=False, height=180):
 
 
 def overtime_html(history):
-    """Free 'Over time' section for the Analysis tab — Market activity + Evidence journey,
+    """Free 'Over time' section for the Analysis tab — Market activity + Domain mix,
     from the accrued history. Guarded until enough daily builds exist; descriptive only."""
     hist = [h for h in (history or []) if isinstance(h.get("layers"), dict)]
     MIN_BUILDS = 4
@@ -6184,8 +6192,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <h1>AI in Health</h1>
 <div class="tagline">An open, rule-based monitor of how AI in healthcare moves from evidence to decisions.</div>
 <div class="forwhom">For researchers and practitioners in HTA, HEOR, regulatory science and market access.</div>
-<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {len(items)} updates</div>
-<div id="stale" class="stalenote" role="status" hidden><b>This page is older than 36 hours</b> (last updated {built}, <span class="stale-h">36+</span> h ago). The daily build may be delayed or failing, so recent items may be missing.</div>
+<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}" data-shown="{html.escape(built)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {len(items)} updates</div>
 </header>
 
 <nav class="tabs" aria-label="Sections">
@@ -6267,7 +6274,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <div class="sec">What we monitor</div>
   <div class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</div>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
-  <details class="faqi"><summary>HTA &amp; payer bodies</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
+  <details class="faqi"><summary>HTA bodies &amp; payers</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
   <details class="faqi"><summary>Trials, evidence &amp; journals</summary>ClinicalTrials.gov, EU CTR (EudraCT), PubMed (E-utilities), NEJM AI, Lancet Digital Health, Nature Medicine, JAMIA, medRxiv, Value in Health, PharmacoEconomics</details>
   <details class="faqi"><summary>Research &amp; industry</summary>arXiv (cs.AI / cs.LG / cs.CL), lab &amp; standards blogs; STAT, Endpoints, Fierce, MedTech Dive, MassDevice</details>
   {RANKING_RULES_HTML}
@@ -6295,7 +6302,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <div class="faq">
     <details class="faqi"><summary>How often does it update?</summary>Once each morning, rebuilt automatically. Most updates are a day or two old; FDA device authorisations reflect the agency’s ~30-day publishing lag.</details>
     <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</details>
-    <details class="faqi"><summary>How is each item classified?</summary>By transparent, deterministic rules based on source, terminology and lifecycle signals — no machine-learning model decides an item’s stage, region or body. Every ranking exposes its own “Why ranked” breakdown.</details>
+    <details class="faqi"><summary>How is each item classified?</summary>By transparent, deterministic rules based on source, terminology and evidence signals — no machine-learning model decides an item’s stage, region or body. Every ranking exposes its own “Why ranked” breakdown.</details>
     <details class="faqi"><summary>Why does an item show “date unknown”?</summary>Dates are read from the source. When a source exposes no usable date, the item is shown as “date unknown” rather than guessed, and it is excluded from any date-based figure.</details>
     <details class="faqi"><summary>Does it use AI to write or interpret the feed?</summary>No. No language model writes summaries, scores impact, or interprets any item. Classification, ranking, dating and every count come from transparent rules with no model, so the same inputs reproduce the same output.</details>
     <details class="faqi"><summary>A source I expected is missing — why?</summary>Coverage is deliberately curated for regulatory, clinical and reimbursement relevance, not volume, and medtech and pharma vendor press releases are excluded. Suggestions are welcome via the repository.</details>

@@ -1,10 +1,10 @@
-# AI in Health — Clinical & Market Access Evidence Monitor
+# AI in Health — Clinical, Regulatory & Market Access Evidence Monitor
 
 **Live → https://asarmah123.github.io/ai-health-evidence-monitor/**
 
 An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions apply depends on what the technology is and how it is used and funded: authorisation, HTA, reimbursement and provider purchasing are separate mechanisms that can apply alone or together. The monitor tracks these decisions where they occur. For researchers and practitioners in HTA, HEOR, regulatory science and market access.
 
-`Curated public sources` · `regulators, HTA & payer bodies` · `North America · Europe · APAC · LATAM · MEA` · [coverage by jurisdiction](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)
+`Curated public sources` · `regulators, HTA bodies & payers` · `North America · Europe · APAC · LATAM · MEA` · [coverage by jurisdiction](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)
 
 Regulators, HTA and payer bodies across many jurisdictions (the count is on the coverage page, rebuilt each day); depth varies by jurisdiction (official database, the body's own feed, or a news search only): see the **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page.
 
@@ -44,7 +44,7 @@ For researchers and practitioners in HTA, HEOR, regulatory science and market ac
 
 - **Home** — daily briefing: key metrics, featured development, activity by domain and ranked updates.
 - **Evidence** — searchable feed, filtered by stage, region, source type and date.
-- **Analysis** — activity breakdowns, trends, commercial-pathway signals and baseline comparisons.
+- **Analysis** — decision-related activity, formal decisions, trends and baseline comparisons.
 - **Methodology** — pipeline, sources, limitations, privacy and FAQ.
 - **About** — purpose, audience and credibility principles.
 
