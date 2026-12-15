@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-15
+
+- Taxonomy 2.73: body panels, the most-active line and the above-norm insight count events, with items in brackets.
+- The above-norm insight compares events only with event history; it is off until enough builds exist.
+- Relevance scope is AI or digital health, with one curated vocabulary for journals, literature searches and news
+  (AI and machine-learning methods, telehealth, remote monitoring, wearables, mobile health and similar terms).
+  A bare "algorithm" counts in a title only. AI-scoped literature searches need the same signal in title, abstract or keywords.
+- More official regulator sources; the coverage page labels a body's own feed as "official feed" and lists Switzerland separately.
+- Official notices that decide nothing (calls for applications, service or tool notices) are not formal decisions.
+- Gold scoring counts an item the relevance gate would drop as a miss; gold rows carry only the matched signal terms of
+  their abstract, so the score is reproducible without private data.
+- Gold: a newsletter digest and an econometric (non-AI) mapping study are re-labelled as excluded.
+
 ## 2026-12-14
 
 - Taxonomy 2.72: narrower stage, evidence-type and clinical-area rules from a full-build audit.

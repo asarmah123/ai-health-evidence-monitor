@@ -322,7 +322,10 @@
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_materiality": "new_evidence",
+   "summary_terms": [
+    "autonomous"
+   ]
   },
   {
    "title": "Citation reliability of frontier large language models in medical writing and its automated verification",
@@ -423,7 +426,11 @@
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_materiality": "new_evidence",
+   "summary_terms": [
+    "artificial intelligence",
+    "ai"
+   ]
   },
   {
    "title": "Cardiac Malformations Algorithm Defined in \"Cardiac Malformations and Oral Clefts Following in Utero Exposure to Cyclobenzaprine: A Propensity Score Stratified Analysis\"",
@@ -482,7 +489,11 @@
    "expect_strength": "Market signal",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "news_commentary"
+   "expect_materiality": "news_commentary",
+   "summary_terms": [
+    "digital health",
+    "ai"
+   ]
   },
   {
    "title": "Malaysia boosts digital health funding to $250M",
@@ -602,7 +613,10 @@
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "other"
+   "expect_materiality": "other",
+   "summary_terms": [
+    "ai"
+   ]
   },
   {
    "title": "Analysis of Generative Artificial Intelligence Governance in Publicly Available Documentation of Global and Saudi Universities Offering Health Informatics Programs.",

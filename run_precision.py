@@ -128,22 +128,51 @@ def _load(path):
         return None
 
 
-def grade(gold):
-    """Return per-facet accuracy + per-class precision/recall + mismatches for one gold set."""
+GATE_DROPPED = "(dropped by relevance gate)"
+
+
+def _row_summary(g, summaries):
+    """The summary text the gate reads for a gold row: the row's own `summary`, else its `summary_terms` (the
+    matched signal terms of its abstract; gold stores no abstract text), else an optional private sidecar
+    ({url: {"summary": ...}} or {url: text}), else none (the gate then reads the title alone)."""
+    if g.get("summary"):
+        return g["summary"], "row"
+    if g.get("summary_terms"):
+        return " ; ".join(g["summary_terms"]), "terms"
+    v = (summaries or {}).get(g.get("url", ""))
+    v = v.get("summary") if isinstance(v, dict) else v
+    return (v, "sidecar") if v else ("", "title only")
+
+
+def grade(gold, summaries=None, gate=True):
+    """Return per-facet accuracy + per-class precision/recall + mismatches for one gold set.
+    2.73: with `gate` (the default) each row first passes the build's relevance gate. A row the gate drops never
+    reaches the site: its stage is "(excluded)", and unless gold expects exactly that, every graded facet of the
+    row counts as a miss. Classification itself is unchanged (title, source and declared stage)."""
     tot = {f: 0 for f in FACETS}; ok = {f: 0 for f in FACETS}
     pred = defaultdict(Counter); truth = defaultdict(Counter); hit = defaultdict(Counter)
-    mism = []
+    mism, dropped = [], []
     for g in gold:
         raw = {"title": g.get("title", ""), "source": g.get("source", ""), "url": g.get("url", ""),
                "declared_layer": g.get("declared_layer", ""), "gnews": bool(g.get("gnews")),
                "geo_country": g.get("geo_country", "")}   # structured trial/registry geography the build captures
         got = build.classify_for_eval(raw)
+        gate_drop = False
+        if gate:
+            text, how = _row_summary(g, summaries)
+            item = dict(raw, layer=raw["declared_layer"], summary=text)
+            if not build.relevance_gate([item]):
+                gate_drop = True
+                dropped.append((g.get("title", ""), how))
+                got = dict(got, stage="(excluded)")
         for f in FACETS:
             exp = g.get("expect_" + f, "")
             if f in SPARSE and not exp:
                 continue
             tot[f] += 1
             g_val = got.get(f)
+            if gate_drop and g.get("expect_stage") != "(excluded)" and f != "stage":
+                g_val = GATE_DROPPED
             if g_val == exp:
                 ok[f] += 1
             else:
@@ -162,7 +191,7 @@ def grade(gold):
             "n_expected": truth[f][c],
         } for c in classes}
     return {"n": len(gold), "tot": tot, "ok": ok, "accuracy": acc,
-            "per_class": per_class, "mismatches": mism}
+            "per_class": per_class, "mismatches": mism, "gate_dropped": dropped, "gate": gate}
 
 
 def _pct(x):
@@ -181,6 +210,12 @@ def render(name, res):
         for c, s in res["per_class"][f].items():
             L.append(f"- `{c}` — P {_pct(s['precision'])} / R {_pct(s['recall'])} · n={s['n_expected']}")
         L.append("")
+    if res.get("gate"):
+        L.append(f"Relevance gate applied: {len(res['gate_dropped'])} row(s) dropped "
+                 f"(a drop is a miss unless gold expects `(excluded)`).")
+        for t, how in res["gate_dropped"]:
+            L.append(f"- dropped by the gate ({how}): {t[:80]}")
+        L.append("")
     if res["mismatches"]:
         L.append("**Mismatches (facet · item · got → expected):**")
         for f, t, g, e in res["mismatches"][:20]:
@@ -198,7 +233,11 @@ def main():
     ap.add_argument("--templates", default="review_template*.json",
                     help="glob of review templates whose HUMAN verdicts feed the fresh-sample headline")
     ap.add_argument("--audit", default="", help="a filled full-build audit register (.xlsx) to score")
+    ap.add_argument("--summaries", default="",
+                    help="optional JSON {url: summary} of the text the build read for gold rows (relevance gate)")
+    ap.add_argument("--no-gate", action="store_true", help="grade the classifier alone, without the relevance gate")
     a = ap.parse_args()
+    summaries = json.load(open(a.summaries, encoding="utf-8")) if a.summaries else None
     import glob
     fresh_rows, fresh_src = human_verdicts(glob.glob(a.templates), _load(a.rolling) or [])
 
@@ -208,7 +247,7 @@ def main():
         if gold is None:
             print(f"(skip {name}: {path} not found)")
             continue
-        sets[name] = grade(gold)
+        sets[name] = grade(gold, summaries=summaries, gate=not a.no_gate)
 
     today = dt.date.today().isoformat()
     L = [f"# Classification precision — {today}", ""]

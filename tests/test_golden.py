@@ -339,7 +339,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73")
 
 
 def test_relevance_gate():
@@ -2516,6 +2516,8 @@ def test_classification_precision_gold_set():
     rule change moves any labelled item off its reviewed stage/source_type/region, this fails loudly
     (and the build's P01 check warns). Also proves apply_classification_refiners stays in sync."""
     import os, json
+    sys.path.insert(0, str(_ROOT))
+    import run_precision
     # build.__file__ is repo-root/build.py, so the gold file sits beside it
     gold_path = os.path.join(os.path.dirname(os.path.abspath(build.__file__)), "classification_gold.json")
     gold = json.load(open(gold_path, encoding="utf-8"))["items"]
@@ -2530,6 +2532,10 @@ def test_classification_precision_gold_set():
         raw = {"title": g["title"], "source": g["source"], "url": g["url"],
                "declared_layer": g["declared_layer"], "gnews": bool(g.get("gnews"))}
         got = build.classify_for_eval(raw)
+        # 2.73: the relevance gate applies first (as run_precision grades it); a row it drops is "(excluded)"
+        text, _how = run_precision._row_summary(g, None)
+        if not build.relevance_gate([dict(raw, layer=g["declared_layer"], summary=text)]):
+            got = dict(got, stage="(excluded)")
         for dim, key, sparse in dims:
             exp = g.get(key, "")
             if sparse and not exp:
@@ -2704,13 +2710,36 @@ def test_rolling_gold_and_grader():
     path = os.path.join(os.path.dirname(os.path.abspath(build.__file__)), "classification_gold_rolling.json")
     gold = json.load(open(path, encoding="utf-8"))["items"]
     assert len(gold) >= 8 and all("reviewer" in g and "stratum_stage" in g for g in gold)
-    res = run_precision.grade(gold)
+    res = run_precision.grade(gold, gate=False)   # the classifier alone; the gate needs each row's summary (below)
     for f in ("stage", "source_type", "evidence_type", "strength"):
         assert res["accuracy"][f] == 1.0, (f, res["mismatches"])
     # per-class breakdown is present for stage
     assert res["per_class"]["stage"], "expected per-class stage precision/recall"
     assert all("precision" in s and "recall" in s for s in res["per_class"]["stage"].values())
 
+
+def test_gold_scoring_counts_a_gate_drop_as_a_miss():
+    # 2.73: an item the relevance gate would drop never reaches the site, so gold scoring counts it as a miss on
+    # every graded facet (it is not silently 100%); a row whose gold label is "(excluded)" is a hit when dropped
+    import run_precision
+    row = {"title": "Comparative outcomes of two surgical approaches for knee repair", "source": "A trade journal",
+           "url": "https://example.org/knee", "declared_layer": "clinical", "gnews": False,
+           "expect_stage": "clinical", "expect_source_type": "Journal / evidence", "expect_region": "",
+           "expect_evidence_type": "Journal study", "expect_strength": "Primary evidence",
+           "expect_decision_type": "", "expect_payer_type": ""}
+    res = run_precision.grade([row])                                      # no AI signal anywhere: dropped
+    assert res["accuracy"]["stage"] == 0.0 and res["accuracy"]["source_type"] == 0.0
+    assert res["gate_dropped"] == [("Comparative outcomes of two surgical approaches for knee repair", "title only")]
+    assert run_precision.grade([row], gate=False)["gate_dropped"] == []
+    # the summary the build read carries the AI signal: kept, graded as before
+    summ = {"https://example.org/knee": {"summary": "A deep learning model predicted outcomes after knee repair."}}
+    res = run_precision.grade([row], summaries=summ)
+    assert res["gate_dropped"] == [] and res["accuracy"]["stage"] == run_precision.grade([row], gate=False)["accuracy"]["stage"]
+    assert run_precision.grade([dict(row, summary=summ["https://example.org/knee"]["summary"])])["gate_dropped"] == []
+    # gold says the item should be excluded: a gate drop is the right outcome
+    excl = dict(row, expect_stage="(excluded)")
+    res = run_precision.grade([excl])
+    assert res["accuracy"]["stage"] == 1.0
 
 def test_promote_reviews_builds_valid_gold_row():
     """A reviewed template row promoted by promote_reviews yields a well-formed gold entry that the
@@ -4026,7 +4055,7 @@ def test_coverage_jurisdiction_comes_from_the_source_entry_not_its_name():
     assert by["Bare key"]["jurisdiction"].startswith("European Union") and by["Bare key"]["_jur"] == {"eu": []}
     assert by["Unknown key"]["jurisdiction"] == "Unclassified"
     s = {r["key"]: r for r in summary}
-    assert s["uk-mhra"]["authorisations"] == "feed only" and s["uk-mhra"]["sources"] == 1
+    assert s["uk-mhra"]["authorisations"] == "official feed" and s["uk-mhra"]["sources"] == 1   # 2.73 label
 _COV_PRIVATE = ("privatequeryterm", "site:example.org", "hiddenterm", "Chuikyo hiddenterm", "secretterm",
                 "deep learning xyz", "unmapped secret query", "s3cr3t", "api_key", "organisations", "query=",
                 "artificial+intelligence", "ctr-search", "news-and-communications", "?x=1")
@@ -4100,8 +4129,8 @@ def test_coverage_jurisdiction_summary_labels_depth_honestly():
     s = {r["key"]: r for r in summary}
     assert s["us-fda"]["authorisations"] == "database" and s["us-fda"]["guidance"] == "database"
     assert s["us-fda"]["payer"] == "n/a" and s["us-fda"]["hta"] == "n/a"       # decision 3: FDA makes no such decision
-    assert s["uk-mhra"]["guidance"] == "feed only" and s["uk-mhra"]["authorisations"] == "not monitored"
-    assert s["uk-nice"]["hta"] == "feed only"
+    assert s["uk-mhra"]["guidance"] == "official feed" and s["uk-mhra"]["authorisations"] == "not monitored"
+    assert s["uk-nice"]["hta"] == "official feed"
     assert s["de"]["hta"] == "news search only" and s["de"]["authorisations"] == "not monitored"
     assert s["jp"]["payer"] == "news search only" and s["jp"]["hta"] == "not monitored"
     assert s["fr"]["sources"] == 0 and all(s["fr"][c] == "not monitored" for c, _ in build.COV_CATS)
@@ -4428,7 +4457,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -5608,6 +5637,226 @@ def test_generic_conference_supplement_headers_are_dropped():
                  "pregnant women: a cross-sectional study.", 20),
             item("Deep learning on plasma biomarkers: abstract supplement analysis of the ADNI cohort", 21)]
     assert [i["title"] for i in build.relevance_gate(kept)] == [i["title"] for i in kept]
+
+
+def _mhra_body_items():
+    # the MHRA cluster (1 official item + 5 reports = 1 event) plus two other MHRA developments
+    rows = _MHRA_EVENT + [
+        ("MHRA names first AI Airlock cohort for 2027", "MHRA", "https://regulator.example/uk/y", "2026-12-04",
+         "Regulator"),
+        ("MHRA issues safety notice on insulin pump software", "MHRA", "https://regulator.example/uk/z",
+         "2026-11-20", "Regulator")]
+    items = build.assign_event_clusters(_ev_items(rows))
+    for i in items:
+        i.update(tier="daily", topics=[], summary="", region="Europe", country="United Kingdom")
+    return items
+
+
+def test_body_counts_are_events_with_items_in_brackets():
+    # 2.73: the body panels and the most-active line count EVENTS, with items in brackets where they differ
+    items = _mhra_body_items()
+    o = build.overview_stats(items)
+    assert dict(o["bodies"]["regulator"])["MHRA"] == 8
+    assert dict(o["body_events"]["regulator"])["MHRA"] == 3
+    home, analysis = build.overview_html(items, None, o, [], "")
+    assert 'MHRA</abbr></div>' in analysis and '>3 <span class="tpi">(8 items)</span></div>' in analysis
+    assert build.body_count_text(o, "MHRA") == "3 events, 8 items"
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.render(items, [], [], "15 Dec 2026 07:00 UTC", health={"contributing": 1, "expected": 1, "failed": []},
+                     o=o)
+        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+    assert "<b>MHRA</b> was the most active regulator (3 events, 8 items)" in page
+    # the MHRA cluster alone is one event
+    one = build.assign_event_clusters(_ev_items(_MHRA_EVENT))
+    assert dict(build._body_role_counts(one, events=True)["regulator"])["MHRA"] == 1
+
+
+def test_body_above_norm_compares_events_with_event_history_only():
+    items = _mhra_body_items()
+    o = build.overview_stats(items)
+
+    def home(prior_rows):
+        today = {"date": "2026-12-15", "total": 8, "layers": {}, "terms": {}, "bodies": {"MHRA": 8},
+                 "body_events": {"MHRA": 3}}
+        return build.overview_html(items, None, o, prior_rows + [today], "")[0]
+    # 28 builds of ITEM counts only: never compared with today's event count -> no insight
+    item_only = [{"date": f"2026-11-{d:02d}", "total": 2, "layers": {}, "terms": {}, "bodies": {"MHRA": 0}}
+                 for d in range(1, 29)]
+    assert "above its recent norm" not in home(item_only)
+    # fewer than 7 builds of event history: still suppressed
+    ev = [dict(r, body_events={"MHRA": 0}) for r in item_only]
+    assert "above its recent norm" not in home(item_only[:22] + ev[22:])
+    # 7+ builds of event history: events vs events
+    assert "<b>MHRA</b> above its recent norm (3 events vs ~0)" in home(item_only[:21] + ev[21:])
+
+
+def test_validator_checks_body_event_counts():
+    import re as _re
+
+    def wrong_events(it):
+        for i in it[:2]:
+            i["cluster_id"] = "ev-shared"          # two different developments forced into one event
+        return None
+    codes = _codes_after(wrong_events)
+    assert "A13_body_events" not in codes          # consistent data: the recount agrees with the build
+    items = _clean_items()
+    o = build.overview_stats(items)
+    o["body_events"] = {"regulator": [("MHRA", 5)], "hta": [], "payer": [], "professional": []}
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+            "check_links": False}
+    r = validate_build.run_validation(items, o, {"contributing": 3, "expected": 5, "failed": []}, meta, build,
+                                      rendered_html=_render_html(items, o))
+    assert "A13_body_events" in {i.code for i in r.issues}
+
+
+def test_ai_or_digital_vocabulary():
+    # 2.73: AI / ML methods and digital-health terms, in title, summary or MeSH / keywords; over-broad words count
+    # only when paired, except that a bare "algorithm" in the TITLE counts (decision 2026-12-15)
+    f = build.ai_or_digital
+    for t in ("An application of random forest regression for predicting healthcare costs using administrative databases.",
+              "Automated fetal magnetic resonance imaging lung segmentation for rapid lung volume estimation",
+              "Digital Monitoring and Chronic Pain Trajectories in Patients Receiving Tertiary Pain Care.",
+              "Gradient boosting and XGBoost models for sepsis onset", "A convolutional network for polyp detection",
+              "Telehealth follow-up after cardiac surgery", "Wearable sensors in Parkinson disease",
+              "A smartphone app for asthma self-management", "Remote patient monitoring in heart failure",
+              "A transformer-based model for radiology report generation", "Support vector machines for EEG",
+              "Brain-computer interface technology for chronic pain management",
+              "When an Algorithm Renews a Prescription.", "Implementing telemedicine under polycrisis"):
+        assert f(t), t
+    for t in ("Comparative Effectiveness of Phenobarbital vs Diazepam for Alcohol Withdrawal Syndrome.",
+              "A risk prediction model for stroke", "Market segmentation of hospital services"):
+        assert not f(t), t
+    # a bare "algorithm" in the summary only does not qualify
+    assert not f("Process and flow of molecular profiling in metastatic colorectal cancer",
+                 "We describe the testing workflow and the treatment algorithm used in a community setting.")
+    assert f("A study of alcohol withdrawal", "", ["Telemedicine", "Humans"])          # MeSH heading
+    assert f("Outcomes after hip surgery", "We trained a machine-learning algorithm on registry data.")
+
+
+def test_ai_scoped_searches_need_an_ai_or_digital_signal():
+    # an AI-scoped literature search (a private source role) no longer bypasses the AI check: each item needs an AI
+    # or digital-health signal in its title, summary or MeSH / keywords
+    saved = {k: set(v) for k, v in build._SOURCE_ROLES.items()}
+    build.set_source_roles({"ai_native": {"Lit search X"}, "ai_scoped_search": {"Lit search X"}})
+    try:
+        def item(title, summary="", mesh=()):
+            return {"title": title, "summary": summary, "mesh": list(mesh), "source": "Lit search X",
+                    "url": "https://pubmed.ncbi.nlm.nih.gov/1/", "layer": "clinical"}
+        dropped = [item("Comparative Effectiveness of Phenobarbital vs Diazepam for Alcohol Withdrawal Syndrome.",
+                        "In this cohort study of hospitalized adults, phenobarbital was associated with shorter stays."),
+                   item("Process and flow of molecular profiling in metastatic colorectal cancer in a community hospital",
+                        "We describe the testing workflow and the treatment algorithm used in a community setting.")]
+        kept = [item("An application of random forest regression for predicting healthcare costs using administrative databases."),
+                item("Automated fetal magnetic resonance imaging lung segmentation for rapid lung volume estimation"),
+                item("Digital Monitoring and Chronic Pain Trajectories in Patients Receiving Tertiary Pain Care."),
+                item("Outcomes of a pain service", "Patients were followed with a mobile app.", ["Pain"]),
+                item("Outcomes of a pain service", "", ["Telemedicine"])]
+        assert build.relevance_gate(dropped) == []
+        assert len(build.relevance_gate(kept)) == len(kept)
+        # without the role the source is AI-native as before (no change for other sources)
+        build.set_source_roles({"ai_native": {"Lit search X"}})
+        assert len(build.relevance_gate(dropped)) == 2
+    finally:
+        build._SOURCE_ROLES.clear()
+        build._SOURCE_ROLES.update({k: frozenset(v) for k, v in saved.items()})
+
+
+def test_coverage_names_official_feeds_and_switzerland():
+    # 2.73: a body's own feed (or listing) reads "official feed"; any other feed stays "feed only". Switzerland has
+    # its own row; an extension listing group counts like a feed, by the body in its entry
+    cfg = {"settings": {"lookback_days": 10},
+           "rss": [{"name": "Reg feed", "url": "https://x.example/a", "layer": "regulation",
+                    "jurisdiction": {"eu": ["guidance"]}, "body": "regulator"},
+                   {"name": "Trade feed", "url": "https://x.example/b", "layer": "industry",
+                    "jurisdiction": {"nl": ["guidance"]}, "body": "trade press"}],
+           "official_listing": [{"name": "Listing", "url": "https://x.example/c", "layer": "regulation",
+                                 "jurisdiction": {"ch": ["guidance"]}, "body": "regulator"}]}
+    rows, summary = build.source_coverage(cfg)
+    s = {r["key"]: r for r in summary}
+    assert s["eu"]["guidance"] == "official feed" and s["nl"]["guidance"] == "feed only"
+    assert s["ch"]["jurisdiction"] == "Switzerland — Swissmedic" and s["ch"]["guidance"] == "official feed"
+    assert s["ch"]["hta"] == "n/a" and s["ch"]["payer"] == "n/a" and s["ch"]["sources"] == 1
+    assert "CH" not in s["eu-other"]["jurisdiction"]
+    assert "official_listing" in build.private_groups(None)
+    left = build.drop_private_groups(cfg, None)
+    assert "official_listing" not in left and "rss" in left
+
+
+def test_a_bodys_own_item_leads_the_news_reports_about_it():
+    rows = [("Swissmedic publishes guidance on AI-enabled medical device software", "Swissmedic",
+             "https://regulator.example/ch/a", "2026-12-10", "Regulator"),
+            ("Swissmedic sets out guidance for AI medical device software makers", "MedTech Dive",
+             "https://example.org/r1", "2026-12-11", "Industry press"),
+            ("Swiss regulator Swissmedic issues AI medical device software guidance", "RAPS",
+             "https://example.org/r2", "2026-12-09", "Other")]
+    items = build.assign_event_clusters(_ev_items(rows))
+    prim = [i for i in items if i["is_primary"]]
+    assert [p["id"] for p in prim] == ["m0"] and all(i["cluster_id"] == "ev-m0" for i in items)
+    assert build.source_type({"source": "Swissmedic", "url": rows[0][2]}) == "Regulator"
+
+
+def test_official_notices_that_decide_nothing_are_not_formal_decisions():
+    # 2.73: at a regulator's own channel, formal-decision materiality is for granted authorisations and decisions;
+    # a call for applications or a service / tool notice decides nothing
+    def mat(title, src="MHRA", url="https://regulator.example/x"):
+        return build.classify_for_eval({"title": title, "source": src, "url": url,
+                                        "declared_layer": "regulation"})["materiality"]
+    for t in ("Apply for the AI in Mental Health Airlock", "Applications open for the AI Airlock sandbox"):
+        assert mat(t) == "other", t
+    assert mat("Call for evidence: software and AI as a medical device") == "proposed_decision"   # a consultation
+    assert mat("New in swissdamed: Chatbot for logged-in users", "Swissmedic",
+               "https://regulator.example/ch/a") == "other"
+    assert mat("Clinical trials for medicines: Clinical Trial Protocol Checker") == "other"
+    # decisions stay formal
+    assert mat("Software and artificial intelligence (AI) as a medical device: guidance") == "formal_regulatory_decision"
+    assert mat("Swissmedic grants marketing authorisation for AI-based diagnostic software", "Swissmedic",
+               "https://regulator.example/ch/b") == "formal_regulatory_decision"
+
+
+def test_every_gate_uses_the_ai_or_digital_vocabulary():
+    # decision 2026-12-15: AI OR digital health, one curated vocabulary for journals, literature searches and news;
+    # non-technology items stay out, and a summary-only bare "algorithm" does not qualify anywhere
+    def item(title, summary="", source="Some Journal", url="https://example.org/a", **kw):
+        return dict({"title": title, "summary": summary, "source": source, "url": url, "layer": "clinical"}, **kw)
+    kept = [item("Implementing telemedicine under polycrisis: a mixed-methods case study"),
+            item("Outcomes of a rehabilitation programme", "Delivered through a mobile app with remote monitoring."),
+            item("When an Algorithm Renews a Prescription."),
+            item("Hospitals expand telehealth for rural patients", source="Trade outlet",
+                 url="https://news.google.com/rss/articles/x", gnews=True),
+            item("India's ABHA card: Digital Health ID for every patient", source="Trade outlet",
+                 url="https://news.google.com/rss/articles/y", gnews=True)]
+    dropped = [item("Process and flow of molecular profiling in metastatic colorectal cancer in a community hospital",
+                    "We describe the testing workflow and the treatment algorithm used in a community setting."),
+               item("A new statin regimen for hyperlipidaemia", "A randomised trial of dosing in adults."),
+               item("Smartphone makers bet on AI assistants for shoppers", source="Trade outlet",
+                    url="https://news.google.com/rss/articles/z", gnews=True)]          # not health: news gate
+    assert len(build.relevance_gate(kept)) == len(kept), [i["title"] for i in kept if i not in build.relevance_gate(kept)]
+    assert build.relevance_gate(dropped) == []
+
+
+def test_gold_summary_terms_reproduce_the_gate_without_copied_text():
+    # decision 2026-12-15: gold rows carry only the matched signal terms of their abstract (summary_terms), never the
+    # abstract itself, so public CI reproduces the gate decision
+    import json, run_precision
+    row = {"title": "MORA Cure for Knee Osteoarthritis", "source": "Trial registry query", "declared_layer": "clinical",
+           "url": "https://clinicaltrials.gov/study/NCT00000000", "gnews": False, "expect_stage": "clinical",
+           "expect_source_type": "Trial registry", "expect_region": "", "expect_evidence_type": "Trial registry",
+           "expect_strength": "Primary evidence", "expect_decision_type": "", "expect_payer_type": "",
+           "expect_materiality": "new_evidence"}
+    assert run_precision.grade([row])["gate_dropped"]
+    assert run_precision.grade([dict(row, summary_terms=["mobile application"])])["gate_dropped"] == []
+    assert run_precision._row_summary(dict(row, summary_terms=["mobile application"]), None)[1] == "terms"
+    vocab = (build._AI_METHOD_RE, build._DIGITAL_HEALTH_RE, build._PAIRED_ALGORITHM_RE, build._AI_RE, build._HEALTH_RE)
+    for path in ("classification_gold.json", "classification_gold_rolling.json"):
+        for g in json.loads((_ROOT / path).read_text(encoding="utf-8"))["items"]:
+            assert "summary" not in g, g["title"]                                    # no abstract text in gold
+            for term in g.get("summary_terms", []):
+                assert len(term) <= 40 and any(rx.fullmatch(term) or rx.search(term) and len(term.split()) <= 4
+                                               for rx in vocab), (g["title"], term)
 
 if __name__ == "__main__":
     sys.exit(_run())

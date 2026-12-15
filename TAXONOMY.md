@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.72**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.73**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -50,7 +50,9 @@ then study-design / regulatory / commercial signals.
 *Type rules of note:* `Executive move` requires a genuine appointment/departure (not a C-suite title
 in an interview); a journal-published paper is a `Journal study`, never a `Preprint`. `Regulatory authorisation`
 means a granted authorisation; an authorisation that is proposed, sought, planned, drafted, consulted on or applied for
-is `Consultation / policy` (2.72), and a news report of it stays news commentary.
+is `Consultation / policy` (2.72), and a news report of it stays news commentary. At a regulator's own channel, formal-decision
+materiality is for granted authorisations and decisions: a call for applications or a service, tool or portal notice
+decides nothing (2.73).
 
 ---
 
@@ -135,6 +137,9 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
 - **Events.** Items reporting the same development (the same body named, overlapping key terms, dates within ±3
   days) are grouped as one event led by the body's own item when there is one; counts show events, with items in
   brackets where they differ; nothing is dropped and exports keep every item with `cluster_id` and `is_primary` (2.72).
+  Regulator, HTA-body and payer panels, the most-active line and the "above its recent norm" insight count events too,
+  with items in brackets (2.73). The above-norm insight compares event counts only with event history, and stays off
+  until 7 builds of it exist.
 - **No causal or predictive claims** — the monitor reports *what changed and how unusual it is versus
   a baseline*, never *why* or *what's next*.
 
