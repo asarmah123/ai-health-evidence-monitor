@@ -5707,8 +5707,9 @@ COV_NOT_APPLICABLE = {
 }
 # 2026-12-15: an Authorisations cell may read "official feed" / "database" only where a source publishes
 # authorisation decisions. In these rows device authorisation is not by the monitored body (EU: notified bodies,
-# EUDAMED; Switzerland: notified-body conformity assessment, swissdamed registration), so no monitored source fills
-# the cell, whatever its configuration says; it reads "not monitored" and the gap is named below.
+# EUDAMED; Switzerland: notified-body conformity assessment, swissdamed registration), so no official feed or
+# database fills the cell, whatever its configuration says. A news search tagged for it still shows "news search
+# only", as in other rows; with none, the cell reads "not monitored" and the gap is named below.
 COV_AUTHORISATIONS_UNPUBLISHED = {"eu", "ch"}
 # Known gaps worth naming, per jurisdiction (what a reader might assume is covered but is not).
 COV_NOT_MONITORED = {
@@ -5799,7 +5800,8 @@ def source_coverage(cfg, health=None, history=None, built_iso=""):
         for cat, _ in COV_CATS:
             best = None
             for r in rows:
-                if cat == "authorisations" and key in COV_AUTHORISATIONS_UNPUBLISHED:
+                if (cat == "authorisations" and key in COV_AUTHORISATIONS_UNPUBLISHED
+                        and r["_depth"] != "news search only"):
                     continue
                 if cat in r["_jur"].get(key, []):
                     if best is None or _COV_DEPTH_RANK.get(r["_depth"], 2) > _COV_DEPTH_RANK.get(best, 2):

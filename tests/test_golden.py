@@ -5872,8 +5872,11 @@ def test_coverage_authorisations_only_where_the_source_publishes_them():
                                  "body": "regulator", "jurisdiction": {"ch": ["authorisations", "guidance"]}}]}
     _rows, summary = build.source_coverage(cfg)
     s = {r["key"]: r for r in summary}
-    assert s["eu"]["authorisations"] == "not monitored" and s["eu"]["guidance"] == "official feed"
+    # the guard blocks only official-feed / database depth: a news search tagged for the cell still shows
+    assert s["eu"]["authorisations"] == "news search only" and s["eu"]["guidance"] == "official feed"
     assert s["ch"]["authorisations"] == "not monitored" and s["ch"]["guidance"] == "official feed"
+    no_news = build.source_coverage(dict(cfg, gnews=[]))[1]
+    assert {r["key"]: r for r in no_news}["eu"]["authorisations"] == "not monitored"
     assert "Notified-body" in s["eu"]["not_monitored"] and "EUDAMED" in s["eu"]["not_monitored"]   # note kept
     assert "notified bodies" in s["ch"]["not_monitored"] and "swissdamed" in s["ch"]["not_monitored"]
     # elsewhere an authorising body's own feed still fills the cell
