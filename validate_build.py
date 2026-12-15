@@ -746,6 +746,33 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                           f"tally-sum={total} vs items-attributed={attributed}")
         except Exception:
             pass
+        # A13 (2.73): the body panels count EVENTS. Recount, per role and body, the distinct events (cluster_id; an
+        # unclustered item is its own event) among the items attributed to that body, and compare with the build.
+        if "body_events" in o:
+            try:
+                want = {}
+                for i in items:
+                    src = i.get("source", "")
+                    text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
+                    roles_seen = set()
+                    for b in B.BODY_ROLE:
+                        if not ((b in src) or (b in B.SAFE_TEXT_BODIES
+                                               and re.search(rf"\b{re.escape(b.lower())}\b", text))):
+                            continue
+                        role = B.body_role_for(b, i.get("materiality") or B.materiality(i))
+                        if role in roles_seen:
+                            continue
+                        roles_seen.add(role)
+                        want.setdefault((role, b), set()).add(i.get("cluster_id") or i.get("id"))
+                got = {(role, b): n for role, rows in (o.get("body_events") or {}).items() for b, n in rows}
+                want_n = {k: len(v) for k, v in want.items()}
+                bad = sorted(k for k in set(got) | set(want_n) if got.get(k, 0) != want_n.get(k, 0))
+                if bad:
+                    R.err("Analysis", "A13_body_events", "Body event counts disagree with an independent recount",
+                          "; ".join(f"{r}/{b}: build={got.get((r, b), 0)} recount={want_n.get((r, b), 0)}"
+                                    for r, b in bad[:6]))
+            except Exception:
+                pass
 
     # ================= LAYER R — render / source reconciliation =================
     def check_render():

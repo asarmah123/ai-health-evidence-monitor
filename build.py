@@ -292,7 +292,7 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       functions as payer / health system, and an HTA recommendation counts a body with both functions as an HTA
 #       body. BfArM's main function is regulator (its own channel is typed Regulator). The source type "HTA / payer"
 #       (materiality rules, gold) and the ranking are unchanged.
-TAXONOMY_VERSION = "2.72"
+TAXONOMY_VERSION = "2.73"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -619,6 +619,41 @@ def _ai_relevant(title, summary=""):
     return _AI_RE.search(text) is not None
 
 
+# 2.73: the AI-or-digital test, one curated vocabulary for every gate (journals, literature searches, news): an
+# AI / ML method or a digital-health term in the title, summary or (where the source provides them) MeSH headings /
+# author keywords. Over-broad words count only when paired: "model" and "prediction" are not terms, and a bare
+# "algorithm" counts in the TITLE only ("When an Algorithm Renews a Prescription"), never from the summary alone
+# ("... the treatment algorithm used").
+_AI_METHOD_RE = re.compile(
+    r"random forest|gradient boost|\bxgboost\b|\blightgbm\b|support vector|convolutional|recurrent neural"
+    r"|transformer based|vision transformer|transformer (?:model|architecture|network)|\bbert\b"
+    r"|super learner|ensemble learning|federated learning|reinforcement learning|unsupervised learning"
+    r"|supervised learning|(?<!market )(?<!customer )(?<!patient )segmentation|radiomic|computer vision"
+    r"|automated (?:detection|segmentation|quantification|classification|analysis|diagnosis|triage|identification"
+    r"|extraction|screening|measurement|assessment)|artificial neural")
+_DIGITAL_HEALTH_RE = re.compile(
+    r"digital monitoring|remote (?:patient )?monitoring|telemonitoring|wearable|telehealth|telemedicine|teleconsult"
+    r"|mobile (?:health|app\w*|phone app\w*)|\bmhealth\b|smartphone|digital therap\w*|digital health|virtual care"
+    r"|\bapp based\b|brain computer interface|digital (?:intervention|platform|tool|biomarker|phenotyping|medicine|twin)")
+_PAIRED_ALGORITHM_RE = re.compile(
+    r"(?:\bai|learning|computer|computerised|computerized|automated|software|detection|diagnostic|screening|triage"
+    r"|predictive|classification|segmentation) algorithm|algorithm (?:based|driven|assisted)|\balgorithmic\b")
+
+
+_BARE_ALGORITHM_RE = re.compile(r"\balgorithms?\b")
+
+
+def ai_or_digital(title, summary="", keywords=()):
+    """2.73: AI or digital-health relevance over title, summary and MeSH / keyword terms (see _AI_METHOD_RE)."""
+    head = (title or "").lower().replace("-", " ")
+    text = " ".join([head, summary or "", " ".join(k for k in (keywords or ()) if k)]).lower().replace("-", " ")
+    if _AI_METHOD_RE.search(text) or _DIGITAL_HEALTH_RE.search(text) or _PAIRED_ALGORITHM_RE.search(text):
+        return True
+    if _AI_RE.search(_BARE_ALGORITHM_RE.sub(" ", text)):
+        return True
+    return _BARE_ALGORITHM_RE.search(head) is not None
+
+
 # Healthcare-relevance gate for Google-News items. Their queries match ambiguous tokens
 # (country names, body acronyms like "NoMA"/"DiGA") and pull non-health AI noise — cybersecurity,
 # sport, politics, marketing. Native feeds/journals/APIs are inherently health, so this is applied
@@ -673,7 +708,9 @@ _BIOMED_TITLE_RE = re.compile(
 #   heor_body  an inherently-HEOR body or journal (always kept in the HEOR stream)
 # The source-level assignment comes from the optional private extension (SOURCE_ROLES). Without it, a generic
 # fallback reads the item's own link domain or publisher name (never a news-search redirect).
-SOURCE_ROLE_NAMES = ("ai_native", "lab_blog", "ai_vendor", "heor_body")
+#   ai_scoped_search  an AI-scoped literature search whose results still need an AI or digital-health signal
+#              (ai_or_digital) in title, summary or MeSH / keywords, even where the source is also AI-native (2.73)
+SOURCE_ROLE_NAMES = ("ai_native", "lab_blog", "ai_vendor", "heor_body", "ai_scoped_search")
 _SOURCE_ROLES = {}
 _ROLE_DOMAINS = {"ai_native": ("arxiv.org", "ai.nejm.org"),
                  "lab_blog": ("openai.com", "deepmind.google", "deepmind.com"),
@@ -865,14 +902,19 @@ def relevance_gate(items):
             if _health_relevant(t, s):   # medRxiv / biomedical journals are inherently health
                 out.append(i)
             continue
+        if has_role(i, "ai_scoped_search") and not ai_or_digital(t, s, list(i.get("mesh") or [])
+                                                                  + list(i.get("keywords") or [])):
+            continue   # 2.73: an AI-scoped literature search still needs the signal (no AI-native pass)
         if _ai_native(i):
             out.append(i)
             continue
         # A safety-alert source has already passed its own, explicit signal test above (which includes plain
-        # software / app alerts); every other source must pass the general AI keyword gate.
+        # software / app alerts); every other source must pass the AI-or-digital vocabulary (2.73: the same one
+        # for journals, literature searches and news).
         # 2.70: a trial sponsor's name ("... Artificial Intelligence Group") is not an AI signal
         _s_ai = s.replace(i["sponsor"], " ") if i.get("sponsor") else s
-        if not is_safety_alert_source(i) and not _ai_relevant(t, _s_ai):
+        if not is_safety_alert_source(i) and not ai_or_digital(
+                t, _s_ai, list(i.get("mesh") or []) + list(i.get("keywords") or [])):
             continue
         # Google-News items — whether configured as gnews or as plain Google-News RSS URLs.
         broad = i.get("gnews") or "news.google.com" in i.get("url", "")
@@ -1798,7 +1840,8 @@ def _parse_pubmed_xml(xml_bytes):
         abstract = " ".join((t.text or "") for t in art.findall(".//Abstract/AbstractText")).strip()
         pubtype = [pt.text for pt in art.findall(".//PublicationTypeList/PublicationType") if pt.text]
         mesh = [d.text for d in art.findall(".//MeshHeadingList/MeshHeading/DescriptorName") if d.text]
-        out[pmid] = {"abstract": abstract, "pubtype": pubtype, "mesh": mesh}
+        keywords = [k.text for k in art.findall(".//KeywordList/Keyword") if k.text]   # 2.73: author keywords
+        out[pmid] = {"abstract": abstract, "pubtype": pubtype, "mesh": mesh, "keywords": keywords}
     return out
 
 
@@ -1860,6 +1903,7 @@ def fetch_pubmed(sources, default_days):
                 "summary": clean(det.get("abstract") or authors, 380),
                 "pubtype": pubtype,
                 "mesh": det.get("mesh", []),
+                "keywords": det.get("keywords", []),
                 "journal": rec.get("fulljournalname") or rec.get("source", ""),
             })
         time.sleep(0.4)
@@ -2204,7 +2248,7 @@ def fetch_ctgov(sources, lookback):
 
 # history.json sub-object -> column prefix, for the flat wide CSV
 _HIST_NESTED = {"layers": "stage", "regions": "region", "clinical": "clinical",
-                "topics": "topic", "bodies": "body", "terms": "term",
+                "topics": "topic", "bodies": "body", "body_events": "body_event", "terms": "term",
                 "qa": "qa", "health": "health"}
 
 
@@ -2339,6 +2383,8 @@ def log_history(items, terms, token=None, health=None, o=None):
         # per-body counts (regulators + payers) so "above/below its recent norm" becomes
         # computable as history accrues — the honest, baseline-backed "what's unusual"
         "bodies": flat_bodies(_bc),
+        # 2.73: per-body EVENT counts; the body above-norm insight compares events with events only
+        "body_events": flat_bodies(_body_role_counts(items, events=True)),
         # per-region and per-clinical-area counts — reuse overview_stats' numbers so the
         # history matches the rendered site exactly. Empty if o wasn't passed (e.g. tests).
         "regions": dict((o or {}).get("macro", [])),
@@ -2362,6 +2408,7 @@ def log_history(items, terms, token=None, health=None, o=None):
         "layers": {l: sum(1 for i in _fresh if i["layer"] == l) for l in LAYERS},
         "terms": {t: len(re.findall(r"\b" + re.escape(t.lower()), _fblob)) for t in terms},
         "bodies": flat_bodies(_fbc),
+        "body_events": flat_bodies(_body_role_counts(_fresh, events=True)),
     }
     if health:
         # compact health footprint, so "dead 1 day vs dead 5 days" becomes visible over time
@@ -2433,7 +2480,9 @@ def private_groups(ext=None):
 
 
 # configuration groups that only a private extension can read (config keys only; no rules)
-PRIVATE_SOURCE_GROUPS = ("cms_payment_rules", "cms_coverage_database")
+PRIVATE_SOURCE_GROUPS = ("cms_payment_rules", "cms_coverage_database", "official_listing")
+# every configured source group, for coverage and feed diagnostics (arXiv and openFDA are added separately)
+SOURCE_GROUPS_ALL = ("rss", "gnews", "federal_register", "pubmed", "ctgov", "scrape") + PRIVATE_SOURCE_GROUPS
 
 
 def run_private_extensions(ext, cfg, lookback_days, token=None):
@@ -2840,6 +2889,18 @@ def flat_bodies(bc):
     return out
 
 
+BODY_EVENT_MIN_BUILDS = 7   # 2.73: builds of body EVENT history needed before "above its recent norm" is shown
+
+
+def body_count_text(o, name):
+    """'3 events, 8 items' where a body's events and items differ, else the single count (2.73)."""
+    ev = flat_bodies(o.get("body_events") or {}).get(name)
+    it = flat_bodies(o.get("bodies") or {}).get(name, 0)
+    if ev is None or ev == it:
+        return f"{it}"
+    return f"{ev} events, {it} items"
+
+
 def body_display_role(bc, name):
     """The role a body was counted under most often in this build (ties: regulator, then HTA body, then payer)."""
     n = {r: dict((bc or {}).get(r, [])).get(name, 0) for r in ("regulator", "hta", "payer")}
@@ -3142,10 +3203,20 @@ _MAT_MEDICINES_RE = re.compile(r"\bmedicines? (?:recall|defect)|\bdrug (?:alert|
                                r"|\bEL\(\d{2}\)A/", re.I)
 
 
+# 2.73: a call for applications / evidence or a service, tool or portal notice at a regulator's own channel decides
+# nothing (formal-decision materiality is for granted authorisations and decisions)
+_MAT_NOTICE_RE = re.compile(
+    r"^\s*apply (?:for|to)\b|\bapplications? (?:are )?(?:now )?open\b|\bcall for (?:evidence|applications|input|"
+    r"participants|expressions)\b|^\s*new in \w+|\b(?:protocol |compliance )?checker\b|\bchatbot for\b"
+    r"|\bportal (?:is )?(?:now )?(?:live|available|open)\b|\bnow available in\b", re.I)
+
+
 def _regulator_non_decision(text):
     """'' when the text reads as a regulator act, else the materiality it gets instead (2.69)."""
     if not text:
         return ""
+    if _MAT_NOTICE_RE.search(text):
+        return "other"
     if _MAT_MEDICINES_RE.search(text) and not _ALERT_DIGITAL_RE.search(text):
         return "other"
     if _MAT_STRATEGY_RE.search(text) or _MAT_REPORT_RE.search(text):
@@ -3634,13 +3705,15 @@ def region_of(i, institutional_only=False):
     return region
 
 
-def _body_role_counts(items):
+def _body_role_counts(items, events=False):
     """Count items by named body, split into regulators / HTA bodies / payers / professional (2.71: each body's
     role for the item comes from body_role_for). Distinctive bodies (SAFE_TEXT_BODIES) are also matched in
     title/summary, so APAC/MEA bodies surfacing via standing queries are captured even without a
-    dedicated source feed. One body per role per item, to avoid over-counting."""
+    dedicated source feed. One body per role per item, to avoid over-counting.
+    2.73: with events=True each body counts EVENTS (distinct cluster_id; an unclustered item is its own event)."""
     from collections import Counter
     out = {"regulator": Counter(), "hta": Counter(), "payer": Counter(), "professional": Counter()}
+    seen = set()
     for i in items:
         src = i.get("source", "")
         text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
@@ -3653,8 +3726,13 @@ def _body_role_counts(items):
                 role = body_role_for(b, mat)
                 if role in matched:
                     continue
-                out[role][b] += 1
                 matched.add(role)
+                if events:
+                    key = (role, b, i.get("cluster_id") or i.get("id"))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                out[role][b] += 1
     return {k: v.most_common() for k, v in out.items()}
 
 
@@ -3863,6 +3941,7 @@ def overview_stats(items):
         "focus": clinical_focus(items),
         "countries": countries.most_common(), "macro": macro.most_common(),
         "bodies": bodies,
+        "body_events": _body_role_counts(items, events=True),    # 2.73: what the body panels and lines count
     }
 
 
@@ -4365,19 +4444,27 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                   'regulatory actions today. A quiet day.</div></details>')
 
     # --- shared bar-panel builder ---
-    def bar_panel(title, sub, rows, empty, color="#9c2c2c"):
+    def bar_panel(title, sub, rows, empty, color="#9c2c2c", items_of=None):
         subhtml = f'<div class="psub">{sub}</div>' if sub else ""
         if rows:
             head = title + (f" (top 6 of {len(rows)})" if len(rows) > 6 else "")
             peak = rows[0][1] or 1
+
+            def _val(lbl, n):          # 2.73: events, with the item count in brackets where it differs
+                k = (items_of or {}).get(lbl, n)
+                return f'{n} <span class="tpi">({k} items)</span>' if k != n else f"{n}"
             bars = "".join(
                 f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
                 f'<div class="tb"><div class="tf" style="width:{n/peak*100:.0f}%;background:{color}"></div></div>'
-                f'<div class="tp" style="color:{color}">{n}</div></div>' for lbl, n in rows[:6])
+                f'<div class="tp" style="color:{color}">{_val(lbl, n)}</div></div>' for lbl, n in rows[:6])
             return f'<div class="panel"><div class="ph">{head}</div>{subhtml}{bars}</div>'
         return f'<div class="panel"><div class="ph">{title}</div><div class="psub">{empty}</div></div>'
 
     bodies = o.get("bodies", {})
+    body_ev = o.get("body_events") or bodies          # 2.73: panels count events (items in brackets)
+
+    def _ev_rows(role):
+        return sorted(body_ev.get(role, []), key=lambda r: (-r[1], -dict(bodies.get(role, [])).get(r[0], 0), r[0]))
     GEO_C = "#5f6b7a"
     def geo_rows(rows):
         if not rows:
@@ -4393,12 +4480,13 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                  '<div class="psub">Detected activity in monitored sources, not the level of AI development or adoption.</div>'
                  f'<div class="subh">By region</div>{geo_rows(o.get("macro", []))}'
                  f'<div class="subh" style="margin-top:9px">{_clabel}</div>{geo_rows(o.get("countries", []))}</div>')
-    regulators_panel = bar_panel("Regulators", "",
-                                 bodies.get("regulator", []), "No regulator activity today.", color="#2f6f9f")
-    hta_panel = bar_panel("HTA bodies", "",
-                          bodies.get("hta", []), "No HTA body activity today.", color="#1f8a70")
-    payers_panel = bar_panel("Payers &amp; health systems", "",
-                             bodies.get("payer", []), "No payer or health-system activity today.", color="#6a5fa0")
+    regulators_panel = bar_panel("Regulators", "", _ev_rows("regulator"), "No regulator activity today.",
+                                 color="#2f6f9f", items_of=dict(bodies.get("regulator", [])))
+    hta_panel = bar_panel("HTA bodies", "", _ev_rows("hta"), "No HTA body activity today.",
+                          color="#1f8a70", items_of=dict(bodies.get("hta", [])))
+    payers_panel = bar_panel("Payers &amp; health systems", "", _ev_rows("payer"),
+                             "No payer or health-system activity today.", color="#6a5fa0",
+                             items_of=dict(bodies.get("payer", [])))
     clinfocus = bar_panel("Clinical areas", "",
                           o.get("focus", []), "No specialty clearly identified today.", color="#9c2c44")
     pathway = bar_panel("Coverage &amp; payment pathways", "",
@@ -4424,18 +4512,19 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             ln_mover = (f'<b>{LONG[k]}</b> activity {"increased" if d > 0 else "eased"} '
                         f'({"+" if d > 0 else "−"}{abs(d):.0f} vs last week)')
     # is the day's leading body unusual vs its OWN recent norm? (needs body history to accrue)
-    allb = list(flat_bodies(o["bodies"]).items())
-    if allb:
+    # 2.73: EVENTS against an EVENT baseline only; suppressed until BODY_EVENT_MIN_BUILDS builds recorded event counts
+    allb = list(flat_bodies(o.get("body_events") or {}).items())
+    _ev_hist = [h for h in prior_h[-28:] if isinstance(h.get("body_events"), dict)]
+    if allb and len(_ev_hist) >= BODY_EVENT_MIN_BUILDS:
         bname, bcnt = max(allb, key=lambda x: x[1])
-        _tb_today = ((history or [{}])[-1].get("trend") or {}).get("bodies")
+        _tb_today = ((history or [{}])[-1].get("trend") or {}).get("body_events")
         if isinstance(_tb_today, dict):          # K3: compare without backfill items
             bcnt = _tb_today.get(bname, 0)
-        bbase = [trend_counts(h, "bodies").get(bname, 0) for h in prior_h[-28:] if h.get("bodies")]
-        if len(bbase) >= 3:
-            bavg = sum(bbase) / len(bbase)
-            if bcnt - bavg >= 2:
-                ln_body = (f'<b>{html.escape(bname)}</b> above its recent norm '
-                           f'({bcnt} vs ~{bavg:.0f})')
+        bbase = [trend_counts(h, "body_events").get(bname, 0) for h in _ev_hist]
+        bavg = sum(bbase) / len(bbase)
+        if bcnt - bavg >= 2:
+            ln_body = (f'<b>{html.escape(bname)}</b> above its recent norm '
+                       f'({bcnt} events vs ~{bavg:.0f})')
     # what's unusual: the biggest term riser vs its own recent baseline (works now — terms tracked)
     if history and len(prior_h) >= 3:
         tt = trend_counts(history[-1], "terms")
@@ -4472,12 +4561,12 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     # most active market + body — only asserted when the leader clears the credibility floor
     reg = _clear_leader(o.get("macro"))
     if reg:
-        allb = sorted(flat_bodies(o["bodies"]).items(), key=lambda x: -x[1])
+        allb = sorted(flat_bodies(o.get("body_events") or o["bodies"]).items(), key=lambda x: -x[1])
         tb = _clear_leader(allb)
         line = f'Highest activity by region: <b>{html.escape(reg[0])}</b> ({reg[1]})'
         if tb:
             _role = body_display_role(o["bodies"], tb[0])
-            line += f' · Most active {_role}: <b>{html.escape(tb[0])}</b> ({tb[1]})'
+            line += f' · Most active {_role}: <b>{html.escape(tb[0])}</b> ({body_count_text(o, tb[0])})'
         ln_region = line
     # dominant clinical area — a real distribution insight (no fabricated cause), only if a clear leader
     lead_focus = _clear_leader(o.get("focus", []))
@@ -5597,7 +5686,8 @@ COV_JURISDICTIONS = (
     ("it", "Italy"),
     ("se", "Sweden"),
     ("nl", "Netherlands"),
-    ("eu-other", "Other Europe (BE, IE, PL, ES, Nordics, CH, AT)"),
+    ("ch", "Switzerland — Swissmedic"),
+    ("eu-other", "Other Europe (BE, IE, PL, ES, Nordics, AT)"),
     ("apac-other", "Other Asia-Pacific (Singapore, Thailand)"),
     ("latam", "Latin America (Brazil, Mexico, Argentina)"),
     ("mea", "Middle East & Africa (Saudi Arabia, UAE, South Africa)"),
@@ -5610,6 +5700,7 @@ COV_NOT_APPLICABLE = {
     ("us-cms", "authorisations"),                     # CMS pays; it does not authorise devices
     ("us-other", "authorisations"),                   # ICER and commercial payers do not authorise devices
     ("uk-mhra", "hta"), ("uk-mhra", "payer"),         # MHRA regulates; NICE / NHS England assess and pay
+    ("ch", "hta"), ("ch", "payer"),                   # Swissmedic regulates; Swiss HTA and coverage are federal (FOPH)
     ("uk-nice", "authorisations"),                    # NICE / NHS England do not authorise devices
     ("eu", "payer"),                                  # no EU-level payer: coverage is national
     ("global", "payer"),                              # multilateral bodies make no coverage decisions
@@ -5636,6 +5727,7 @@ COV_NOT_MONITORED = {
     "it": "AIFA/regional HTA decisions (news search only)",
     "se": "TLV decisions database (news search only)",
     "nl": "Zorginstituut package advice database (news search only)",
+    "ch": "swissdamed device register; federal HTA and coverage decisions (FOPH)",
     "eu-other": "National HTA and payer databases (news search only)",
     "apac-other": "HSA (Singapore) register; HITAP reports via its own feed only",
     "latam": "ANVISA, COFEPRIS and ANMAT registers; CONITEC reports (news search only)",
@@ -5679,8 +5771,7 @@ def source_coverage(cfg, health=None, history=None, built_iso=""):
     never published). summary: one dict per jurisdiction, {category: depth label}, the number of sources and the
     named gaps (the published page)."""
     srcs = []
-    for grp in ("rss", "scrape", "federal_register", "cms_payment_rules", "cms_coverage_database", "pubmed", "ctgov",
-                "gnews"):
+    for grp in SOURCE_GROUPS_ALL:
         for e in cfg.get(grp, []):
             srcs.append((grp, e))
     if cfg.get("arxiv"):
@@ -5705,7 +5796,7 @@ def source_coverage(cfg, health=None, history=None, built_iso=""):
                 if cat in r["_jur"].get(key, []):
                     if best is None or _COV_DEPTH_RANK.get(r["_depth"], 2) > _COV_DEPTH_RANK.get(best, 2):
                         best = r["_depth"]
-            cells[cat] = ({"feed": "feed only", "official feed": "feed only"}.get(best, best)
+            cells[cat] = ({"feed": "feed only"}.get(best, best)       # 2.73: a body's own feed reads "official feed"
                           or ("n/a" if (key, cat) in COV_NOT_APPLICABLE else "not monitored"))
         n = sum(1 for r in rows if key in r["_jur"])
         summary.append({"key": key, "jurisdiction": label, "sources": n, **cells,
@@ -5735,7 +5826,7 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
     (a stale docs/data/source-coverage.csv from an earlier build is removed)."""
     rows, summary = source_coverage(cfg, health, history, built_iso)
     esc = html.escape
-    depth_cls = {"database": "d3", "feed only": "d2", "news search only": "d1", "not monitored": "d0", "n/a": "na"}
+    depth_cls = {"database": "d3", "official feed": "d2", "feed only": "d2", "news search only": "d1", "not monitored": "d0", "n/a": "na"}
     srows = "".join(
         f'<tr><th scope="row">{esc(s["jurisdiction"])}</th>'
         + "".join(f'<td class="{depth_cls[s[c]]}">{esc(s[c])}</td>' for c, _ in COV_CATS)
@@ -5762,7 +5853,8 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 <div class="sub">Built {esc(built)} · {len(rows)} sources · {n_jur} jurisdictions or regional groups with at least one source · <a href="index.html">back to the monitor</a></div>
 </header>
 <div class="abt">Depth varies by jurisdiction. <b>database</b>: the monitor queries an official API or database.
-<b>feed only</b>: it reads the body's own RSS feed or news page. <b>news search only</b>: it finds items through a
+<b>official feed</b>: it reads the body's own feed or news listing. <b>feed only</b>: it reads a feed that is not
+the body's own. <b>news search only</b>: it finds items through a
 news search. <b>not monitored</b>: no source covers it, a real gap.
 <b>n/a</b>: the body in that row makes no decision of that kind (for example, CMS does not authorise devices).
 Representative examples are shown; the full source list and query strings are maintained privately.</div>
@@ -6191,11 +6283,11 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         m = _clear_leader(o.get("macro"))
         if m:
             parts.append(f'<b>{html.escape(str(m[0]))}</b> led with {m[1]} updates')
-        allb = sorted(flat_bodies(o["bodies"]).items(), key=lambda x: -x[1])
+        allb = sorted(flat_bodies(o.get("body_events") or o["bodies"]).items(), key=lambda x: -x[1])
         tb = _clear_leader(allb)
         if tb:
             _r = body_display_role(o["bodies"], tb[0])
-            parts.append(f'<b>{html.escape(str(tb[0]))}</b> was the most active {_r} ({tb[1]})')
+            parts.append(f'<b>{html.escape(str(tb[0]))}</b> was the most active {_r} ({body_count_text(o, tb[0])})')
         f0 = _clear_leader(o.get("focus"))
         if f0:
             parts.append(f'<b>{html.escape(str(f0[0]))}</b> was the top clinical area ({f0[1]})')
@@ -6475,7 +6567,7 @@ def diagnostics(items, cfg, dead, fallback=()):
 
     # expected source -> layer, from config + the two hardcoded fetchers
     expected = {}
-    for grp in ("rss", "gnews", "federal_register", "cms_payment_rules", "cms_coverage_database", "pubmed", "ctgov", "scrape"):
+    for grp in SOURCE_GROUPS_ALL:
         for e in cfg.get(grp, []):
             expected[e["name"]] = e["layer"]
     expected["arXiv"] = "research"
@@ -6488,7 +6580,7 @@ def diagnostics(items, cfg, dead, fallback=()):
     # flagging as possible breakage. Weekly/monthly feeds and standing Google-News queries
     # (and irregular regulators) are quiet by design: an empty 10-day window is normal.
     tier_of = {}
-    for grp in ("rss", "gnews", "federal_register", "cms_payment_rules", "cms_coverage_database", "pubmed", "ctgov", "scrape"):
+    for grp in SOURCE_GROUPS_ALL:
         for e in cfg.get(grp, []):
             tier_of[e["name"]] = e.get("tier", "weekly")
     tier_of["arXiv"] = "daily"

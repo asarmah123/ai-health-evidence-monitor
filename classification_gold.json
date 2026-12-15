@@ -52,7 +52,10 @@
    "expect_strength": "Market signal",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "news_commentary"
+   "expect_materiality": "news_commentary",
+   "summary_terms": [
+    "digital health"
+   ]
   },
   {
    "title": "Industry Voices—Hospital AI committees are asking the wrong privacy question",
@@ -127,7 +130,10 @@
    "expect_strength": "Market signal",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "news_commentary"
+   "expect_materiality": "news_commentary",
+   "summary_terms": [
+    "autonomous"
+   ]
   },
   {
    "title": "Designing a Robust LLM-Based Evaluation System for Agentic AI in Drug Discovery Through Human Alignment",
@@ -232,7 +238,10 @@
    "expect_strength": "Market signal",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "news_commentary"
+   "expect_materiality": "news_commentary",
+   "summary_terms": [
+    "digital health"
+   ]
   },
   {
    "title": "Bioptimus, Cancer Research Horizons partner on AI cancer model",
@@ -292,7 +301,11 @@
    "expect_strength": "Market signal",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "news_commentary"
+   "expect_materiality": "news_commentary",
+   "summary_terms": [
+    "ai",
+    "healthy"
+   ]
   },
   {
    "title": "R1 to acquire Humata Health and more digital health news",
@@ -397,7 +410,11 @@
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_materiality": "new_evidence",
+   "summary_terms": [
+    "digital health",
+    "remote monitoring"
+   ]
   },
   {
    "title": "AI Healthcare: A Trillion-Yuan Track – Key Market Leaders, Growth Trends & Industry Race Insights",
@@ -681,7 +698,10 @@
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_materiality": "new_evidence",
+   "summary_terms": [
+    "mobile application"
+   ]
   },
   {
    "title": "\"If it's going to be, it's up to me. . .\": Health-related coaching, personal responsibility, empowerment, digital health, and the expanding practice of ADHD care.",
@@ -794,14 +814,13 @@
    "url": "https://pubmed.ncbi.nlm.nih.gov/42596686/",
    "declared_layer": "heor",
    "gnews": false,
-   "expect_stage": "heor",
+   "expect_stage": "(excluded)",
    "expect_source_type": "Journal / evidence",
    "expect_region": "",
    "expect_evidence_type": "Economic evaluation",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_payer_type": ""
   },
   {
    "title": "South Korea certifies top AI digital medical device companies to speed approvals - CHOSUNBIZ",
@@ -861,7 +880,10 @@
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_materiality": "new_evidence",
+   "summary_terms": [
+    "health"
+   ]
   },
   {
    "title": "A life-cycle approach to digital health technology assessment.",
@@ -1011,7 +1033,11 @@
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_materiality": "new_evidence",
+   "summary_terms": [
+    "machine learning",
+    "ml"
+   ]
   },
   {
    "title": "Building safer clinical agents: the case for residency-level benchmarks in medical artificial intelligence.",
@@ -1041,7 +1067,11 @@
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_materiality": "new_evidence",
+   "summary_terms": [
+    "natural language processing",
+    "large language models"
+   ]
   },
   {
    "title": "Deriving Real World Insights to Inform Trials for Pregnant Individuals Using Electronic Health Records and Machine Learning",
@@ -1139,14 +1169,13 @@
    "url": "https://www.ohdsi.org/weekly-ohdsi-digest-july-13-2026/",
    "declared_layer": "heor",
    "gnews": false,
-   "expect_stage": "industry",
+   "expect_stage": "(excluded)",
    "expect_source_type": "Other",
    "expect_region": "",
    "expect_evidence_type": "HEOR / value",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
-   "expect_payer_type": "",
-   "expect_materiality": "new_evidence"
+   "expect_payer_type": ""
   }
  ]
 }
