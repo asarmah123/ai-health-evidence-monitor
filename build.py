@@ -5705,6 +5705,11 @@ COV_NOT_APPLICABLE = {
     ("eu", "payer"),                                  # no EU-level payer: coverage is national
     ("global", "payer"),                              # multilateral bodies make no coverage decisions
 }
+# 2026-12-15: an Authorisations cell may read "official feed" / "database" only where a source publishes
+# authorisation decisions. In these rows device authorisation is not by the monitored body (EU: notified bodies,
+# EUDAMED; Switzerland: notified-body conformity assessment, swissdamed registration), so no monitored source fills
+# the cell, whatever its configuration says; it reads "not monitored" and the gap is named below.
+COV_AUTHORISATIONS_UNPUBLISHED = {"eu", "ch"}
 # Known gaps worth naming, per jurisdiction (what a reader might assume is covered but is not).
 COV_NOT_MONITORED = {
     "us-fda": "AI devices whose public authorisation record does not identify them as AI; FDA web news outside "
@@ -5727,7 +5732,8 @@ COV_NOT_MONITORED = {
     "it": "AIFA/regional HTA decisions (news search only)",
     "se": "TLV decisions database (news search only)",
     "nl": "Zorginstituut package advice database (news search only)",
-    "ch": "swissdamed device register; federal HTA and coverage decisions (FOPH)",
+    "ch": "Device authorisations (conformity assessment by notified bodies; swissdamed registration); federal HTA "
+          "and coverage decisions (FOPH)",
     "eu-other": "National HTA and payer databases (news search only)",
     "apac-other": "HSA (Singapore) register; HITAP reports via its own feed only",
     "latam": "ANVISA, COFEPRIS and ANMAT registers; CONITEC reports (news search only)",
@@ -5793,6 +5799,8 @@ def source_coverage(cfg, health=None, history=None, built_iso=""):
         for cat, _ in COV_CATS:
             best = None
             for r in rows:
+                if cat == "authorisations" and key in COV_AUTHORISATIONS_UNPUBLISHED:
+                    continue
                 if cat in r["_jur"].get(key, []):
                     if best is None or _COV_DEPTH_RANK.get(r["_depth"], 2) > _COV_DEPTH_RANK.get(best, 2):
                         best = r["_depth"]

@@ -5858,5 +5858,28 @@ def test_gold_summary_terms_reproduce_the_gate_without_copied_text():
                 assert len(term) <= 40 and any(rx.fullmatch(term) or rx.search(term) and len(term.split()) <= 4
                                                for rx in vocab), (g["title"], term)
 
+
+def test_coverage_authorisations_only_where_the_source_publishes_them():
+    # 2026-12-15 correction: EU device authorisation is by notified bodies (EUDAMED) and Swiss device conformity by
+    # notified bodies (swissdamed registration not monitored). Regulator guidance feeds there do not publish
+    # authorisation decisions, so a source tagged "authorisations" cannot fill those cells; guidance is unaffected
+    cfg = {"settings": {"lookback_days": 10},
+           "rss": [{"name": "EU reg", "url": "https://x.example/a", "layer": "regulation", "body": "regulator",
+                    "jurisdiction": {"eu": ["authorisations", "guidance"]}}],
+           "gnews": [{"name": "EU news", "query": "q", "layer": "regulation", "body": "regulator",
+                      "jurisdiction": {"eu": ["authorisations"]}}],
+           "official_listing": [{"name": "CH listing", "url": "https://x.example/c", "layer": "regulation",
+                                 "body": "regulator", "jurisdiction": {"ch": ["authorisations", "guidance"]}}]}
+    _rows, summary = build.source_coverage(cfg)
+    s = {r["key"]: r for r in summary}
+    assert s["eu"]["authorisations"] == "not monitored" and s["eu"]["guidance"] == "official feed"
+    assert s["ch"]["authorisations"] == "not monitored" and s["ch"]["guidance"] == "official feed"
+    assert "Notified-body" in s["eu"]["not_monitored"] and "EUDAMED" in s["eu"]["not_monitored"]   # note kept
+    assert "notified bodies" in s["ch"]["not_monitored"] and "swissdamed" in s["ch"]["not_monitored"]
+    # elsewhere an authorising body's own feed still fills the cell
+    uk = build.source_coverage({"rss": [{"name": "UK reg", "url": "https://x.example/u", "layer": "regulation",
+                                         "body": "regulator", "jurisdiction": {"uk-mhra": ["authorisations"]}}]})[1]
+    assert {r["key"]: r for r in uk}["uk-mhra"]["authorisations"] == "official feed"
+
 if __name__ == "__main__":
     sys.exit(_run())
