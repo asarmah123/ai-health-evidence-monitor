@@ -1,26 +1,26 @@
 {
-  "build_id": "49824551441",
-  "generated_at": "2026-12-16T14:53:12Z",
+  "build_id": "49872660180",
+  "generated_at": "2026-12-16T18:33:49Z",
   "taxonomy_version": "2.74",
-  "git_commit": "4bc9dd1eb92330e5ebd796571f358037d340b2ae",
-  "items_published": 129,
-  "sources_contributing": 47,
+  "git_commit": "c9c5f19d10dedb67d6dc76c9ac6eaa5ff411e24d",
+  "items_published": 121,
+  "sources_contributing": 46,
   "sources_expected": 109,
   "silent_sources": 0,
-  "errored_sources": 0,
+  "errored_sources": 1,
   "fallback_sources": 0,
   "daily_sources_updated": 6,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 41,
+  "weekly_monthly_search_sources_updated": 40,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 41,
-  "failed_sources": 0,
+  "weekly_monthly_sources_updated": 40,
+  "failed_sources": 1,
   "undated_items": 0,
   "source_status": {
     "totals": {
-      "updated": 47,
-      "no new items": 62,
+      "updated": 46,
+      "no new items": 63,
       "failed": 0,
       "fallback": 0,
       "validation failure": 0
@@ -41,8 +41,8 @@
         "validation failure": 0
       },
       "Other feed or page": {
-        "updated": 10,
-        "no new items": 8,
+        "updated": 9,
+        "no new items": 9,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -113,21 +113,21 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 30,
-        "no new items": 19,
+        "updated": 29,
+        "no new items": 20,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 38,
-  "geography_completeness_pct": 29.5,
-  "native_url_pct": 75.2,
-  "gnews_redirect_items": 32,
+  "geography_placed": 39,
+  "geography_completeness_pct": 32.2,
+  "native_url_pct": 72.7,
+  "gnews_redirect_items": 33,
   "qa": {
-    "input": 129,
-    "published": 129,
+    "input": 121,
+    "published": 121,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -136,7 +136,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 7,
-    "new_backfill": 0
+    "new": 10,
+    "new_backfill": 6
   }
 }
