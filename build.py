@@ -4542,9 +4542,9 @@ DATELINE = "Daily briefing \u00b7 {weekday} {date} \u00b7 updated {time} UTC"
 BRIEFING_TITLE = "AI in healthcare today: evidence, regulation, HTA and coverage"
 # Page sections: (anchor, label, h2 title, guiding question, short label for the narrow jump row). The guiding
 # question is shown on the Briefing and Analysis only.
-BRIEFING_SECTIONS = (("b-glance", "At a glance", "", ""),          # label only
-                     ("b-featured", "Featured", "One item per audience", "What to look at first?"),
-                     ("b-latest", "Latest", "Latest developments", "Ranked by transparent rule"))
+BRIEFING_SECTIONS = (("b-glance", "At a glance", "", ""),          # label only: the label is the h2
+                     ("b-featured", "Featured", "", ""),
+                     ("b-latest", "Latest", "", ""))
 BRIEFING_LATEST_N = 4
 COUNTS_DETECTED = "Detected: found in monitored sources; a zero is not proof that none exist."
 ANALYSIS_SCOPE_NOTE = "Shows where attention is moving, not the whole market."
@@ -4787,7 +4787,7 @@ def domain_stack_html(o):
                   f'<i style="background:var(--st-{k})"></i>{html.escape(FIG_LAYER_LABEL[k])} '
                   f'<b data-events="{vals[k]}">{vals[k]}</b></a>' for k in LAYERS)
     return (f'<div class="dsbar" role="img" aria-label="{html.escape(aria)}">{seg}</div>'
-            f'<p class="dsleg">{leg}</p><p class="dsmore"><a href="analysis.html">Analysis \u2192</a></p>')
+            f'<p class="dsleg">{leg}<a class="dsmore" href="analysis.html">Analysis \u2192</a></p>')
 
 
 # Source coverage for the formal-decision columns of A6, from the coverage table: in how many of the jurisdictions the
@@ -4919,6 +4919,43 @@ def entry_html(e, lead=False, why=None, flag="Featured"):
             f'<h3 class="art-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
             f'<div class="art-m">{_DOT.join(meta)}{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src_link}</div>'
             f'<p class="art-w">{html.escape(what_this_is(i))}</p>{why_html}</article>')
+
+
+def _compact_parts(e):
+    """(href, link attributes, meta list) shared by the compact Briefing card and row."""
+    i = e["lead"]
+    href, term = safe_url(link_url(i)), ' target="_blank" rel="noopener"'
+    if e["group"]:      # the title opens the group in Evidence
+        from urllib.parse import quote
+        href = "evidence.html?q=" + quote(e["term"])
+        term = f' class="tbgroup" data-term="{html.escape(e["term"])}"'
+    meta = [html.escape(e["publisher"]), html.escape(e["date"] or "date unknown")]
+    return href, term, meta
+
+
+def featured_card_html(e, label):
+    """A compact featured card: the domain label, the title (smaller serif, at most three lines), the outlined
+    materiality label, source · date (+ "also reported by N")."""
+    i = e["lead"]
+    href, term, meta = _compact_parts(e)
+    also = e.get("also") or []
+    also_t = (f' \u00b7 <span class="also-n" title="{html.escape(", ".join(also))}">also reported by {len(also)}</span>'
+              if also else "")
+    src = (f' \u00b7 <a class="srcdoc" href="{safe_url(e["url"])}" target="_blank" rel="noopener">source document</a>'
+           if e["group"] else "")
+    return (f'<article class="fc"><p class="fc-k"><span class="art-flag">{html.escape(label)}</span></p>'
+            f'<h3 class="fc-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
+            f'<div class="fc-m">{badge_html(i)}<span class="fc-s">{_DOT.join(meta)}'
+            f'{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src}</span></div></article>')
+
+
+def latest_row_html(e):
+    """A compact Latest row: the title (serif, at most two lines), then label · source · date (+ via Google News)."""
+    i = e["lead"]
+    href, term, meta = _compact_parts(e)
+    return (f'<article class="lr"><h3 class="lr-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
+            f'<div class="lr-m">{badge_html(i)}<span class="lr-s">{_DOT.join(meta)}'
+            f'{_via_gnews_html(i) if not e["group"] else ""}</span></div></article>')
 
 
 def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, health=None, built_at=None):
@@ -5193,26 +5230,27 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                if _on else "")
     _slots = featured_slots(o)               # Regulatory, Market access, Clinical evidence; an empty slot is omitted
     _fkeys = {doc_key(sl["item"]) for sl in _slots}
-    _cells = "".join(f'<div class="slot">' + entry_html(featured_entry(items, sl["item"]), lead=True,
-                                                         flag=f'Featured \u00b7 {sl["label"]}') + '</div>'
+    _cells = "".join(f'<div class="slot">' + featured_card_html(featured_entry(items, sl["item"]),
+                                                                 f'Featured \u00b7 {sl["label"]}') + '</div>'
                      for sl in _slots)
     featured = (f'<div class="grid g{len(_slots)} slots">{_cells}</div>' if _slots
                 else '<p class="psub">0 items met the featured rule in this build.</p>')
-    _ents = [entry_html(e) for e in select_top_updates(items, n=BRIEFING_LATEST_N + len(_fkeys))
+    _ents = [latest_row_html(e) for e in select_top_updates(items, n=BRIEFING_LATEST_N + len(_fkeys))
              if doc_key(e["lead"]) not in _fkeys][:BRIEFING_LATEST_N]
     _half = (len(_ents) + 1) // 2
     latest = (f'<div class="grid g2 lcols"><div class="lcol">{"".join(_ents[:_half])}</div>'
-              f'<div class="lcol">{"".join(_ents[_half:])}</div></div>'
-              f'<p class="browse"><a href="evidence.html">All {_e_all} development{"" if _e_all == 1 else "s"} in Evidence \u2192</a>'
+              f'<div class="lcol">{"".join(_ents[_half:])}</div></div>')
+    # the Evidence and ranking links sit beside the LATEST label (one line saved)
+    browse = (f'<p class="browse"><a href="evidence.html">All {_e_all} development{"" if _e_all == 1 else "s"} in Evidence \u2192</a>'
               ' \u00b7 <a href="methods.html#ranking">How ranking works</a></p>')
-    home = ('<div class="ptop">'
+    home = ('<div class="bpg"><div class="ptop">'
             f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long, time=f"{_now:%H:%M}"))}</p>'
             f'{counts_toggle()}</div>'
             f'<h1 class="btitle">{html.escape(BRIEFING_TITLE)}</h1>'
             + _bsec("b-glance", kf_html + domain_stack_html(o) + kp_html)
             + section_html("b-featured", *_BS["b-featured"][:2], featured, _BS["b-featured"][2],
                            beside=info_toggle("How featured items are chosen", [FEATURED_RULE_LINE]))
-            + _bsec("b-latest", latest))
+            + section_html("b-latest", *_BS["b-latest"][:2], latest, _BS["b-latest"][2], beside=browse) + '</div>')
 
     # ---- Analysis (analysis.html): five sections, nine figures ----
     _AS = {k: (lbl, t, q) for k, lbl, t, q, _s in ANALYSIS_SECTIONS}
@@ -5915,6 +5953,34 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .tpc-col{min-width:0}
 .tpc-grp{margin:0 0 12px}
 .footnav{margin:0 0 6px}
+/* compact Briefing */
+.bpg .psec{margin:0 0 28px}
+.bpg .psec:last-child{margin-bottom:0}
+@media(min-width:900px){body:has(.bpg) main{margin-top:-14px}}
+body:has(.bpg) .pagefoot{margin-top:28px}
+.bpg .ptop{margin:0}
+.bpg .dateline{margin-bottom:4px}
+.bpg .btitle{font-size:28px;line-height:1.2;max-width:none;margin:0 0 10px}
+.bpg .dsleg{margin-bottom:10px}
+.bpg .fc .bdg,.bpg .lr .bdg{font-size:11px;padding:0 6px;line-height:1.6}
+.bpg .sec-l{margin-bottom:8px}
+.bpg .sec-lrow .sec-l{margin-bottom:8px}
+.bpg .slots{align-items:stretch;margin:0}
+.bpg .slot{display:flex}
+.fc{display:flex;flex-direction:column;width:100%;border-top:2px solid var(--ink);padding:8px 0 0}
+.fc-k{margin:0 0 2px}
+.fc-t{font:600 16px/1.28 var(--serif);margin:0 0 6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.fc-t a,.lr-t a{color:var(--ink);text-decoration:none}
+.fc-t a:hover,.lr-t a:hover{text-decoration:underline;text-decoration-thickness:1px}
+.fc-m,.lr-m{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13.5px;color:var(--mute);line-height:1.45}
+.bpg .lcols{gap:0 24px}
+.lr{border-top:1px solid var(--line);padding:5px 0}
+.lcol .lr:last-child{border-bottom:1px solid var(--line)}
+.lr-t{font:600 15px/1.3 var(--serif);margin:0 0 3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bpg .browse{margin:0 0 0 auto;font-size:14px}
+.bpg .sec-lrow{justify-content:flex-start}
+.bpg .kf{margin-bottom:10px}
+.bpg .ofnote{padding:6px 14px;font-size:15px;margin-top:0}
 /* page top: title or dateline with the counts toggle; info toggles; the developments definition */
 .ptop,.sec-lrow{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
 .ptop{margin:0 0 4px}.ptop .ptitle{margin-bottom:12px}
@@ -5941,7 +6007,7 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .dsl:hover{color:var(--accent-ink);text-decoration:underline}
 .dsl i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
 .dsl b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
-.dsmore{margin:0 0 16px;font-size:14px}
+.dsmore{margin-left:auto;white-space:nowrap}
 .ofnote{font-size:16px;line-height:1.6;color:var(--ink);border-left:3px solid var(--accent);background:var(--bg-soft);padding:10px 16px;margin:8px 0 0}
 /* About: one row, footer lines */
 .abrow{margin-top:8px}.abrow .psec{margin-bottom:0}
@@ -5978,7 +6044,7 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .facts dt{font-weight:600;color:var(--ink)}
 .facts dd{margin:0;color:var(--ink-2)}
 /* About */
-.lead{font:400 22px/1.45 var(--serif);color:var(--ink);max-width:820px;margin:4px 0 40px}
+p.lead{font:400 22px/1.45 var(--serif);color:var(--ink);max-width:820px;margin:4px 0 40px}
 .kbox{border-left:3px solid var(--accent);background:var(--bg-soft);padding:16px 20px;font-size:16px;line-height:1.6;color:var(--ink-2);max-width:820px}
 .kbox p{margin:0 0 8px}.kbox p:last-child{margin:0}
 .grid.g2x2{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -5992,7 +6058,7 @@ p.cat-head{font:600 17px/1.35 var(--serif);margin:0 0 4px;color:var(--ink-2)}
  .antabs.js a.on{border-bottom-color:var(--accent);font-weight:600}
  .facts{grid-template-columns:minmax(0,1fr);gap:2px 0}
  .facts dd{margin-bottom:8px}
- .lead{font-size:19px}
+ p.lead{font-size:19px}
  .withtoc{grid-template-columns:minmax(0,1fr);gap:8px}
  .toc{position:static;font-size:14px;margin:0 0 8px}
  .toc-h{display:none}
@@ -6021,6 +6087,8 @@ p.cat-head{font:600 17px/1.35 var(--serif);margin:0 0 4px;color:var(--ink-2)}
  .tabs.end{-webkit-mask-image:none;mask-image:none}
  .tab{font-size:15px;padding:12px 10px 10px}
  .btitle{font-size:27px}
+ .bpg .btitle{font-size:24px}
+ .bpg .browse{margin-left:0;flex-basis:100%}
  .kp{padding:12px 16px}
  .hb{grid-template-columns:112px minmax(0,1fr) 72px;gap:8px}
  .hb-l{font-size:14px}

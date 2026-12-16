@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-16 (compact Briefing)
+
+Display only: no data, count, rule or ranking changes. Other pages unchanged.
+
+- Featured: compact, equal-height cards (domain label, title in a smaller serif up to three lines, the outlined label,
+  source · date and "also reported by N"). The per-card "what this is" line is removed from the Briefing only; it
+  stays on Evidence and in RSS.
+- Latest: compact rows in two columns (title up to two lines, then label · source · date), with the Evidence and
+  ranking links beside the LATEST label.
+- Section headings on the Briefing are the labels (At a glance, Featured, Latest); the titles and questions under
+  Featured and Latest are removed. Sections sit about 28 px apart; the page title is 28 px on desktop.
+- On a 1280 × 800 screen the Briefing now fits above the footer.
+- Fixed: the About lead-sentence style no longer applies to the featured cards.
+
 ## 2026-12-16 (condensed Briefing and About)
 
 Display only: no data, count, rule or ranking changes.

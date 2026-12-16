@@ -5117,12 +5117,14 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     o = build.overview_stats(items)
     home, _ = build.overview_html(items, None, o, [], "")
     # "Latest developments": the top updates without the featured documents (those sit under Featured)
-    top = home.split('id="b-latest"', 1)[1].split('<section class="band"', 1)[0]
-    feat = home.split('id="b-featured"', 1)[1].split('id="b-domains"', 1)[0]
+    top = home.split('id="b-latest"', 1)[1]
+    feat = home.split('id="b-featured"', 1)[1].split('id="b-latest"', 1)[0]
     _feat_docs = {build.doc_key(x["item"]) for x in build.featured_slots(o)}
-    _n_top = sum(1 for e in ents if build.doc_key(e["lead"]) not in _feat_docs)
-    assert top.count('<article class="art lead">') == 0 and top.count('<article class="art">') == _n_top
-    assert feat.count('<article class="art lead">') == len(_feat_docs)
+    _n_top = min(build.BRIEFING_LATEST_N, sum(
+        1 for e in build.select_top_updates(items, n=build.BRIEFING_LATEST_N + len(_feat_docs))
+        if build.doc_key(e["lead"]) not in _feat_docs))
+    assert top.count('<article class="fc">') == 0 and top.count('<article class="lr">') == _n_top
+    assert feat.count('<article class="fc">') == len(_feat_docs)
     top = feat + top
     assert "payment decisions for 4 AI technologies" in top and "Tech0 AI System" not in top
     assert 'class="tbgroup" data-term="CMS CY2027 OPPS final rule:"' in top and f'href="{_K_DOC}"' in top
@@ -5134,7 +5136,7 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     why, hi = build.select_featured(o2)
     assert hi.get("doc_id") == "2026-22739", hi
     home2, _ = build.overview_html(items2, None, o2, [], "")
-    ts = home2.split('<article class="art lead">', 1)[1].split('</article>', 1)[0]
+    ts = home2.split('<article class="fc">', 1)[1].split('</article>', 1)[0]
     assert "payment decisions for 4 AI technologies" in ts and f'href="{_K_DOC}"' in ts and "Tech" not in ts
 
 
@@ -6114,7 +6116,9 @@ def test_badges_and_lines_on_home_evidence_and_rss():
     for e in top:
         lead = e["lead"]
         assert f'class="bdg bdg-{build.badge_of(lead)}"' in home
-        assert _h.escape(build.what_this_is(lead)) in home
+        # the Briefing's compact cards and rows carry no "what this is" line (Evidence and RSS keep it)
+        assert _h.escape(build.what_this_is(lead)) not in home
+    assert 'class="art-w"' not in home
     xml = build._rss_xml("t", "d", build.rss_entries(items))
     for e in build.rss_entries(items):
         lead = e["lead"]
@@ -6368,7 +6372,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
     items, o, pages, joined = _render_site()
     assert [fn for _t, fn, _l in build.SITE_PAGES] == ["index.html", "analysis.html", "evidence.html", "methods.html",
                                                        "about.html"]
-    own = {"index.html": "Latest developments", "evidence.html": "Topic streams",
+    own = {"index.html": "How featured items are chosen", "evidence.html": "Topic streams",
            "analysis.html": "Study design and clinical areas", "methods.html": "Methodological summary",
            "about.html": "Different decisions, different bodies"}
     for tab, fn, lbl in build.SITE_PAGES:
@@ -6994,6 +6998,8 @@ def _sections(page):
     import re as _re
     page = page.replace("</p>" + chr(10) + "  <h2", "</p><h2")
     page = _re.sub(r'<div class="sec-lrow">(.*?)<details class="howto">.*?</details></div>', r"\1", page, flags=_re.S)
+    page = _re.sub(r'<div class="sec-lrow">(<h2 class="sec-l">[^<]+</h2>)<p class="browse">.*?</p></div>', r"\1", page,
+                   flags=_re.S)
     out = []
     for m in _re.finditer(r'<section class="psec" id="([\w-]+)">(?:<p class="sec-l">([^<]+)</p><h2 class="sec-h"[^>]*>'
                           r'(.*?)</h2>|<h2 class="sec-l">([^<]+)</h2>)(?:<p class="sec-q">([^<]+)</p>)?', page, _re.S):
@@ -7023,6 +7029,7 @@ def test_every_page_uses_labelled_sections_and_questions_only_on_briefing_and_an
     secs = {fn: _sections(pg) for fn, pg in pages.items()}
     assert [(i, l, t, q) for i, l, t, q in secs["index.html"]] == list(build.BRIEFING_SECTIONS)
     assert [i for i, *_r in build.BRIEFING_SECTIONS] == ["b-glance", "b-featured", "b-latest"]
+    assert all(t == q == "" for _i, _l, t, q in build.BRIEFING_SECTIONS)        # label-only headings
     assert [(i, l, t, q) for i, l, t, q in secs["analysis.html"]] == [x[:4] for x in build.ANALYSIS_SECTIONS]
     assert secs["methods.html"] == []                                    # an accordion (see its own test)
     assert [(i, l, t) for i, l, t, _q in secs["about.html"]] == list(build.ABOUT_SECTIONS)
@@ -7030,7 +7037,7 @@ def test_every_page_uses_labelled_sections_and_questions_only_on_briefing_and_an
     for fn, pg in pages.items():
         assert pg.count('<section class="psec"') == len(secs[fn]), fn          # every section has a labelled heading
         has_q = any(q for _i, _l, _t, q in secs[fn])
-        assert has_q == (fn in ("index.html", "analysis.html")), fn
+        assert has_q == (fn == "analysis.html"), fn
         assert not _re.search(r'<p class="sec-l">\s*\d', pg) and not _re.search(r"<h2[^>]*>\s*\d+[.)]\s", pg), fn
     css = build.CSS
     assert ".sec-l{font:600 12px/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-ink)" in css
@@ -7065,43 +7072,64 @@ def test_briefing_is_condensed_glance_featured_latest_and_no_band():
     items, o, pages, _j = _render_site()
     home = pages["index.html"]
     main = home.split('<main id="main"', 1)[1].split("</main>", 1)[0]
-    assert _re.search(r'<div class="ptop"><p class="dateline">Daily briefing · (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day '
-                      r'\d{1,2} [A-Z][a-z]+ \d{4} · updated \d{2}:\d{2} UTC</p><details class="howto">.*?</details></div>'
-                      r'<h1 class="btitle">' + _re.escape(build.BRIEFING_TITLE) + "</h1>", main, _re.S)
+    assert _re.search(r'<div class="bpg"><div class="ptop"><p class="dateline">Daily briefing · (Mon|Tues|Wednes|Thurs|Fri|'
+                      r'Satur|Sun)day \d{1,2} [A-Z][a-z]+ \d{4} · updated \d{2}:\d{2} UTC</p><details class="howto">.*?'
+                      r'</details></div><h1 class="btitle">' + _re.escape(build.BRIEFING_TITLE) + "</h1>", main, _re.S)
     assert build.BRIEFING_TITLE == "AI in healthcare today: evidence, regulation, HTA and coverage"
     assert build.DATELINE == "Daily briefing · {weekday} {date} · updated {time} UTC"
-    # at a glance: label only; the strip, the domain stack (one line legend, links), "Analysis →", Of note
+    # at a glance: label only; the strip, the domain stack (one-line legend with links and "Analysis →"), Of note
     gl = main.split('id="b-glance"', 1)[1].split("</section>", 1)[0]
     assert gl.startswith('><h2 class="sec-l">At a glance</h2><ul class="kf"')
     assert gl.index('<ul class="kf"') < gl.index('<div class="dsbar"') < gl.index('<p class="dsleg">') \
-        < gl.index('<a href="analysis.html">Analysis →</a>')
+        < gl.index('<a class="dsmore" href="analysis.html">Analysis →</a></p>')
     bar = gl.split('<div class="dsbar"', 1)[1].split("</div>", 1)[0]
     for k in build.LAYERS:
         if (o.get("layer_events") or {}).get(k, o["layers"].get(k, 0)):
             assert f"background:var(--st-{k})" in bar, k
         assert f'<a class="dsl" href="evidence.html?layer={k}" data-layer="{k}"' in gl, k
     assert "items</" not in gl.split('<p class="dsleg">', 1)[1].split("</p>", 1)[0]       # developments only
-    on = build.of_note(items, o, [])
-    if on:
-        assert f'<p class="ofnote"><b>Of note:</b> ' in gl
+    if build.of_note(items, o, []):
+        assert '<p class="ofnote"><b>Of note:</b> ' in gl
     for gone in ('<section class="kp"', "Key points", 'id="b-domains"', '<section class="band"', "About this briefing",
-                 "Today’s figures", "What happened today?", 'class="caveat"', "Browse all"):
+                 "Today’s figures", "What happened today?", 'class="caveat"', "Browse all", "One item per audience",
+                 "What to look at first?", "Latest developments", "Ranked by transparent rule", 'class="sec-h"',
+                 'class="sec-q"', 'class="art-w"', '<article class="art'):
         assert gone not in main, gone
-    # featured: the slots; the rule in the toggle beside the label
+    # featured: compact cards (domain label, title, outlined label, source · date), equal height, no grid margin
     feat = main.split('id="b-featured"', 1)[1].split("</section>", 1)[0]
     n = len(build.featured_slots(o))
-    assert (f'<div class="grid g{n} slots">' in feat) == bool(n) and feat.count('<div class="slot">') == n
-    assert feat.startswith('><div class="sec-lrow"><p class="sec-l">Featured</p><details class="howto">')
-    assert "Why featured" not in feat and 'class="rule-l"' not in feat
-    # latest: up to four entries in two columns, then the Evidence link and How ranking works
+    assert (f'<div class="grid g{n} slots">' in feat) == bool(n) and feat.count('<div class="slot"><article class="fc">') == n
+    assert feat.startswith('><div class="sec-lrow"><h2 class="sec-l">Featured</h2><details class="howto">')
+    for card in _re.findall(r'<article class="fc">(.*?)</article>', feat, _re.S):
+        assert _re.match(r'<p class="fc-k"><span class="art-flag">Featured · [^<]+</span></p><h3 class="fc-t"><a [^>]+>[^<]+'
+                         r'</a></h3><div class="fc-m"><span class="bdg bdg-[\w-]+">[^<]+</span><span class="fc-s">', card), card
+    css = build.CSS
+    assert ".bpg .slots{align-items:stretch;margin:0}" in css and ".bpg .slot{display:flex}" in css
+    assert ".fc{display:flex;flex-direction:column;width:100%;" in css and "margin-top:auto" in css
+    assert ".fc-t{font:600 16px/1.28 var(--serif);" in css and "-webkit-line-clamp:3" in css
+    # latest: compact rows (title, then label · source · date), two columns, hairlines; the links beside LATEST
     lat = main.split('id="b-latest"', 1)[1].split("</section>", 1)[0]
+    assert lat.startswith('><div class="sec-lrow"><h2 class="sec-l">Latest</h2><p class="browse">'
+                          f'<a href="evidence.html">All {o["events_total"]} developments in Evidence →</a> · '
+                          '<a href="methods.html#ranking">How ranking works</a></p></div>')
     lc = lat.split('<div class="lcol">')[1:]
     assert '<div class="grid g2 lcols">' in lat and len(lc) == 2
-    nl, nr = lc[0].count('<article class="art'), lc[1].count('<article class="art')
+    nl, nr = lc[0].count('<article class="lr">'), lc[1].count('<article class="lr">')
     assert nl - nr in (0, 1) and nl + nr <= build.BRIEFING_LATEST_N == 4
-    assert (f'<a href="evidence.html">All {o["events_total"]} developments in Evidence →</a> · '
-            '<a href="methods.html#ranking">How ranking works</a>') in lat
+    for row in _re.findall(r'<article class="lr">(.*?)</article>', lat, _re.S):
+        assert _re.match(r'<h3 class="lr-t"><a [^>]+>[^<]+</a></h3><div class="lr-m"><span class="bdg bdg-[\w-]+">[^<]+</span>'
+                         r'<span class="lr-s">[^<]+(<span class="viagn">via Google News</span>)?</span></div>$', row), row
+    assert ".lr-t{font:600 15px/1.3 var(--serif);" in css and "-webkit-line-clamp:2" in css
+    assert ".lr{border-top:1px solid var(--line);" in css
+    # spacing: ~28 px between sections, a 28 px title on desktop
+    assert ".bpg .psec{margin:0 0 28px}" in css and ".bpg .btitle{font-size:28px;" in css
+    # headings: one h1, then the section labels as h2 (a valid outline: no h3 before the first h2)
+    heads = _re.findall(r"<h([1-6])[^>]*>", main)
+    assert heads[0] == "1" and heads.count("1") == 1 and heads[1] == "2"
+    assert all(int(b) - int(a) <= 1 for a, b in zip(heads, heads[1:]))
     assert '<aside class="side"' not in home
+    # the "what this is" lines stay on Evidence (rendered in the browser) and in RSS
+    assert "const WHAT=" in pages["evidence.html"]
 
 
 def test_of_note_shows_only_points_the_strip_does_not_and_four_latest_entries():
@@ -7127,7 +7155,7 @@ def test_of_note_shows_only_points_the_strip_does_not_and_four_latest_entries():
     o2 = build.overview_stats(many)
     home2, _a2 = build.overview_html(many, None, o2, [], "")
     lat = home2.split('id="b-latest"', 1)[1].split("</section>", 1)[0]
-    assert lat.count('<article class="art') == 4
+    assert lat.count('<article class="lr">') == 4
 
 
 def test_key_statements_each_appear_on_at_least_one_page():
