@@ -1,14 +1,14 @@
 {
-  "build_id": "49758550764",
-  "generated_at": "2026-12-16T09:00:22Z",
+  "build_id": "49787475384",
+  "generated_at": "2026-12-16T11:40:19Z",
   "taxonomy_version": "2.73",
-  "git_commit": "9b6c42ae8a4d9826f923aad6b1645ff7ca467edf",
-  "items_published": 118,
+  "git_commit": "93ed6cb11b3c3e026c949a4c6d7c741961f487cc",
+  "items_published": 131,
   "sources_contributing": 47,
   "sources_expected": 109,
   "silent_sources": 0,
   "errored_sources": 0,
-  "fallback_sources": 0,
+  "fallback_sources": 1,
   "daily_sources_updated": 6,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
@@ -19,18 +19,18 @@
   "undated_items": 0,
   "source_status": {
     "totals": {
-      "updated": 47,
+      "updated": 46,
       "no new items": 62,
       "failed": 0,
-      "fallback": 0,
+      "fallback": 1,
       "validation failure": 0
     },
     "by_type": {
       "Database or API": {
-        "updated": 15,
+        "updated": 14,
         "no new items": 11,
         "failed": 0,
-        "fallback": 0,
+        "fallback": 1,
         "validation failure": 0
       },
       "Official feed or page": {
@@ -113,21 +113,21 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 30,
+        "updated": 29,
         "no new items": 19,
         "failed": 0,
-        "fallback": 0,
+        "fallback": 1,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 36,
-  "geography_completeness_pct": 30.5,
-  "native_url_pct": 72.9,
-  "gnews_redirect_items": 32,
+  "geography_placed": 38,
+  "geography_completeness_pct": 29.0,
+  "native_url_pct": 74.8,
+  "gnews_redirect_items": 33,
   "qa": {
-    "input": 118,
-    "published": 118,
+    "input": 131,
+    "published": 131,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -136,7 +136,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 12,
+    "new": 10,
     "new_backfill": 3
   }
 }
