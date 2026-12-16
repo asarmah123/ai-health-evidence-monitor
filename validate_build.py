@@ -795,14 +795,10 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         norm = _html.unescape(h)
         n = len(items)
         # R01 — every rendered item-count equals the canonical feed size (2026-12-16: the header reads
-        # "N developments (M items)"; the Evidence download line reads "M rule-classified items")
+        # "N developments (M items)"; the Evidence result count reads "M of M items" before any filter)
         for pat, where in ((r"·\s*[\d,]+\s*developments?\s*\(([\d,]+)\s*items?\)", "header"),
-                           (r"([\d,]+)\s*rule-classified items", "download line"),
-                           (r'Evidence\s*<span class="tabcount">[\d,]+(?:<span class="tabitems"> \u00b7 ([\d,]+) items'
-                            r'</span>)?</span>', "tab")):
+                           (r'<span id="count"[^>]*>[\d,]+ of ([\d,]+) items', "result count")):
             m = re.search(pat, h)
-            if m and m.group(1) is None:          # the tab shows one number when developments equal items
-                m = re.search(r'Evidence\s*<span class="tabcount">([\d,]+)</span>', h)
             if not m:
                 R.warn("Render", "R00_parse", f"could not read the {where} item count", pat)
             elif int(m.group(1).replace(",", "")) != n:
@@ -814,6 +810,25 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         if m and int(m.group(1).replace(",", "")) != _ev_all:
             R.err("Render", "R01_event_count", "Rendered header development count ≠ recomputed events",
                   f"rendered={m.group(1)} vs events={_ev_all}")
+        # R01 — the Evidence tab reads "Evidence (N)", N = developments, on every page
+        _tabs = re.findall(r'Evidence\s*<span class="tabcount">\(([\d,]+)\)</span>', h)
+        if not _tabs:
+            R.warn("Render", "R00_parse", "could not read the Evidence tab count")
+        for t_ in set(_tabs):
+            if int(t_.replace(",", "")) != _ev_all:
+                R.err("Render", "R01_event_count", "Evidence tab count ≠ recomputed developments",
+                      f"rendered={t_} vs events={_ev_all}")
+        # R09 — the Briefing dateline time and date are the build time the header shows (data-built)
+        m = re.search(r'data-built="(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})', h)
+        d = re.search(r'<p class="dateline">Daily briefing \u00b7 \w+ (\d{1,2}) (\w+) (\d{4}) \u00b7 updated '
+                      r'(\d{2}):(\d{2}) UTC</p>', h)
+        if m and d:
+            import calendar as _cal
+            _mon = {n_: i_ for i_, n_ in enumerate(_cal.month_name) if n_}.get(d.group(2), 0)
+            if (int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4), m.group(5)) != (
+                    int(d.group(3)), _mon, int(d.group(1)), d.group(4), d.group(5)):
+                R.err("Render", "R09_build_time", "Briefing dateline ≠ the build time in the header",
+                      f"{m.group(0)[12:]} vs {d.group(0)[30:]}")
         # R02 — embedded ITEMS ids are a subset of the dataset and count matches
         m = re.search(r"const ITEMS=(\[.*?\]);const TOPIC_LABELS=", h, re.S)
         if not m:
@@ -864,7 +879,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         def _events(layer):
             return len({i.get("cluster_id") or ("ev-" + str(i.get("id", ""))) for i in items
                         if i.get("layer") == layer})
-        home = h.split('id="view-feed"', 1)[0]
+        _pg = [x for x in h.split("<!DOCTYPE html>") if x.strip()]
+        home = _pg[0] if _pg else h                  # the Briefing (index.html) is the first page
         for k in B.LAYERS:
             m = re.search(r'data-layer="' + k + r'"[^>]*>.*?data-events="(\d+)"', home, re.S)
             if not m:
@@ -914,6 +930,22 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 if got != (e_, n_):
                     R.err("Render", "R07_domain_units", f"Evidence chip '{k}' ≠ recomputed developments / items",
                           f"rendered={got} vs {(e_, n_)}")
+        # R08 — Analysis A2: the study-design distribution reconciles with the A1 clinical evidence count; the
+        # footnote states the covered and the total developments and the remainder
+        m = re.search(r'<span class="recon" data-covered="(\d+)" data-total="(\d+)">([^<]*)</span>', h)
+        if m:
+            cov_, tot_ = int(m.group(1)), int(m.group(2))
+            exp_design = sum(n_ for _l, n_ in B.clinical_design_breakdown(items))
+            if (cov_, tot_) != (exp_design, _events("clinical")):
+                R.err("Render", "R08_design_reconciliation", "A2 reconciliation ≠ recomputed design / clinical counts",
+                      f"rendered={cov_}/{tot_} vs {exp_design}/{_events('clinical')}")
+            elif _html.unescape(m.group(3)) != B.design_reconciliation(cov_, tot_):
+                R.err("Render", "R08_design_reconciliation", "A2 reconciliation footnote wording", m.group(3))
+            if cov_ > tot_:
+                R.err("Render", "R08_design_reconciliation", "A2 covers more developments than A1 counts",
+                      f"{cov_} > {tot_}")
+        elif 'id="an-evidence-generation"' in h:
+            R.warn("Render", "R00_parse", "could not read the A2 reconciliation footnote")
         # R06 — the Briefing's build status line equals the build's source counts (as build.json records them)
         if hasattr(B, "build_status_counts") and health:
             m = re.search(r"Build validated \u00b7 (\d+) failed \u00b7 (\d+) fallback \u00b7 (\d+) sources", norm)
@@ -944,6 +976,15 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Render", "P01_items_payload", "Only the Evidence page embeds the items", fn)
                 if "data-goto=" in pg:
                     R.err("Render", "P01_in_page_route", f"{fn} still routes to another tab inside the page", fn)
+                _n_h1 = len(re.findall(r"<h1[\s>]", pg))
+                if _n_h1 != 1:
+                    R.err("Render", "P01_h1", f"{fn} must have exactly one h1 (its own title)", f"found {_n_h1}")
+                nav = re.search(r'<nav class="tabs"[^>]*>(.*?)</nav>', pg, re.S)
+                order = re.findall(r'href="([\w.]+)" data-tab=', nav.group(1)) if nav else []
+                if order != [f for _t, f, _l in B.SITE_PAGES]:
+                    R.err("Render", "P01_tab_order", f"{fn}: tabs out of order", f"{order}")
+                if re.search(r'<p class="sec-l">\s*\d', pg) or re.search(r'<h2[^>]*>\s*\d+[.)]\s', pg):
+                    R.err("Render", "P01_section_numbers", f"{fn}: numbered section heading", fn)
 
     # ================= LAYER Z — empty-state invariants =================
     def check_empty_states():
