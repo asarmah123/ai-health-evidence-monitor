@@ -7016,7 +7016,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     if not sh:
         _n = len({i["source"] for i in items})
         sh = {"daily_updated": _n, "daily_expected": _n, "weekly_monthly_search": 0, "weekly_monthly_search_updated": 0,
-              "failed": len((health or {}).get("failed", {d.split(":")[0].strip() for d in dead})),
+              "failed": len((health or {}).get("failed", {failed_source_name(d) for d in dead})),
               "fallback": len((health or {}).get("fallback", []))}
     status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} daily sources updated"
     # 2026-12-09: counts only; source names stay in the private build history
@@ -7355,6 +7355,26 @@ _ERR_SECRET = re.compile(r"[\w.\-]*(?:token|key|secret|passw|auth|sig|session|co
 _ERR_QUERY = re.compile(r"\S*\?\S*=\S*")
 
 
+# fetcher failure lines that do not start with the configured source name: line prefix -> source
+_FAILED_ALIASES = (("openFDA ", "FDA \u2014 AI device authorisations"),)
+_VIA_GNEWS = " (via Google News)"
+
+
+def failed_source_name(line, expected=()):
+    """The configured source a fetcher's failure line belongs to. Lines read '<source>: <error>',
+    '<source> (via Google News): <error>' (a news search) or 'openFDA <endpoint>: <error>' (one endpoint of the
+    source 'FDA \u2014 AI device authorisations'). The name must match the configured source, or a failed source
+    is counted as failed in the headline health numbers but not in the source status tables."""
+    for pre, name in _FAILED_ALIASES:
+        if line.startswith(pre):
+            return name
+    for n in sorted(expected, key=len, reverse=True):         # longest first: a name may contain another
+        if line.startswith((n + ":", n + _VIA_GNEWS + ":")):
+            return n
+    name = line.split(":")[0].strip()
+    return name[:-len(_VIA_GNEWS)] if name.endswith(_VIA_GNEWS) else name
+
+
 def source_error_detail(line, status):
     """'<source>: <error> [<where>]' (the fetchers' failure line) -> (source, {status, error_type, message})."""
     name, _, rest = line.partition(":")
@@ -7406,10 +7426,10 @@ def diagnostics(items, cfg, dead, fallback=(), qa_dropped=None):
 
     # 1. per-source counts + zero-yield flags
     print(f"sources contributing: {len(by_src)} / {len(expected)} expected")
-    failed = {d.split(":")[0].strip() for d in dead}
+    failed = {failed_source_name(d, expected) for d in dead}
     # a source served from its fallback endpoint (arXiv RSS when the API fails) delivered what it could: not
     # errored, and an empty fallback day (no RSS announcement at weekends) is not "silent / possible breakage"
-    fell_back = {d.split(":")[0].strip() for d in fallback} - failed
+    fell_back = {failed_source_name(d, expected) for d in fallback} - failed
     # reachable-but-empty (fetched OK, all items relevance-filtered) is quiet, NOT breakage —
     # so the AI-relevance gate can't spuriously trip the degrade abort on a low-AI-news day.
     steady_zero = [n for n in expected if _steady(n) and by_src.get(n, 0) == 0
@@ -7469,7 +7489,7 @@ def diagnostics(items, cfg, dead, fallback=(), qa_dropped=None):
         "expected": len(expected),
         "failed": sorted(failed),
         "fallback": sorted(fell_back),
-        "detail": _source_detail(dead, fallback, fell_back),
+        "detail": _source_detail(dead, fallback, fell_back, expected),
         "zero_steady": sorted(steady_zero),
         "quiet": sorted(quiet),
         "undated": len(undated),
@@ -7610,13 +7630,14 @@ def source_health_counts(by_src, tiers, failed, fallback):
             "failed": len(failed), "fallback": len(fallback)}
 
 
-def _source_detail(dead, fallback, fell_back):
+def _source_detail(dead, fallback, fell_back, expected=()):
     detail = {}
     for line in dead:
-        n, d = source_error_detail(line, "errored")
-        detail.setdefault(n, d)
+        _n, d = source_error_detail(line, "errored")
+        detail.setdefault(failed_source_name(line, expected), d)
     for line in fallback:
-        n, d = source_error_detail(line, "fallback")
+        _n, d = source_error_detail(line, "fallback")
+        n = failed_source_name(line, expected)
         if n in fell_back:
             detail.setdefault(n, d)
     return dict(sorted(detail.items()))
