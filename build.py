@@ -305,7 +305,6 @@ W1_WHAT = ("An open, rule-based monitor of how AI in healthcare moves from evide
            "apply depends on what the technology is and how it is used and funded: authorisation, HTA, reimbursement "
            "and provider purchasing are separate mechanisms that can apply alone or together. The monitor tracks "
            "these decisions where they occur.")
-W2_TITLE, W2_NOTE = "Formal decisions", "Apply to some technologies, not all."
 W3_JOURNEY = ("Six interconnected evidence and decision domains that technologies may encounter at different "
               "stages of development and adoption.")
 W3_NOTE = "These dimensions interact, overlap, and are not all required for every technology."
@@ -2898,7 +2897,6 @@ def flat_bodies(bc):
     return out
 
 
-BODY_EVENT_MIN_BUILDS = 7   # 2.73: builds of body EVENT history needed before "above its recent norm" is shown
 
 
 def body_count_text(o, name):
@@ -4359,7 +4357,7 @@ def front_score(i, today=None):
 
 
 # "How ranking works" (Sources tab): the same rules as rank_score / front_score / select_top_updates.
-RANKING_RULES_HTML = f"""<div class="sec" id="ranking">How ranking works</div>
+RANKING_RULES_HTML = f"""<h3 id="ranking">How ranking works</h3>
   <div class="seccap">Every item gets an additive score from named rules; each item's “Why ranked” lists the points it earned.</div>
   <ul class="principles">
     <li>New FDA device authorisation: +5. Major regulator or HTA body (FDA, CMS, EMA, NICE, MHRA, G-BA, HAS, CADTH, PMDA): +3.</li>
@@ -4531,10 +4529,6 @@ DESIGN_CAPTION_SHORT = "Study design as stated in the title and metadata."
 FIG_NUM = "\u00a7"          # placeholder, numbered per page view by number_figures()
 DECISION_LAYERS = ("regulation", "heor", "access")      # decision-related domains: burgundy bars
 # Figure 5 column headers (short, so the table fits the main column)
-DECISION_COUNT_SHORT = {"formal_regulatory_decision": "Regulatory decisions", "formal_hta_recommendation":
-                        "HTA recommend\u00adations", "coverage_or_payment_change": "Coverage / payment changes",
-                        "proposed_decision": "Proposals / consult\u00adations",
-                        "adoption_procurement": "Adoption / procure\u00adment"}
 FIG_LAYER_LABEL = {"research": "Research", "clinical": "Clinical evidence", "regulation": "Regulatory",
                    "heor": "HEOR & HTA", "access": "Market access", "industry": "Industry & investment"}
 HEADER_COUNTS = "{e} developments ({n} items)"     # masthead; the same counts as the first Key point
@@ -4545,8 +4539,68 @@ BODY_PANEL_NOTE = ("Events, with the number of items in small text where several
                    "A body is attributed by rule from the source and the title.")
 CITE_AS = "Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build {date}, taxonomy {version}."
 MAINTAINER = "Archita Sarmah, PhD"
-DATELINE = "Daily briefing \u00b7 {weekday} {date}"
-BRIEFING_TITLE = "How AI in healthcare moved from evidence to decisions today"
+DATELINE = "Daily briefing \u00b7 {weekday} {date} \u00b7 updated {time} UTC"
+BRIEFING_TITLE = "AI in healthcare today: evidence, regulation, HTA and coverage"
+# Page sections: (anchor, label, h2 title, guiding question, short label for the narrow jump row). The guiding
+# question is shown on the Briefing and Analysis only.
+BRIEFING_SECTIONS = (("b-glance", "At a glance", "Today\u2019s figures", "What happened today?"),
+                     ("b-featured", "Featured", "One item per audience", "What to look at first?"),
+                     ("b-domains", "Domains", "Where activity is", "Which domains moved today?"),
+                     ("b-latest", "Latest", "Latest developments", "Ranked by transparent rule"))
+ANALYSIS_SECTIONS = (("an-overview", "Overview", "Developments by domain", "Where is activity today?", "Overview"),
+                     ("an-evidence-generation", "Evidence generation", "Study design and clinical areas",
+                      "What evidence is being produced?", "Evidence generation"),
+                     ("an-assessment", "Institutional assessment", "Regulators, HTA bodies and formal decisions",
+                      "What are regulators and HTA bodies doing?", "Assessment"),
+                     ("an-adoption", "Routes to adoption", "Payers, pathways and geography",
+                      "Where are adoption signals, and where is activity detected?", "Adoption"),
+                     ("an-over-time", "Over time", "Trends over 30 builds", "What is shifting?", "Over time"))
+METHODS_SECTIONS = (("trust-how", "Reliability", "How far to trust it"), ("pipeline", "Pipeline", "How it works"),
+                    ("rules", "Rules", "Classification and ranking"), ("build-health", "Build health", "Today\u2019s build"),
+                    ("trust", "Limitations", "What can be missed, and common questions"))
+EVIDENCE_SECTIONS = (("ev-search", "Search and filter", "Find developments"), ("ev-results", "Results", ""),
+                     ("ev-follow", "Follow", "Topic streams"))
+ABOUT_SECTIONS = (("purpose", "Purpose", "What this is"), ("audience", "Audience", "Who it is for"),
+                  ("principles", "Principles", "How it stays credible"), ("maintained", "Maintained by", MAINTAINER))
+# old Analysis anchors (before the restructure) -> where that content is now
+ANCHOR_ALIASES = {"an-landscape": "an-overview", "an-evidence": "an-evidence-generation", "an-decisions": "an-assessment",
+                  "an-geography": "an-adoption", "an-trends": "an-over-time", "an-reliability": "methods.html#build-health"}
+FEATURED_RULE_LINE = ("Featured, per domain: the highest-ranked primary or official-source item dated in the last 72 "
+                      "hours, else the last 7 days; a secondary report only when no primary or official-source item of "
+                      "that domain is dated in the last 7 days. A domain with no item in that window has no slot.")
+ANALYSIS_STATUS = "Build status: validated \u00b7 {failed} failed \u00b7 {fallback} fallback \u00b7 {sources} sources"
+A6_COLS = (("formal_regulatory_decision", "Regulatory decisions"), ("formal_hta_recommendation", "HTA recommendations"),
+           ("coverage_or_payment_change", "Coverage or payment"), ("proposed_decision", "Proposals"),
+           ("adoption_procurement", "Adoption / procurement"))
+A6_COVERAGE = {"formal_regulatory_decision": "authorisations", "formal_hta_recommendation": "hta",
+               "coverage_or_payment_change": "payer"}
+A6_ZERO_NOTE = "A zero means none detected, not none made."
+
+
+def design_reconciliation(covered, total):
+    """The A2 footnote: how much of the clinical evidence count (A1) the study-design distribution covers."""
+    if covered == total:
+        return f"Covers all {total} clinical evidence developments."
+    return (f"Study-design distribution covers {covered} of {total} clinical evidence developments; the remaining "
+            f"{total - covered} have no applicable study-design classification.")
+
+
+def section_html(sid, label, title, body, question=""):
+    """A page section: a small caps label above a plain serif h2, an optional guiding question, the body."""
+    return (f'<section class="psec" id="{sid}"><p class="sec-l">{html.escape(label)}</p>'
+            f'<h2 class="sec-h">{html.escape(title)}</h2>'
+            + (f'<p class="sec-q">{html.escape(question)}</p>' if question else "") + body + '</section>')
+
+
+def toc_html(entries):
+    """Side contents ("On this page"): [(anchor, label, short label)]; the short label is used in the narrow jump row."""
+    def _a(a, full, short):
+        if short and short != full:
+            return (f'<a class="hs" href="#{a}"><span class="toc-f">{html.escape(full)}</span>'
+                    f'<span class="toc-s">{html.escape(short)}</span></a>')
+        return f'<a href="#{a}">{html.escape(full)}</a>'
+    return ('<nav class="toc" aria-label="On this page"><p class="toc-h">On this page</p><ul>'
+            + "".join(f"<li>{_a(a, f, sh)}</li>" for a, f, sh in entries) + '</ul></nav>')
 # Key points: fixed count templates only, each shown only when its condition holds (no interpretation, no causal or
 # evaluative words). (singular, plural) where the count decides the verb.
 KEY_POINT_TEMPLATES = {
@@ -4625,8 +4679,8 @@ def key_points(items, o, history=None):
 # 2026-12-16: the Briefing's key-figure strip (counts only), above the Key points
 KEY_FIGURES = (("developments", "developments"), ("clinical", "clinical studies"),
                ("coverage_or_payment_change", "coverage or payment changes detected"),
-               ("formal_regulatory_decision", "formal regulatory decisions detected"),
-               ("formal_hta_recommendation", "formal HTA recommendations detected"))
+               ("formal_regulatory_decision", "regulatory decisions detected"),
+               ("formal_hta_recommendation", "HTA recommendations detected"))
 DEVELOPMENTS_DEF = ("Developments: distinct developments after grouping reports of the same event; the item count "
                     "is in small text where it differs.")
 
@@ -4641,7 +4695,10 @@ def key_figures(items, o):
         if k == "developments":
             v, m = e, n
         elif k == "clinical":
-            v, m = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0)), o["layers"].get("clinical", 0)
+            v = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
+            d = dict(clinical_design_breakdown(items)).get(DESIGN_NOT_STATED, 0)
+            out.append((k, lbl, v, f"{d} with design not stated"))
+            continue
         else:
             v, m = me.get(k, 0), mc.get(k, 0)
         out.append((k, lbl, v, f"{m} items" if (m != v or k == "developments") else ""))
@@ -4660,14 +4717,10 @@ def key_figures_html(items, o):
             f'<p class="kf-note" id="kf-def">* {html.escape(DEVELOPMENTS_DEF)}</p>')
 
 
-# Coverage context for each formal-decision tile, from the coverage table: in how many of the jurisdictions the site
-# counts everywhere (coverage_jurisdiction_count: the US and UK sub-rows count once, the global / multilateral row is
-# left out, a jurisdiction needs at least one source) that kind of decision is monitored by an official feed or
-# database in at least one of its rows. One denominator on every page.
-FORMAL_COVERAGE = {"formal_regulatory_decision": (("authorisations", "Authorisations"),
-                                                  ("guidance", "guidance and policy")),
-                   "formal_hta_recommendation": (("hta", "HTA decisions"),),
-                   "coverage_or_payment_change": (("payer", "Payer and coverage decisions"),)}
+# Source coverage for the formal-decision columns of A6, from the coverage table: in how many of the jurisdictions the
+# site counts everywhere (coverage_jurisdiction_count: the US and UK sub-rows count once, the global / multilateral
+# row is left out, a jurisdiction needs at least one source) that kind of decision is monitored by an official feed
+# or database in at least one of its rows. One denominator on every page.
 _COV_OFFICIAL_DEPTH = ("database", "official feed")
 
 
@@ -4680,20 +4733,6 @@ def coverage_official_count(summary, cat):
     """Jurisdictions (as coverage_jurisdiction_count counts them) with an official feed or database for `cat`."""
     return len({coverage_unit(r["key"]) for r in summary
                 if r.get("sources") and r["key"] != "global" and r.get(cat) in _COV_OFFICIAL_DEPTH})
-
-
-def coverage_context(summary, key):
-    """'HTA decisions monitored by official feed or database in N of M jurisdictions' (M = the jurisdiction count
-    used on every page), or '' without a coverage summary."""
-    if not summary or key not in FORMAL_COVERAGE:
-        return ""
-    m = coverage_jurisdiction_count(summary)
-    parts = []
-    for n_, (cat, lbl) in enumerate(FORMAL_COVERAGE[key]):
-        k = coverage_official_count(summary, cat)
-        parts.append(f"{lbl} monitored by official feed or database in {k} of {m} jurisdictions" if n_ == 0
-                     else f"{lbl} in {k} of {m}")
-    return "; ".join(parts)
 
 
 BUILD_STATUS = "Build validated \u00b7 {failed} failed \u00b7 {fallback} fallback \u00b7 {sources} sources"
@@ -4734,12 +4773,23 @@ def number_figures(fragment, prefix="", start=1):
 
 
 def domain_bars_html(o, show_items=False, extra=None):
-    """Developments by domain, grouped by the three dimensions plus market context; events, not items."""
+    """Developments by domain in two half-columns: the domains that are not decision-related on the left (evidence
+    generation, market context), the decision-related ones on the right; events, not items. One scale for both."""
     ev, it = o.get("layer_events") or {}, o["layers"]
     vals = {k: ev.get(k, it.get(k, 0)) for k in LAYERS}
     peak = max(vals.values() or [1]) or 1
+    halves = ([d for d in DIMENSIONS if not set(d[2]) & set(DECISION_LAYERS)],
+              [d for d in DIMENSIONS if set(d[2]) & set(DECISION_LAYERS)])
+    cols = []
+    for dims in halves:
+        cols.append(_domain_bar_rows(dims, vals, it, peak, extra))
+    return ('<div class="hbars" role="group" aria-label="Developments by domain">'
+            + "".join(f'<div class="hcol">{c}</div>' for c in cols) + '</div>')
+
+
+def _domain_bar_rows(dims, vals, it, peak, extra):
     out = ""
-    for name, _hint, ks in DIMENSIONS:
+    for name, _hint, ks in dims:
         out += f'<div class="fig-grp">{html.escape(name)}</div>'
         for k in ks:
             e, n = vals[k], it.get(k, 0)
@@ -4751,7 +4801,7 @@ def domain_bars_html(o, show_items=False, extra=None):
                     f'<span class="hb-t"><span class="hb-f{" dec" if k in DECISION_LAYERS else ""}" '
                     f'style="width:{e / peak * 100:.1f}%"></span></span>'
                     f'<span class="hb-v" data-events="{e}">{e}{small}</span></a>')
-    return f'<div class="hbars" role="group" aria-label="Developments by domain">{out}</div>'
+    return out
 
 
 DESIGN_SHADES = ("var(--ds-0)", "var(--ds-1)", "var(--ds-2)", "var(--ds-3)", "var(--ds-4)")
@@ -4798,7 +4848,7 @@ def entry_html(e, lead=False, why=None, flag="Featured"):
             f'<p class="art-w">{html.escape(what_this_is(i))}</p>{why_html}</article>')
 
 
-def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, health=None):
+def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, health=None, built_at=None):
     # ---- pipeline pulse: one cell per category, mirrors the Feed tabs
     prior = (history or [])[:-1]
     SHORT = {"research": "Research", "clinical": "Clinical", "heor": "HEOR",
@@ -4873,26 +4923,6 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         f'<span class="jgrp"><span class="jgrp-h">{html.escape(name)}</span>' + "".join(_jn[k] for k in ks) + '</span>'
         for name, _hint, ks in DIMENSIONS) + '</div>')
 
-    # ---- formal decisions (authorisation, coverage), then leading indicators
-    def render_tiles(rows):
-        out = ""
-        for r in rows:                      # (title, value, note[, subtitle[, coverage context]])
-            t, v, sub = r[0], r[1], r[2]
-            st = f'<div class="tsub">{html.escape(r[3])}</div>' if len(r) > 3 and r[3] else ""
-            cv = (f'<div class="tcov">{html.escape(r[4])}; <a href="coverage.html">see coverage</a></div>'
-                  if len(r) > 4 and r[4] else "")
-            out += (f'<div class="tile"><div class="tl">{t}</div><div class="tv">{v}</div>{st}'
-                    f'<div class="ts">{sub if "&" in sub else html.escape(sub)}</div>{cv}</div>')
-        return out
-    _mc = o.get("materiality") or {}
-    _GATE_SUB = {"formal_regulatory_decision": "Authorisations and other formal determinations published by a "
-                                               "regulator. FDA device lists publish with a lag.",
-                 "formal_hta_recommendation": "Recommendations published by an HTA body.",
-                 "coverage_or_payment_change": "Coverage, coding or payment changes published by a payer or "
-                                               "health system."}
-    _me = o.get("materiality_events") or _mc
-    gate_tiles = [(lbl, units_html(_me.get(k, 0), _mc.get(k, 0)), _GATE_SUB[k], "detected in monitored sources",
-                   coverage_context(cov_summary, k)) for k, lbl in DECISION_COUNTS if k in FORMAL_DECISIONS]
     _da = o.get("decision_activity") or {}
     def _act(k):            # developments, with the item count as small secondary text where it differs
         n, e = o["layers"].get(k, 0), (o.get("layer_events") or {}).get(k, o["layers"].get(k, 0))
@@ -4900,28 +4930,6 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
 
     _de = o.get("decision_events") or {}
 
-    def _dcell(k, mk):      # developments (items small); only a non-zero formal-decision count is highlighted
-        n = _da[k][1].get(mk, 0)
-        v = (_de.get(k) or {}).get(mk, n) if _de else n
-        return f'<td class="fd">{units_html(v, n)}</td>' if (mk in FORMAL_DECISIONS and v) else f"<td>{units_html(v, n)}</td>"
-    decision_table = (
-        '<div class="dtabw"><table class="dtab dtab-fit"><thead><tr><th scope="col">Domain</th>'
-        '<th scope="col">Activity</th>'
-        + "".join(f'<th scope="col">{html.escape(DECISION_COUNT_SHORT.get(_k, lbl))}</th>' for _k, lbl in DECISION_COUNTS)
-        + '</tr></thead><tbody>'
-        + "".join(f'<tr><th scope="row">{html.escape(FIG_LAYER_LABEL[k])}</th><td>{_act(k)}</td>'
-                  + "".join(_dcell(k, mk) for mk, _l in DECISION_COUNTS) + '</tr>'
-                  for k in DECISION_STAGES if k in _da)
-        + '</tbody></table></div>')
-    ind_tiles = [
-        ("Economic-endpoint trials", units_html(o.get("econ_events", len(o["econ"])), len(o["econ"])),
-         "A registered endpoint is not a published economic evaluation.",
-         f"{len(o['econ'])} of {len(o['trials'])} registered AI trials in this build"),
-        ("HTA &amp; value evidence", units_html(o.get("papers_events", len(o["papers"])), len(o["papers"])),
-         "HTA, health-economic and value-assessment items detected in monitored sources in this build."),
-    ]
-    gate_html = render_tiles(gate_tiles)
-    ind_html = render_tiles(ind_tiles)
 
     # must-not-miss digest
     picks = _digest(o)
@@ -5019,72 +5027,6 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
 
     # ---- "At a glance" hero: deterministic executive summary (no LLM needed) ----
     prior_h = (history or [])[:-1]
-    hero_lines = []
-    ln_mover = ln_body = ln_term = ln_region = ln_clin = None
-    # biggest week-over-week mover (needs a little history)
-    moves = []
-    for k in LAYERS:
-        base = [trend_counts(h, "layers")[k] for h in prior_h[-7:] if k in trend_counts(h, "layers")]
-        if len(base) >= 2:
-            moves.append((_tnow(k) - sum(base) / len(base), k))
-    if moves:
-        moves.sort(key=lambda x: -abs(x[0]))
-        d, k = moves[0]
-        if abs(d) >= 1.5:
-            _nb = len([1 for h in prior_h[-7:] if k in trend_counts(h, "layers")])
-            ln_mover = (f'<b>{LONG[k]}</b>: {_tnow(k)} items vs {_tnow(k) - d:.1f} per build over the previous '
-                        f'{_nb} builds <span class="tpct">({"+" if d > 0 else "−"}{abs(d):.0f})</span>')
-    # is the day's leading body unusual vs its OWN recent norm? (needs body history to accrue)
-    # 2.73: EVENTS against an EVENT baseline only; suppressed until BODY_EVENT_MIN_BUILDS builds recorded event counts
-    allb = list(flat_bodies(o.get("body_events") or {}).items())
-    _ev_hist = [h for h in prior_h[-28:] if isinstance(h.get("body_events"), dict)]
-    if allb and len(_ev_hist) >= BODY_EVENT_MIN_BUILDS:
-        bname, bcnt = max(allb, key=lambda x: x[1])
-        _tb_today = ((history or [{}])[-1].get("trend") or {}).get("body_events")
-        if isinstance(_tb_today, dict):          # K3: compare without backfill items
-            bcnt = _tb_today.get(bname, 0)
-        bbase = [trend_counts(h, "body_events").get(bname, 0) for h in _ev_hist]
-        bavg = sum(bbase) / len(bbase)
-        if bcnt - bavg >= 2:
-            ln_body = (f'<b>{html.escape(bname)}</b>: {bcnt} developments vs {bavg:.1f} per build over the '
-                       f'previous {len(_ev_hist)} builds')
-    # what's unusual: the biggest term riser vs its own recent baseline (works now — terms tracked)
-    if history and len(prior_h) >= 3:
-        tt = trend_counts(history[-1], "terms")
-        tmoves = []
-        for term, tnow in tt.items():
-            tbase = [trend_counts(h, "terms").get(term, 0) for h in prior_h[-28:]]
-            tavg = sum(tbase) / len(tbase) if tbase else 0
-            # 2.72: the Trending floor applies here too (3+ mentions, baseline 1+); below it, no "elevated" insight
-            if (tnow >= TREND_MIN_NOW and tavg >= TREND_MIN_BASE and tnow - tavg >= 1.5
-                    and tnow / tavg >= 2):
-                tmoves.append((tnow - tavg, term, tnow, tavg))
-        if tmoves:
-            tmoves.sort(key=lambda x: -x[0])
-            _, tterm, tnow, tavg = tmoves[0]
-            ln_term = trend_line(tterm, tnow, tavg)
-    # single most consequential item → promoted into its own dominant card (topstory)
-    # most active market + body — only asserted when the leader clears the credibility floor
-    reg = _clear_leader(o.get("macro"))
-    if reg:
-        allb = sorted(flat_bodies(o.get("body_events") or o["bodies"]).items(), key=lambda x: -x[1])
-        tb = _clear_leader(allb)
-        line = f'Highest activity by region: <b>{html.escape(reg[0])}</b> ({reg[1]})'
-        if tb:
-            _role = body_display_role(o["bodies"], tb[0])
-            line += f' · Most active {_role}: <b>{html.escape(tb[0])}</b> ({body_count_text(o, tb[0])})'
-        ln_region = line
-    # dominant clinical area — a real distribution insight (no fabricated cause), only if a clear leader
-    lead_focus = _clear_leader(o.get("focus", []))
-    if lead_focus:
-        ln_clin = (f"<b>{html.escape(lead_focus[0])}</b>: {lead_focus[1]} items, the most of any clinical area in "
-                   "this build")
-    hero_lines = [x for x in (ln_mover, ln_term, ln_clin, ln_body) if x][:3]  # region/regulator lives in Analysis
-    if hero_lines:
-        hl = "".join(f'<div class="hero-line">{x}</div>' for x in hero_lines)
-        hero = (f'<div class="hero"><div class="hero-h">Key insights</div>{hl}</div>')
-    else:
-        hero = ""
 
     # Editor's take removed — an LLM-written banner conflicts with the deterministic
     # positioning; `take` is retained in the signature but no longer rendered.
@@ -5163,87 +5105,223 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                      f'mentions in this build and a baseline of {TREND_MIN_BASE:.0f}+ per build. Select one to see '
                      'the updates behind it.')
 
-    # ---- 2026-12-16 visual refresh: the Briefing (Home) and the numbered Analysis figures ----
-    _now = datetime.now(timezone.utc)
+    # ---- the Briefing (index.html): labelled sections, then the bottom band ----
+    _now = built_at or datetime.now(timezone.utc)          # the build time: header, dateline and build.json agree
     _date_long = f"{_now.day} {_now:%B %Y}"
+    _e_all = o.get("events_total", len(items))
+    _BS = {k: (lbl, t, q) for k, lbl, t, q in BRIEFING_SECTIONS}
+
+    def _bsec(k, body):
+        lbl, t, q = _BS[k]
+        return section_html(k, lbl, t, body, q)
     kf_html = key_figures_html(items, o)
     kp_html = ('<section class="kp" aria-label="Key points"><div class="kp-h">Key points</div><ul>'
                + "".join(f"<li>{html.escape(t)}</li>" for t in key_points(items, o, history)) + '</ul></section>')
+    _slots = featured_slots(o)               # Regulatory, Market access, Clinical evidence; an empty slot is omitted
+    _fkeys = {doc_key(sl["item"]) for sl in _slots}
+    _cells = "".join(f'<div class="slot">' + entry_html(featured_entry(items, sl["item"]), lead=True,
+                                                         flag=f'Featured \u00b7 {sl["label"]}') + '</div>'
+                     for sl in _slots)
+    featured = ((f'<div class="grid g{len(_slots)} slots">{_cells}</div>' if _slots
+                 else '<p class="psub">0 items met the featured rule in this build.</p>')
+                + f'<p class="rule-l">{html.escape(FEATURED_RULE_LINE)}</p>')
     fig1 = figure_html(f"Developments by domain, {_date_long}", domain_bars_html(o), note=EVENTS_NOTE)
-    # latest developments: the featured story first, then the ranked top updates (one entry per source document)
-    _ents, _fkeys = [], set()
-    for sl in featured_slots(o):               # Regulatory, Market access, Clinical evidence; an empty slot is omitted
-        _ents.append(entry_html(featured_entry(items, sl["item"]), lead=True, why=sl["why"],
-                                flag=f'Featured \u00b7 {sl["label"]}'))
-        _fkeys.add(doc_key(sl["item"]))
-    for e in select_top_updates(items):
-        if doc_key(e["lead"]) not in _fkeys:
-            _ents.append(entry_html(e))
-    latest = ('<h2 class="sec">Latest developments</h2>'
-              '<p class="ld-cap">Ranked automatically by transparent rule. <a class="lnk" href="methods.html#ranking">'
-              'How ranking works</a></p>' + "".join(_ents))
-    side = ('<aside class="side" aria-label="About this briefing">'
-            f'<section><h2 class="side-h">About this briefing</h2><p>{html.escape(W5_SHORT)}</p></section>'
-            '<section><h2 class="side-h">Reliability</h2><ul class="rel">'
-            + "".join(f'<li><a class="lnk" href="methods.html#trust-how">{html.escape(k)}</a>: {html.escape(v)}</li>'
-                      for k, v in reliability_lines()) + '</ul></section>'
-            + (f'<section><h2 class="side-h">Build status</h2><p class="bstat">'
-               f'{html.escape(BUILD_STATUS.format(**build_status_counts(health)))}</p></section>' if health else "")
-            + f'<section><h2 class="side-h">Maintained by</h2><p>{html.escape(MAINTAINER)}</p></section>'
-            '<section><h2 class="side-h">Data</h2><p><a href="data/feed-latest.csv" download>CSV</a> \u00b7 '
+    _ents = [entry_html(e) for e in select_top_updates(items) if doc_key(e["lead"]) not in _fkeys]
+    _half = (len(_ents) + 1) // 2
+    latest = (f'<div class="grid g2 lcols"><div class="lcol">{"".join(_ents[:_half])}</div>'
+              f'<div class="lcol">{"".join(_ents[_half:])}</div></div>'
+              f'<p class="browse"><a href="evidence.html">Browse all {_e_all} developments in Evidence</a>'
+              ' \u00b7 <a href="methods.html#ranking">How ranking works</a></p>')
+    _rel = "".join(f'<li><a class="lnk" href="methods.html#trust-how">{html.escape(k)}</a>: {html.escape(v)}</li>'
+                   for k, v in reliability_lines())
+    if health:
+        _rel += f'<li class="bstat">{html.escape(BUILD_STATUS.format(**build_status_counts(health)))}</li>'
+    band = ('<section class="band" aria-label="About this briefing"><div class="grid g3">'
+            f'<div><h2 class="band-h">About this briefing</h2><p>{html.escape(W5_SHORT)}</p>'
+            f'<p>Maintained by {html.escape(MAINTAINER)}</p></div>'
+            f'<div><h2 class="band-h">Reliability</h2><ul class="rel">{_rel}</ul></div>'
+            '<div><h2 class="band-h">Data</h2><p><a href="data/feed-latest.csv" download>CSV</a> \u00b7 '
             '<a href="data/feed-latest.json" download>JSON</a> \u00b7 <a href="feed.xml">RSS</a> \u00b7 '
-            '<a href="coverage.html">Source coverage</a></p></section></aside>')
-    home = ('<div class="bgrid"><div class="bmain">'
-            f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long))}</p>'
+            '<a href="coverage.html">Source coverage</a></p><p><a href="#cite">How to cite this build</a></p></div>'
+            '</div></section>')
+    home = (f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long, time=f"{_now:%H:%M}"))}</p>'
             f'<h1 class="btitle">{html.escape(BRIEFING_TITLE)}</h1>'
             f'<p class="caveat">{html.escape(CAVEAT_LINE)}</p>'
-            f'{kf_html}{kp_html}{fig1}{latest}</div>{side}</div>')
+            + _bsec("b-glance", kf_html + kp_html) + _bsec("b-featured", featured) + _bsec("b-domains", fig1)
+            + _bsec("b-latest", latest) + band)
 
-    # Analysis: every panel a numbered figure with a data note
+    # ---- Analysis (analysis.html): five sections, nine figures ----
+    _AS = {k: (lbl, t, q) for k, lbl, t, q, _s in ANALYSIS_SECTIONS}
+
+    def _asec(k, body):
+        lbl, t, q = _AS[k]
+        return section_html(k, lbl, t, body, q)
+    # A1 developments by domain, with the change vs the previous builds
+    a1 = figure_html("Developments by domain",
+                     domain_bars_html(o, show_items=True, extra={k: pdelta(k) + _rarity(k) for k in LAYERS}),
+                     sub="developments, with items in small text where they differ; \u25b2\u25bc vs last week",
+                     note="Events: reports of the same development are grouped and counted once. \u25b2\u25bc: change "
+                          "vs the average of the previous 7 builds. " + html.escape(HEOR_PLACEMENT_NOTE))
+    # A2 study design (+ the economic-endpoint line and the reconciliation with A1)
     _dsg = clinical_design_breakdown(items)
-    design_fig = ""
+    _dsum = sum(n for _l, n in _dsg)
+    _clin = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
     if _dsg:
-        _dt = sum(n for _l, n in _dsg) or 1
+        _dt = _dsum or 1
         _seg = "".join(f'<span style="width:{n / _dt * 100:.2f}%;background:{design_colour(l, k)}" '
                        f'title="{html.escape(l)}: {n}"></span>' for k, (l, n) in enumerate(_dsg))
         _leg = "".join(f'<span class="dsg-c"><i style="background:{design_colour(l, k)}"></i>'
                        f'<span class="dsg-l">{html.escape(l)}</span><span class="dsg-n">{n}</span></span>'
                        for k, (l, n) in enumerate(_dsg))
-        design_fig = figure_html(
-            "Clinical evidence by study design",
-            f'<div class="dstack" role="img" aria-label="Clinical evidence events by study design">{_seg}</div>'
-            f'<div class="dsg">{_leg}</div>',
-            sub=f"{sum(n for _l, n in _dsg)} clinical evidence events",
-            note=html.escape(DESIGN_CAPTION_SHORT) + (f' {html.escape(DESIGN_NOT_STATED_NOTE)}'
-                                                if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else ""))
+        _dbody = (f'<div class="dstack" role="img" aria-label="Clinical evidence events by study design">{_seg}</div>'
+                  f'<div class="dsg">{_leg}</div>')
+    else:
+        _dbody = '<p class="psub">0 clinical evidence developments in this build.</p>'
+    _econ = (f'<p class="econ"><b>Economic-endpoint trials:</b> {len(o["econ"])} of {len(o["trials"])} '
+             'registered AI trials in this build. A registered endpoint is not a published economic '
+             'evaluation.</p>')
+    a2 = ('<div class="panel">' + figure_html(
+        "Clinical evidence by study design", _dbody + _econ,
+        sub=f"{_dsum} clinical evidence events",
+        note=html.escape(DESIGN_CAPTION_SHORT) + (f' {html.escape(DESIGN_NOT_STATED_NOTE)}'
+                                                if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else "")
+        + f' <span class="recon" data-covered="{_dsum}" data-total="{_clin}">'
+          f'{html.escape(design_reconciliation(_dsum, _clin))}</span>') + '</div>')
+    # A3 clinical areas; A4 regulators; A5 HTA bodies
+    a3 = clinfocus
+    a4, a5 = regulators_panel, hta_panel
+    # A6 activity, formal decisions and source coverage
+    _cov_m = coverage_jurisdiction_count(cov_summary) if cov_summary else 0
+
+    def _a6cell(k, mk):
+        n = _da[k][1].get(mk, 0)
+        v = (_de.get(k) or {}).get(mk, n) if _de else n
+        return f'<td class="fd">{units_html(v, n)}</td>' if (mk in FORMAL_DECISIONS and v) else f"<td>{units_html(v, n)}</td>"
+    _cov_row = ""
+    if cov_summary:
+        _cov_row = ('<tr class="covrow"><th scope="row">Source coverage (official feed or database, of '
+                    f'{_cov_m} jurisdictions)</th><td>\u2014</td>'
+                    + "".join(f'<td data-cov="{mk}">{coverage_official_count(cov_summary, A6_COVERAGE[mk])}</td>'
+                              if mk in A6_COVERAGE else "<td>\u2014</td>" for mk, _l in A6_COLS) + '</tr>')
+    a6_table = ('<div class="dtabw"><table class="dtab dtab-fit a6"><thead><tr><th scope="col">Domain</th>'
+                '<th scope="col">Activity (developments)</th>'
+                + "".join(f'<th scope="col">{html.escape(lbl)}</th>' for _k, lbl in A6_COLS) + '</tr></thead><tbody>'
+                + "".join(f'<tr><th scope="row">{html.escape(FIG_LAYER_LABEL[k])}</th><td>{_act(k)}</td>'
+                          + "".join(_a6cell(k, mk) for mk, _l in A6_COLS) + '</tr>'
+                          for k in DECISION_STAGES if k in _da)
+                + _cov_row + '</tbody></table></div>')
+    a6 = figure_html("Activity, formal decisions and source coverage", a6_table,
+                     sub="Activity: developments by domain \u00b7 Formal decisions: regulatory decisions, HTA "
+                         "recommendations and coverage or payment changes detected \u00b7 Source coverage: "
+                         "jurisdictions monitored by an official feed or database",
+                     note=A6_ZERO_NOTE + " Developments, with items in small text where they differ. Non-zero "
+                          "formal-decision counts are highlighted.")
+    # A7 payers, health systems and pathways; A8 regions and top countries
+    def _rows(rows, items_of, dec=False):
+        if not rows:
+            return '<div class="psub">0 detected in monitored sources</div>'
+        peak = rows[0][1] or 1
+        return "".join(
+            f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
+            f'<div class="tb"><div class="tf{" dec" if dec else ""}" style="width:{n/peak*100:.0f}%"></div></div>'
+            f'<div class="tp">{units_html(n, items_of.get(lbl, n))}</div></div>' for lbl, n in rows[:6])
+
+    def _subh(t, rows):
+        return f'<div class="subh">{t}' + (f' <span class="subh-n">top 6 of {len(rows)}</span>' if len(rows) > 6
+                                           else "") + '</div>'
+    _pay = _ev_rows("payer")
+    _pw = _by_events(o.get("pathways", []), o.get("pathway_events"))
+    a7 = ('<div class="panel">' + figure_html(
+        "Payers, health systems and pathways",
+        _subh("Payers and health systems", _pay) + _rows(_pay, dict(bodies.get("payer", [])))
+        + _subh("Coverage and payment pathways", _pw) + _rows(_pw, dict(o.get("pathways", []))),
+        note=BODY_PANEL_NOTE + " Pathways are matched in titles and metadata.") + '</div>')
+    _mac = _by_events(o.get("macro", []), o.get("macro_events"))
+    _cty = _by_events(o.get("countries", []), o.get("country_events"))
+    a8 = ('<div class="panel">' + figure_html(
+        "Regions and top countries",
+        _subh("By region", _mac) + _rows(_mac, dict(o.get("macro", [])))
+        + _subh("By country", _cty) + _rows(_cty, dict(o.get("countries", []))),
+        sub="detected activity, not adoption",
+        note="Developments detected in monitored sources (items in small text where they differ), not the level "
+             "of AI development or adoption.") + '</div>')
+    a9 = a9_html(history)
+    _status = (f'<p class="bline">{html.escape(ANALYSIS_STATUS.format(**build_status_counts(health)))} \u2014 '
+               '<a href="methods.html#build-health">see Methods</a></p>') if health else ""
     analysis = (
-        '<h2 class="sec nomt" id="an-landscape">Current evidence landscape</h2>'
-        f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current build — by evidence and '
-        'decision domain, region, regulator, specialty and coverage route.</p>'
-        + figure_html("Developments by domain, by dimension",
-                      domain_bars_html(o, show_items=True, extra={k: pdelta(k) + _rarity(k) for k in LAYERS}),
-                      note="Events: reports of the same development are grouped and counted once. "
-                           + html.escape(HEOR_PLACEMENT_NOTE))
-        + (f'<h2 class="sec">Compared with recent builds</h2><ul class="principles cmp">'
-           + "".join(f"<li>{x}</li>" for x in hero_lines) + '</ul>' if hero_lines else "")
-        + '<div id="an-evidence"></div>' + design_fig
-        + '<h2 class="sec" id="an-decisions">Evidence to decisions</h2>'
-          '<p class="seccap">From evidence to adoption — early signals, then formal decisions where they apply.</p>'
-        + figure_html("Early signals", f'<div class="tiles g2">{ind_html}</div>',
-                      sub="Economic-endpoint trials and HTA studies",
-                      note="Registered AI trials in the Clinical evidence domain, and HTA, health-economic and "
-                           "value-assessment items, in this build.")
-        + figure_html(W2_TITLE, f'<div class="tiles">{gate_html}</div>', sub=W2_NOTE,
-                      note="Items by what they report (materiality), read at the body\u2019s own channel.")
-        + figure_html("Decision-related activity", decision_table, sub="developments by stage, then what they report",
-                      note="Developments, with items in small text where they differ. Non-zero formal-decision counts "
-                           "are highlighted.")
-        + '<h2 class="sec" id="an-geography">Geography, bodies and specialties</h2>'
-        + f'<div class="panels">{geo_panel}{regulators_panel}</div>'
-        + f'<div class="panels">{hta_panel}{payers_panel}</div>'
-        + f'<div class="panels">{clinfocus}{pathway}</div>'
-        )
+        _asec("an-overview", f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current '
+              'build — by evidence and decision domain, region, regulator, specialty and coverage route.</p>' + a1)
+        + _asec("an-evidence-generation", f'<div class="grid g2">{a2}{a3}</div>')
+        + _asec("an-assessment", f'<div class="grid g2">{a4}{a5}</div>{a6}')
+        + _asec("an-adoption", f'<div class="grid g2">{a7}{a8}</div>')
+        + _asec("an-over-time", a9)
+        + _status)
     return home, analysis
+
+
+A9_MIN_BUILDS = 4
+
+
+def _svg_stack30(rows):
+    """The A9 chart: one bar per build, stacked by domain (items), without text (the axis labels are HTML, so the
+    chart can stretch to its minimum height on a narrow screen without distorting text)."""
+    W, H = 720, 160
+    n = len(rows)
+    cw = W / max(n, 1)
+    bw = min(cw * 0.72, 34)
+    totals = [sum(int(r.get("layers", {}).get(k, 0)) for k in LAYERS) for r in rows]
+    peak = max(totals or [1]) or 1
+    parts = [f'<line x1="0" y1="{H}" x2="{W}" y2="{H}" style="stroke:var(--line-2)" vector-effect="non-scaling-stroke"/>']
+    for idx, r in enumerate(rows):
+        x, acc = idx * cw + (cw - bw) / 2, 0.0
+        for k in LAYERS:
+            v = int(r.get("layers", {}).get(k, 0))
+            h = v / peak * (H - 4)
+            if h > 0.3:
+                parts.append(f'<rect x="{x:.1f}" y="{H - acc - h:.1f}" width="{bw:.1f}" height="{h:.1f}" '
+                             f'style="fill:var(--st-{k})"><title>{html.escape(str(r.get("date", "")))} \u00b7 '
+                             f'{FIG_LAYER_LABEL[k]}: {v}</title></rect>')
+            acc += h
+    return (f'<svg class="a9c" viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" '
+            f'aria-label="Items per build by domain, last {n} builds">{"".join(parts)}</svg>'), peak
+
+
+def a9_html(history):
+    """A9: the trending terms (count first) and the items of each of the last 30 builds, stacked by domain."""
+    hist = [h for h in (history or []) if isinstance(h.get("layers"), dict)]
+    prior = (history or [])[:-1]
+    if history and len(prior) >= 3:
+        movers, low = trend_movers(history)
+        movers = [m for m in movers if m[0] > 0]
+        lines = (f'<ul class="tlist">' + "".join(f"<li>{trend_line(t, n, a)}</li>" for _p, t, n, a in movers[:7])
+                 + '</ul>' if movers else
+                 f'<p class="psub">No term meets the ranking floor in this build ({TREND_MIN_NOW}+ mentions and a '
+                 f'baseline of {TREND_MIN_BASE:.0f}+).</p>') + _low_counts_html(low)
+    else:
+        lines = (f'<p class="psub">Term trends need a few builds of history: {len(history or [])} on record so '
+                 'far.</p>')
+    if len(hist) >= A9_MIN_BUILDS:
+        rows = hist[-30:]
+        svg, peak = _svg_stack30(rows)
+        lgd = ('<div class="lgd a9l"><span class="lgd-k">Burgundy: decision-related domains</span>'
+               + "".join(f'<span><i style="background:var(--st-{k})"></i>{html.escape(FIG_LAYER_LABEL[k])}</span>'
+                         for k in DECISION_LAYERS)
+               + '<span class="lgd-k">Grey: other domains</span>'
+               + "".join(f'<span><i style="background:var(--st-{k})"></i>{html.escape(FIG_LAYER_LABEL[k])}</span>'
+                         for k in LAYERS if k not in DECISION_LAYERS) + '</div>')
+        chart = (f'<div class="a9w"><div class="a9y">{peak} items</div>{svg}<div class="a9x">'
+                 f'<span>{html.escape(str(rows[0].get("date", "")))}</span>'
+                 f'<span>{html.escape(str(rows[-1].get("date", "")))}</span></div></div>{lgd}')
+    else:
+        chart = (f'<p class="psub">The 30-build chart needs {A9_MIN_BUILDS} builds of history: {len(hist)} on '
+                 'record so far.</p>')
+    return figure_html("Trending terms and items per build", f'<div class="subh">Trending terms</div>{lines}'
+                       f'<div class="subh">Items per build, by domain</div>{chart}',
+                       sub="mentions in this build vs the 28-day baseline per build; items per build over the last "
+                           "30 builds",
+                       note=f'Terms are ranked only with {TREND_MIN_NOW}+ mentions in this build and a baseline of '
+                            f'{TREND_MIN_BASE:.0f}+ per build. Mentions: term matches in titles and metadata. The '
+                            'chart counts items (source documents) per build.')
 
 
 # --------------------------------------------------------- optional panel (disabled)
@@ -5286,12 +5364,12 @@ def trend_movers(history, window=28):
 
 
 def trend_line(term, now, avg):
-    """'{term}: {n} mentions vs baseline {b} per build (+x%)' (HTML; the percentage in small secondary text)."""
+    """'{term}: {n} mentions | baseline {b} | {+x%}' (HTML; the percentage in small secondary text)."""
     pct = ((now - avg) / avg * 100) if avg else 0.0
     cls = TERM_CLASS.get(term, "")
     return (f'<b>{html.escape(TERM_DISPLAY.get(term, term))}</b>'
-            f': {now} mention{"" if now == 1 else "s"} vs baseline {avg:.1f} per build '
-            f'<span class="tpct">({"+" if pct >= 0 else "−"}{abs(pct):.0f}%)</span>'
+            f': {now} mention{"" if now == 1 else "s"} <span class="tsep">|</span> baseline {avg:.1f} '
+            f'<span class="tsep">|</span> <span class="tpct">{"+" if pct >= 0 else "−"}{abs(pct):.0f}%</span>'
             + (f' <span class="tclass tcin">{html.escape(cls)}</span>' if cls else ""))
 
 
@@ -5403,7 +5481,7 @@ CSS = FONT_FACE_CSS + r"""
 html{-webkit-text-size-adjust:100%}
 body{margin:0;padding:24px 24px 64px;background:var(--bg);color:var(--ink);
  font:16px/1.6 var(--sans);font-variant-numeric:tabular-nums}
-.wrap{max-width:1072px;margin:0 auto}
+.wrap{max-width:1100px;margin:0 auto}
 a{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
 a:hover{text-decoration-thickness:2px}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
@@ -5697,10 +5775,102 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .spark svg{width:100%;height:52px;display:block;margin-top:6px}
 .sparl{font-size:12px;color:var(--mute);margin-top:6px}
 .pd{font-size:12px;margin-left:2px;color:var(--mute)}
+/* page sections, grids and side contents */
+.pg{max-width:1100px}
+.psec{margin:0 0 56px;scroll-margin-top:56px}
+.sec-l{font:600 12px/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-ink);margin:0 0 4px}
+.sec-h{font:600 24px/1.3 var(--serif);color:var(--ink);margin:0 0 4px;letter-spacing:-.005em}
+.sec-q{font:italic 15px/1.5 var(--serif);color:var(--mute);margin:0 0 16px}
+.sec-h+.seccap,.sec-h+div,.sec-h+ul,.sec-h+.grid{margin-top:12px}
+.grid{display:grid;gap:24px;align-items:start}
+.grid.g1{grid-template-columns:minmax(0,1fr)}
+.grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid>*{min-width:0}
+.grid .fig{margin-bottom:24px}
+.hbars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px;align-items:start}
+.hcol{min-width:0}
+.hbars .hb{grid-template-columns:132px minmax(0,1fr) 84px}
+.slots .art{border-top:2px solid var(--ink);padding-top:12px}
+.slots .art:last-child{border-bottom:0}
+.slots .art.lead .art-t{font-size:20px;line-height:1.3}
+.rule-l{font-size:13.5px;color:var(--mute);margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.lcol .art:last-child{border-bottom:1px solid var(--line)}
+.browse{font-size:15px;margin:16px 0 0}
+.band{border-top:2px solid var(--ink);padding-top:16px;margin:16px 0 0;font-size:14.5px;color:var(--ink-2)}
+.band-h{font:600 12px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 6px}
+.band p{margin:0 0 6px;line-height:1.55}
+.econ{font-size:14px;color:var(--ink-2);margin:12px 0 0;line-height:1.5}
+.recon{color:var(--ink-2)}
+.a6 tr.covrow th,.a6 tr.covrow td{background:var(--bg-soft);color:var(--ink-2);font-size:13px}
+.a6 th:first-child{width:22%}
+.a6 th,.a6 td{overflow-wrap:normal;hyphens:auto}
+.bline{font-size:14px;color:var(--mute);margin:0;padding-top:12px;border-top:1px solid var(--line)}
+.tsep{color:var(--faint);padding:0 2px}
+.a9w{position:relative;margin:4px 0 0}
+.a9c{display:block;width:100%;height:auto;min-height:180px;max-height:220px;background:none}
+.a9y{font-size:12px;color:var(--mute);margin:0 0 2px}
+.a9x{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin:2px 0 0}
+.lgd-k{font-weight:600;color:var(--ink-2)}
+.grid.g2.bhg{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.bhg .bh{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bhg .sst thead th{font-size:12px;overflow-wrap:normal;hyphens:auto}
+.bhg .sst.dtab-fit th:first-child{width:30%}
+.searchbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.searchbar .search{flex:1 1 320px;width:auto}
+.withtoc{display:grid;grid-template-columns:184px minmax(0,1fr);gap:40px;align-items:start}
+.tocmain{min-width:0}
+.toc{position:sticky;top:64px;font-size:14px}
+.toc-h{font:600 12px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.toc ul{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}
+.toc li{margin:0}
+.toc a{display:block;padding:4px 0 4px 12px;margin-left:-1px;border-left:2px solid transparent;color:var(--ink-2);text-decoration:none}
+.toc a:hover{color:var(--accent-ink)}
+.toc a.on{color:var(--ink);font-weight:600;border-left-color:var(--accent)}
+.toc-s{display:none}
+.card3{border-top:2px solid var(--ink);padding-top:10px;font-size:14.5px;color:var(--ink-2);line-height:1.55}
+.card3 h3{font:600 17px/1.35 var(--serif);margin:0 0 4px}
+.card3 p{margin:0}
+.perf{font-size:15px;color:var(--ink-2);margin:16px 0 0}
+.steps5{list-style:none;margin:0 0 24px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;counter-reset:st}
+.steps5 li{counter-increment:st;border-top:2px solid var(--ink);padding-top:8px;font-size:14px;line-height:1.55;color:var(--ink-2)}
+.steps5 li::before{content:counter(st);display:block;font:600 18px/1.3 var(--serif);color:var(--accent-ink)}
+.steps5 b{color:var(--ink);display:block}
+.m-h{font:600 17px/1.35 var(--serif);margin:24px 0 8px}
+.grid>div>.m-h:first-child,.grid>div>h3:first-child{margin-top:0}
+.crow{display:grid;grid-template-columns:176px minmax(0,1fr);gap:24px;align-items:start}
+.c-l{font-size:13.5px;color:var(--mute);line-height:1.5}
+.c-d{font-weight:600;color:var(--ink-2)}
+.c-l .art-k{margin:6px 0 0}
+.tpc-lib{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tpc-col{min-width:0}
+.tpc-grp{margin:0 0 12px}
+.footnav{margin:0 0 6px}
+p.cat-head{font:600 17px/1.35 var(--serif);margin:0 0 4px;color:var(--ink-2)}
 /* mobile */
-@media(max-width:900px){.bgrid{grid-template-columns:minmax(0,1fr);gap:40px}.side{max-width:760px}}
+@media(max-width:899px){
+ .grid.g2,.grid.g3,.grid.g2.bhg,.hbars,.tpc-lib,.steps5{grid-template-columns:minmax(0,1fr)}
+ .withtoc{grid-template-columns:minmax(0,1fr);gap:8px}
+ .toc{position:static;font-size:14px;margin:0 0 8px}
+ .toc-h{display:none}
+ .toc ul{display:flex;flex-wrap:wrap;gap:4px 0;border-left:0}
+ .toc li+li::before{content:"\00b7";color:var(--faint);padding:0 6px}
+ .toc a{display:inline;padding:0;margin:0;border:0;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+ .toc a.on{font-weight:400}
+ .toc a.hs .toc-f{display:none}
+ .toc a.hs .toc-s{display:inline}
+ .crow{grid-template-columns:minmax(0,1fr);gap:4px}
+ .c-l{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+ .c-l .art-k{margin:0}
+ .a9c{min-height:140px}
+ .a6.dtab-fit{table-layout:auto;min-width:560px}
+ .a6 th,.a6 td{overflow-wrap:normal;hyphens:auto}
+ .a6 tr.covrow th{min-width:150px}
+}
 @media(max-width:640px){
 .kf{grid-template-columns:repeat(2,minmax(0,1fr))}.kf-c{border-right:0;margin-right:0;padding:10px 0;border-bottom:1px solid var(--line)}.kf-c:first-child{grid-column:1/-1}.kf-c:last-child{border-bottom:0}.kf-v{font-size:26px}.kf-note{margin-top:-12px}
+.hbars .hb{grid-template-columns:112px minmax(0,1fr) 72px}
+.sec-h{font-size:21px}
 .fstate{align-items:flex-start}.fcount{margin-left:0}
  body{padding:16px 16px 48px}
  .mh{margin-bottom:24px}
@@ -5756,6 +5926,13 @@ COMMON_JS = r"""
   if(tb){const f=()=>tb.classList.toggle('end',tb.scrollLeft+tb.clientWidth>=tb.scrollWidth-4);
     tb.addEventListener('scroll',f,{passive:true}); window.addEventListener('resize',f); f();
     const on=tb.querySelector('.tab.on'); if(on&&on.offsetLeft+on.offsetWidth>tb.clientWidth-24){tb.scrollLeft=on.offsetLeft+on.offsetWidth-tb.clientWidth+40;f();}}
+  const ls=[...document.querySelectorAll('.toc a[href^="#"]')];
+  if(ls.length&&'IntersectionObserver' in window){
+    const m=new Map();ls.forEach(a=>{const t=document.getElementById(a.getAttribute('href').slice(1));if(t)m.set(t,a);});
+    const set=a=>ls.forEach(x=>{x.classList.toggle('on',x===a);if(x===a)x.setAttribute('aria-current','location');else x.removeAttribute('aria-current');});
+    const io=new IntersectionObserver(es=>{const v=es.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);
+      if(v.length)set(m.get(v[0].target));},{rootMargin:'-64px 0px -55% 0px'});
+    m.forEach((_a,t)=>io.observe(t));}
   document.addEventListener('keydown',e=>{
     if(e.key!=='Enter'&&e.key!==' ') return;
     const t=e.target.closest('[role=button]'); if(t&&t.tagName!=='BUTTON'){e.preventDefault();t.click();}
@@ -5867,11 +6044,15 @@ function render(){
     ? '<span class="af-h">Active filters</span>'+act.map((k,n)=>`<button type="button" class="afchip" data-clear="${k}" aria-label="Remove filter ${esc(FNAME[k])}: ${esc(valueText(k))}">${named[n]} <span aria-hidden="true">×</span></button>`).join('')
     : '';
   $('#count').innerHTML = `<b>${list.length}</b> of ${ITEMS.length} items`+(read.size?` · ${read.size} read`:'');
+  const nev=new Set(list.map(i=>i.cluster_id||('ev-'+i.id))).size;
+  const rh=$('#res-h'); if(rh) rh.textContent=`${nev} development${nev===1?'':'s'} match`;
   $('#feed').innerHTML = shown.map(i=>`
-    <article class="card ${read.has(i.id)?'read':''}">
-      <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}</div>
+    <article class="card crow ${read.has(i.id)?'read':''}">
+      <div class="c-l"><div class="c-d">${i.date||'date unknown'}</div>
+      <div class="c-s">${esc(i.publisher||i.source)}${i.country?` · ${esc(i.country)}`:''}${(i.gnews&&!i.resolved_url)?' <span class="viagn">via Google News</span>':''}</div>
+      <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}</div></div>
+      <div class="c-r">
       <h3 class="art-t"><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
-      <div class="art-m">${esc(i.publisher||i.source)}${i.country?` · ${esc(i.country)}`:''} · ${i.date||'date unknown'}${(i.gnews&&!i.resolved_url)?' · <span class="viagn">via Google News</span>':''}</div>
       <div class="what">${esc(whatOf(i))}</div>
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
@@ -5883,7 +6064,7 @@ function render(){
       <div class="acts">
         <button type="button" data-i="${esc(i.id)}">${read.has(i.id)?'Mark unread':'Mark read'}</button>
         ${(i.why&&i.why.length)?`<details class="whyrank"><summary>Why ranked · ${i.score}</summary><ul>${i.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>`:''}
-      </div>
+      </div></div>
     </article>`).join('') || (act.length
       ? `<div class="dnote empty"><p>0 of ${ITEMS.length} items match ${named.join(' · ')}.</p><button type="button" class="f" data-reset>Reset all filters</button></div>`
       : `<div class="dnote empty"><p>0 items in this build.</p></div>`);
@@ -6012,6 +6193,10 @@ TOPIC_BY_SLUG = {t["slug"]: t for t in TOPICS}
 POPULAR_TOPICS = ["fda-ai-authorisations", "cms-coverage", "nice-evaluations",
                   "economic-endpoint-trials", "oncology-ai", "digital-therapeutics"]
 TOPIC_PILLARS = ["Evidence", "Authorisation", "Coverage", "Clinical area", "Horizon"]
+# the topic library in three columns (display grouping of the pillars; the topics are unchanged)
+TOPIC_COLUMNS = ((("Evidence", ("Evidence",)), ("Horizon", ("Horizon",))),
+                 (("Authorisation and coverage", ("Authorisation", "Coverage")),),
+                 (("Clinical areas", ("Clinical area",)),))
 
 
 def tag_topics(items):
@@ -6066,15 +6251,15 @@ def topic_library_html(items):
     # Evidence library: the full tracked vocabulary — every topic with its count (incl. 0),
     # grouped by pillar. Zeros are kept on purpose; they show what the monitor covers.
     counts, events = _topic_counts(items), _topic_events(items)
-    groups = ""
-    for pillar in TOPIC_PILLARS:
+
+    def grp(title, pillars):
         rows = "".join(_topic_row(t, counts.get(t["slug"], 0), events.get(t["slug"], 0)) for t in TOPICS
-                       if t["pillar"] == pillar)
-        groups += f'<div class="tpc-grp"><div class="tpc-h">{html.escape(pillar)}</div>{rows}</div>'
-    return ('<div class="sec nomt">Follow topics</div>'
-            f'<div class="seccap">{_TOPIC_HELP}</div>'
+                       if t["pillar"] in pillars)
+        return f'<div class="tpc-grp"><h3 class="tpc-h">{html.escape(title)}</h3>{rows}</div>' if rows else ""
+    cols = "".join(f'<div class="tpc-col">{"".join(grp(t, ps) for t, ps in col)}</div>' for col in TOPIC_COLUMNS)
+    return (f'<p class="seccap">{_TOPIC_HELP}</p>'
             '<div id="your-topics"></div>'
-            f'<div class="tpc-lib">{groups}</div>')
+            f'<div class="tpc-lib">{cols}</div>')
 
 
 def _rss_xml(title, desc, subset):
@@ -6137,14 +6322,14 @@ _MANIFEST_SOURCE_HEALTH = (("daily_sources_updated", "daily_updated"), ("daily_s
                            ("failed_sources", "failed"))
 
 
-def write_manifest(items, health, feed_log=None):
+def write_manifest(items, health, feed_log=None, built_iso=None):
     """Machine-readable build manifest (docs/build.json): build metadata for debugging,
     telemetry and any future API/export. Not user-facing. A failed QA gate aborts before
     this runs, so a manifest only ever describes a validated, published build."""
     from datetime import datetime, timezone
     manifest = {
         "build_id": os.environ.get("GITHUB_RUN_ID", "") or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"),
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": built_iso or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "taxonomy_version": TAXONOMY_VERSION,
         "git_commit": os.environ.get("GITHUB_SHA", ""),
         "items_published": len(items),
@@ -6652,6 +6837,27 @@ def fresh_accuracy_line(templates=None, rolling=None):
             f"({100*lo:.0f}–{100*hi:.0f}%), sample of {dates[-1]}.")
 
 
+def fresh_accuracy_stats(templates=None, rolling=None):
+    """{pct, lo, hi, n, date} of the fresh-sample classification accuracy (as fresh_accuracy_line), or None."""
+    import glob
+    try:
+        import run_precision as rp
+    except ImportError:
+        return None
+    here = Path(__file__).resolve().parent
+    if templates is None:
+        templates = glob.glob(str(here / "review_template*.json"))
+    if rolling is None:
+        rolling = rp._load(str(here / "classification_gold_rolling.json")) or []
+    rows, per = rp.human_verdicts(templates, rolling)
+    n, k = len(rows), sum(1 for _u, v in rows if v == "ok")
+    dates = sorted(d for s in per.values() for d in s["reviewed"])
+    if not n or not dates:
+        return None
+    lo, hi = rp.wilson(k, n)
+    return {"pct": round(100 * k / n), "lo": round(100 * lo), "hi": round(100 * hi), "n": n, "date": dates[-1]}
+
+
 def fresh_accuracy(templates=None, rolling=None):
     """(percent, sample date) of the fresh-sample classification accuracy, or None (as fresh_accuracy_line)."""
     import re as _re
@@ -6719,12 +6925,9 @@ def fresh_materiality_line(templates=None):
             f"sample of {max(d for _v, d in rows)}.")
 
 
-# Analysis jump links (anchor, label), shown when the anchor is on the page
-ANALYSIS_JUMPS = (("an-landscape", "Landscape"), ("an-evidence", "Evidence"), ("an-decisions", "Decisions"),
-                  ("an-geography", "Geography"), ("an-trends", "Trends"), ("an-reliability", "Reliability"))
-# 2026-12-16: the published pages, in tab order: (view key, file, tab label)
-SITE_PAGES = (("overview", "index.html", "Briefing"), ("feed", "evidence.html", "Evidence"),
-              ("analysis", "analysis.html", "Analysis"), ("sources", "methods.html", "Methods"),
+# the published pages, in tab order: (view key, file, tab label)
+SITE_PAGES = (("overview", "index.html", "Briefing"), ("analysis", "analysis.html", "Analysis"),
+              ("feed", "evidence.html", "Evidence"), ("sources", "methods.html", "Methods"),
               ("about", "about.html", "About"))
 
 
@@ -6745,7 +6948,6 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 
     counts = {k: sum(1 for i in items if i["layer"] == k) for k in LAYERS}
     prior_h = (history or [])[:-1]
-    _overtime = overtime_html(history)   # Phase-2 'Over time' analytics section (Analysis tab)
     _tl_now = ((history or [{}])[-1].get("trend") or {}).get("layers") or counts   # K3: without backfill
 
     def cat_delta(k):
@@ -6793,16 +6995,18 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         except (ValueError, TypeError):
             built_iso = ""
 
-    _acc = fresh_accuracy_line()
+    _st = fresh_accuracy_stats()
+    _acc_txt = (f"{_st['pct']}% (95% CI {_st['lo']}\u2013{_st['hi']}%), n = {_st['n']}, sample of {_st['date']}."
+                if _st else "Not yet measured.")
     _perf_html = (
-        '<h2 class="sec nomt" id="trust-how">How far to trust it</h2><div class="trust">'
-        f'<div><h3>Classification accuracy</h3>{html.escape((_acc or "Not yet measured.").replace("Classification accuracy is checked", "Checked", 1))} '
-        f'<a href="{PRECISION_REPORT_URL}">Precision report →</a></div>'
-        f'<div><h3>Decision identification (materiality)</h3>{html.escape(fresh_materiality_line())}</div>'
-        '<div><h3>Source coverage</h3><a href="coverage.html">See coverage</a>; recall measurement is exploratory.</div>'
-        '</div>'
-        + (f'<p class="abt"><b>Full-build audit.</b> {html.escape(_audit)}</p>' if (_audit := audit_line()) else '')
-        + f'<p class="abt">{html.escape(PERFORMANCE_NOTE)}</p>')
+        '<div class="grid g3 cards">'
+        f'<div class="card3"><h3>Classification accuracy</h3><p>{html.escape(_acc_txt)} Checked against '
+        f'human-reviewed samples. <a href="{PRECISION_REPORT_URL}">Precision report \u2192</a></p></div>'
+        f'<div class="card3"><h3>Decision identification (materiality)</h3><p>{html.escape(fresh_materiality_line())}</p></div>'
+        '<div class="card3"><h3>Source coverage</h3><p><a href="coverage.html">See coverage</a>; recall measurement is '
+        'exploratory.</p></div></div>'
+        f'<p class="perf">{html.escape(PERFORMANCE_NOTE)}</p>'
+        + (f'<p class="abt"><b>Full-build audit.</b> {html.escape(_audit)}</p>' if (_audit := audit_line()) else ''))
 
     # fresh, stateless build-status object baked into the page each run
     undated = sum(1 for i in items if not i.get("date"))
@@ -6819,7 +7023,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
                    f"{undated} undated this run")
     build_health = (
-        '<h2 class="sec" id="an-reliability">Build health</h2><figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
+        '<div class="grid g2 bhg"><div class="panel"><figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
         f'Figure {FIG_NUM}.</span> Build health, {html.escape(built)}</figcaption>'
         '<div class="bh">'
         f'<div class="bh-m"><div class="bh-v">{sh["daily_updated"]}/{sh["daily_expected"]}</div>'
@@ -6834,31 +7038,14 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         '<p class="fig-note"><b>Data note.</b> Daily sources are native feeds and APIs with a daily cadence; they are expected to '
         'update every build. Weekly and monthly feeds and news searches are often quiet for days; that is normal, '
         'not a failure. Failed sources returned an error this '
-        'build; a fallback source was read from its backup endpoint.</p></figure>'
-        + (source_status_html((health or {})["source_status"]) if (health or {}).get("source_status") else "") +
+        'build; a fallback source was read from its backup endpoint.</p></figure></div>'
+        + (f'<div class="panel">{source_status_html((health or {})["source_status"])}</div>'
+           if (health or {}).get("source_status") else "") + '</div>' +
         '<div class="abt"><b>Publication safeguards.</b> Every build must pass automated '
         'data-quality and source-coverage checks — required fields and a primary-source link on every item, '
         'sane dates, and minimum source coverage. A build that fails these thresholds is withheld and the '
         'previous validated build stays live, so only checked builds are published.</div>'
     )
-
-    # "most active today" strip on the feed directory — mirrors the homepage insights
-    active_strip = ""
-    _active_parts = []
-    if o:
-        parts = []
-        m = _clear_leader(o.get("macro"))
-        if m:
-            parts.append(f'<b>{html.escape(str(m[0]))}</b> led with {m[1]} updates')
-        allb = sorted(flat_bodies(o.get("body_events") or o["bodies"]).items(), key=lambda x: -x[1])
-        tb = _clear_leader(allb)
-        if tb:
-            _r = body_display_role(o["bodies"], tb[0])
-            parts.append(f'<b>{html.escape(str(tb[0]))}</b> was the most active {_r} ({body_count_text(o, tb[0])})')
-        f0 = _clear_leader(o.get("focus"))
-        if f0:
-            parts.append(f'<b>{html.escape(str(f0[0]))}</b> was the top clinical area ({f0[1]})')
-        _active_parts = parts
 
     # attach a transparent importance score + reasons + jurisdiction, so the feed can
     # sort by importance/geography and show each item WHY it ranks where it does
@@ -6875,11 +7062,6 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["decision_type"], i["payer_type"] = access_facets(i)   # market-access normalisation
         i["materiality"] = materiality(i)                         # 2.63: derived from the fields above
     assign_designs(items)                                         # display label of the maturity facet (2026-12-16)
-    # home snapshot line: the leaders above, then the Relevance facet mix (counts only)
-    _mix = relevance_mix(items)
-    if _active_parts or _mix:
-        active_strip = (f'<div class="activestrip"><span class="as-l">Snapshot</span> '
-                        f'{" · ".join(_active_parts + ([html.escape(_mix)] if _mix else []))}</div>')
 
     # Resolve Google-News redirect URLs to the publisher's real link where possible (best-effort, cached,
     # circuit-broken) so the feed publishes primary links instead of opaque google redirects. The `gnews`
@@ -6951,22 +7133,26 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     _bd = (_pdate(built_iso[:10]) if built_iso else None) or datetime.now(timezone.utc).date()
     cite_as = CITE_AS.format(date=_bd.isoformat(), version=TAXONOMY_VERSION)
     header_counts = HEADER_COUNTS.format(e=(o or {}).get("events_total", len(items)), n=len(items))
-    analysis_page = f"{analysis_extra}{trend_html}{_overtime}{build_health}"
-    _jumps = [(a, l) for a, l in ANALYSIS_JUMPS if f'id="{a}"' in analysis_page]
-    analysis_nav = ('<nav class="jump" aria-label="On this page">'
-                    + '<span class="jdot" aria-hidden="true"> \u00b7 </span>'.join(
-                        f'<a href="#{a}">{l}</a>' for a, l in _jumps) + '</nav>') if _jumps else ""
+    analysis_page = analysis_extra          # the five Analysis sections (overview_html); trend_html is not used
+    analysis_toc = toc_html([(a, l, sh) for a, l, _t, _q, sh in ANALYSIS_SECTIONS if f'id="{a}"' in analysis_page])
     units_line = f'<p class="units">{html.escape(UNITS_LEGEND)}</p>'
     DOCS.mkdir(parents=True, exist_ok=True)
     # 2026-12-16: five static pages (Briefing = index.html, Evidence, Analysis, Methods, About) with one shared
     # header and footer. Each page carries only its own view; figure numbers restart on each page; the cite-as line is
     # in the footer only. Only the Evidence page embeds the items (its filters run in the browser).
-    evidence_body = f"""<div class="col">
-  <h1 class="ptitle">Evidence</h1>
-  {units_line}
-  <p class="caveat">{html.escape(CAVEAT_LINE)}</p>
+    _ES = {k: (l, t) for k, l, t in EVIDENCE_SECTIONS}
+    evidence_body = (f'<div class="pg"><h1 class="ptitle">Evidence</h1>{units_line}'
+                     f'<p class="caveat">{html.escape(CAVEAT_LINE)}</p>'
+                     + section_html("ev-search", _ES["ev-search"][0], _ES["ev-search"][1], f"""
   <div class="searchbar"><input id="q" class="search" type="search" autocomplete="off" aria-label="Search the latest build"
-    placeholder="Search the latest build: title, source, regulator, country, HTA body"></div>
+    placeholder="Search the latest build: title, source, regulator, country, HTA body">
+    <label class="sortl">Sort
+        <select id="sort" class="sortsel">
+          <option value="importance">Importance</option>
+          <option value="newest">Newest</option>
+          <option value="geography">Geography</option>
+          <option value="source">Source</option>
+        </select></label></div>
   <div class="chiprow" role="group" aria-label="Domain">{domain_chips}</div>
   <div class="fbar">
       <label class="sortl">Region <select id="fregion" class="sortsel">{region_opts}</select></label>
@@ -6978,49 +7164,56 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
       <label class="sortl">Evidence <select id="fstrength" class="sortsel">{strength_opts}</select></label>
       <label class="sortl">Relevance <select id="frel" class="sortsel">{relevance_opts}</select></label>
       <label class="sortl">Modality <select id="fmod" class="sortsel">{modality_opts}</select></label>
-      <label class="sortl">Sort
-        <select id="sort" class="sortsel">
-          <option value="importance">Importance</option>
-          <option value="newest">Newest</option>
-          <option value="geography">Geography</option>
-          <option value="source">Source</option>
-        </select></label>
       <button type="button" class="f" id="hide">Hide read</button></div></details>
   <div class="fstate"><div id="activef" class="activef"></div>
     <div class="fcount"><span id="count" class="count" role="status" aria-live="polite">{len(items)} of {len(items)} items</span>
-      <button type="button" class="f" id="freset">Reset</button></div></div>
+      <button type="button" class="f" id="freset">Reset</button></div></div>""")
+                     + f"""<section class="psec" id="ev-results"><p class="sec-l">{html.escape(_ES["ev-results"][0])}</p>
+  <h2 class="sec-h" id="res-h">{_e_all} development{"" if _e_all == 1 else "s"} match</h2>
   <div id="feed-list">
-    <h2 class="vh">Items</h2>
-    <div class="cat-head" id="cat-head">All updates</div>
+    <p class="cat-head" id="cat-head">All updates</p>
     <div class="cat-lead" id="cat-lead"></div>
     <div id="feed"></div>
-  </div>
-  <p class="dl-line">Download this build: <a href="data/feed-latest.csv" download>CSV</a> · <a href="data/feed-latest.json" download>JSON</a>.
-      {len(items)} rule-classified items; every row links to its source.</p>
-  <details class="followsec"><summary><span class="lnk">Topic library</span></summary>{active_strip}{topic_library}</details>
-</div>"""
-    analysis_body = (f'<div class="col"><h1 class="ptitle">Analysis</h1>{analysis_nav}{units_line}'
+  </div></section>"""
+                     + section_html("ev-follow", _ES["ev-follow"][0], _ES["ev-follow"][1], topic_library)
+                     + '<p class="dl-line">Download this build \u2014 <a href="data/feed-latest.csv" download>CSV</a> \u00b7 '
+                       '<a href="data/feed-latest.json" download>JSON</a> \u00b7 <a href="feed.xml">RSS</a></p></div>')
+    analysis_body = (f'<div class="pg"><h1 class="ptitle">Analysis</h1><div class="withtoc">{analysis_toc}'
+                     f'<div class="tocmain">{units_line}'
                      f'<p class="caveat">{html.escape(CAVEAT_LINE)} Shows where attention is moving, '
-                     f'not the whole market.</p>{first_build_note}{analysis_page}</div>')
-    methods_body = f"""<div class="col">
-<h1 class="ptitle">Methods</h1>
-  {_perf_html}
-  <h2 class="sec">How the monitor is built</h2>
-  <ol class="steps">
-    <li><b>Collect.</b> Curated primary sources — regulators, HTA bodies, journals and trial registries — supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by transparent keyword rules.</li>
-    <li><b>Deduplicate.</b> Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one.</li>
-    <li><b>Classify.</b> Assign an evidence stage using transparent rules.</li>
-    <li><b>Rank.</b> Prioritise by explicit signals — authorisations, economic-endpoint trials, major-regulator actions, recency.</li>
-    <li><b>Publish.</b> Rebuilt automatically every morning as a static site.</li>
-  </ol>
-  <h2 class="sec">What we monitor</h2>
-  <p class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
+                     f'not the whole market.</p>{first_build_note}{analysis_page}</div></div></div>')
+    _MS = {k: (l, t) for k, l, t in METHODS_SECTIONS}
+    _steps = (("Collect", "Curated primary sources \u2014 regulators, HTA bodies, journals and trial registries \u2014 supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by transparent keyword rules."),
+              ("Group", "Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one; reports of one development are grouped and counted once."),
+              ("Classify", "Assign an evidence stage, what each item reports (materiality) and its facets using transparent rules."),
+              ("Rank", "Prioritise by explicit signals \u2014 authorisations, economic-endpoint trials, major-regulator actions, recency."),
+              ("Validate", "Every build must pass automated data-quality and source-coverage checks before it is published; a build that fails is withheld and the previous validated build stays live. Rebuilt automatically every morning as a static site."))
+    _pipeline = ('<ol class="steps5">' + "".join(f'<li><b>{html.escape(t)}.</b> {html.escape(d)}</li>' for t, d in _steps)
+                 + '</ol>'
+                 + f"""<h3 class="m-h">What we monitor</h3>
+  <p class="abt">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
   <details class="faqi"><summary>HTA bodies &amp; payers</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
   <details class="faqi"><summary>Trials, evidence &amp; journals</summary>ClinicalTrials.gov, EU CTR (EudraCT), PubMed (E-utilities), NEJM AI, Lancet Digital Health, Nature Medicine, JAMIA, medRxiv, Value in Health, PharmacoEconomics</details>
   <details class="faqi"><summary>Research &amp; industry</summary>arXiv (cs.AI / cs.LG / cs.CL), lab &amp; standards blogs; STAT, Endpoints, Fierce, MedTech Dive, MassDevice</details>
-  {RANKING_RULES_HTML}
-  <h2 class="sec" id="trust">Trust &amp; limitations</h2>
+<h3 class="m-h">Coverage and cadence</h3>
+  <p class="abt">{ROLES_NOTE}</p>
+  <p class="abt"><b>Coverage philosophy.</b> {W4_COVERAGE} The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</p>
+  <p class="abt"><b>Cadence.</b> Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</p>
+<h3 class="m-h">Privacy and technical details</h3>
+  <p class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</p>
+""")
+    _classif = ('<h3 id="classification">Classification and materiality</h3>'
+                '<p class="abt">By transparent, deterministic rules based on source, terminology and evidence signals \u2014 no machine-learning model decides an item\u2019s stage, region or body. ' + html.escape(CLASSIFICATION_NOTE) + '</p>'
+                '<ul class="principles">' + "".join(f'<li><b>{html.escape(FIG_LAYER_LABEL[k])}.</b> {html.escape(LAYER_NAV[k][1])}</li>' for k in LAYERS) + '</ul>'
+                '<p class="abt"><b>Materiality: what an item reports.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>')
+    methods_main = (section_html("trust-how", _MS["trust-how"][0], _MS["trust-how"][1], _perf_html)
+                    + section_html("pipeline", _MS["pipeline"][0], _MS["pipeline"][1], _pipeline)
+                    + section_html("rules", _MS["rules"][0], _MS["rules"][1],
+                                   f'<div class="grid g2"><div>{_classif}</div><div>{RANKING_RULES_HTML}</div></div>')
+                    + section_html("build-health", _MS["build-health"][0], _MS["build-health"][1], build_health)
+                    + section_html("trust", _MS["trust"][0], _MS["trust"][1],
+                                   f"""<div class="grid g2"><div><h3 class="m-h">Limitations</h3>
   <ul class="principles">
     <li><b>No language model.</b> Classification, ranking and dating are rule-based and reproducible.</li>
     <li><b>No invented dates.</b> Dates are read from the source; when none exists the item reads “date unknown” and is excluded from date-based figures.</li>
@@ -7032,13 +7225,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <li><b>Verify against the source.</b> An automated monitor can miss, misclassify or fail to date an item, and sources may change or retract. Nothing here is medical, regulatory, reimbursement, legal or investment advice, and inclusion of an item implies no endorsement.</li>
     <li><b>Headlines, linked to their origin.</b> We surface titles, links and short factual metadata with attribution — never full articles. All content remains © its original publisher; open the linked source to read and cite it.</li>
   </ul>
-  <h2 class="sec">Privacy &amp; technical details</h2>
-  <p class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</p>
-  <h2 class="sec">Coverage &amp; cadence</h2>
-  <p class="abt">{ROLES_NOTE}</p>
-  <p class="abt"><b>Coverage philosophy.</b> {W4_COVERAGE} The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</p>
-  <p class="abt"><b>Cadence.</b> Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</p>
-  <h2 class="sec">Frequently asked</h2>
+</div><div><h3 class="m-h">Frequently asked</h3>
   <div class="faq">
     <details class="faqi"><summary>How often does it update?</summary>Once each morning, rebuilt automatically. Most updates are a day or two old; FDA device authorisations reflect the agency’s ~30-day publishing lag.</details>
     <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</details>
@@ -7047,22 +7234,30 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <details class="faqi"><summary>Does it use AI to write or interpret the feed?</summary>No. No language model writes summaries, scores impact, or interprets any item. Classification, ranking, dating and every count come from transparent rules with no model, so the same inputs reproduce the same output.</details>
     <details class="faqi"><summary>A source I expected is missing — why?</summary>Coverage is deliberately curated for regulatory, clinical and reimbursement relevance, not volume, and medtech and pharma vendor press releases are excluded. Suggestions are welcome via the repository.</details>
   </div>
-</div>"""
-    about_body = f"""<div class="col">
-<h1 class="ptitle">About</h1>
-  <h2 class="sec nomt">What this is</h2>
+</div>
+</div></div>"""))
+    methods_body = ('<div class="pg"><h1 class="ptitle">Methods</h1><div class="withtoc">'
+                    + toc_html([(a, l, l) for a, l, _t in METHODS_SECTIONS]) + f'<div class="tocmain">{methods_main}</div></div></div>')
+    _AB = {k: (l, t) for k, l, t in ABOUT_SECTIONS}
+    about_body = ('<div class="pg"><h1 class="ptitle">About</h1>'
+                  + section_html("purpose", _AB["purpose"][0], _AB["purpose"][1], f"""<div class="grid g2"><div>
   <p class="abt">{W1_WHAT}</p>
   <p class="abt">{ROLES_NOTE}</p>
-  <p class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</p>
-  <p class="abt scope">Scope: healthcare AI evidence, regulation, reimbursement and market signals — not a general AI news feed, investment advice or predictive analytics.</p>
-  <h2 class="sec">Who it’s for</h2>
-  <p class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</p>
-  <h2 class="sec">How it stays credible</h2>
-  <p class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <a class="lnk" href="methods.html">Full methodology →</a></p>
-  <h2 class="sec">Contact &amp; source</h2>
-  <p class="abt">Maintained by {html.escape(MAINTAINER)}.</p>
+  <p class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</p></div>
+  <div><h3>Scope</h3><p class="abt"><b>It is:</b> healthcare AI evidence, regulation, reimbursement and market signals.</p>
+  <p class="abt"><b>It is not:</b> a general AI news feed, investment advice or predictive analytics.</p></div></div>""")
+                  + section_html("audience", _AB["audience"][0], _AB["audience"][1], """<p class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</p>
+  <div class="grid g3 cards"><div class="card3"><h3>HTA and HEOR</h3><p>Clinical studies, economic endpoints and HTA recommendations detected in monitored sources.</p></div>
+  <div class="card3"><h3>Regulatory science</h3><p>Authorisations, guidance and consultations from regulators.</p></div>
+  <div class="card3"><h3>Market access</h3><p>Coverage, payment and procurement developments from payers and health systems.</p></div></div>""")
+                  + section_html("principles", _AB["principles"][0], _AB["principles"][1], """<div class="grid g2">
+  <p class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as \u201cdate unknown.\u201d</p>
+  <p class="abt">No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <a class="lnk" href="methods.html">Full methodology \u2192</a></p></div>""")
+                  + section_html("maintained", _AB["maintained"][0], _AB["maintained"][1], f"""<div class="grid g2"><div><h3>Contact</h3>
   <p class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. Representative examples are shown; the full source list and query strings are maintained privately. See <a href="coverage.html">source coverage</a> for depth per jurisdiction.</p>
-</div>"""
+</div>
+  <div><h3>How to cite</h3><p class="abt">Use the cite-as line at the foot of this page: it names the daily build and the taxonomy version. <a href="#cite">Go to the citation</a></p></div></div>""")
+                  + '</div>')
     bodies = {"overview": overview or '<div class="dnote">The Briefing populates on the next build.</div>',
               "feed": evidence_body, "analysis": analysis_body, "sources": methods_body, "about": about_body}
     bodies = {k: number_figures(v, FIG_PREFIX[k]) for k, v in bodies.items()}
@@ -7075,6 +7270,10 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     for tab, fn, _l in SITE_PAGES[1:]:                     # a tab name opens the top of its page
         old_anchors.update({a: fn for a in (tab, "view-" + tab)})
     old_anchors.update({"evidence": "evidence.html", "methods": "methods.html", "coverage": "coverage.html"})
+    old_anchors.update({a: (t if ".html" in t else f"analysis.html#{t}") for a, t in ANCHOR_ALIASES.items()})
+    alias_js = ("(function(){var A=" + json.dumps(ANCHOR_ALIASES, sort_keys=True) + ";"
+                "var h=decodeURIComponent(location.hash.slice(1));"
+                "if(h&&A[h])location.replace(A[h].indexOf('.html')>0?A[h]:'#'+A[h]);})();")
     redirect_js = ("(function(){var M=" + json.dumps(old_anchors, sort_keys=True) + ";var s=location.search,"
                    "h=decodeURIComponent(location.hash.slice(1));"
                    "if(/[?&](topic|q|layer)=/.test(s)){location.replace('evidence.html'+s);return;}"
@@ -7084,9 +7283,10 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     nav = lambda cur: "\n".join(
         f'  <a class="tab{" on" if tab == cur else ""}" href="{fn}" data-tab="{tab}"'
         + (' aria-current="page"' if tab == cur else "") + f'>{lbl}'
-        + (f' <span class="tabcount">{units_html(_e_all, len(items), "tabitems")}</span>' if tab == "feed" else "")
+        + (f' <span class="tabcount">({_e_all})</span>' if tab == "feed" else "")
         + '</a>'
         for tab, fn, lbl in SITE_PAGES)
+    footnav = '<span class="fdot">&#160;\u00b7&#160;</span>'.join(f'<a href="{fn}">{lbl}</a>' for _t, fn, lbl in SITE_PAGES)
     data_js = (f"const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};"
                f"const BADGE={json.dumps(BADGE_LABEL)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
                f"const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};"
@@ -7095,7 +7295,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     for tab, fn, lbl in SITE_PAGES:
         title = _title if tab == "overview" else f"{lbl} \u2014 AI in Health Evidence Monitor"
         url = _base + ("" if tab == "overview" else fn)
-        head_js = f"<script>{redirect_js}</script>\n" if tab == "overview" else ""
+        head_js = (f"<script>{redirect_js}</script>\n" if tab == "overview" else
+                   f"<script>{alias_js}</script>\n" if tab == "analysis" else "")
         page_js = (data_js + JS if tab == "feed" else "") + COMMON_JS + FRESHNESS_JS
         (DOCS / fn).write_text(f"""<!DOCTYPE html>
 <html lang="en"><head>
@@ -7134,8 +7335,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 </main>
 
 <footer class="pagefoot">
-  <p class="cite">{html.escape(cite_as)}</p>
-  <p><a href="methods.html">Methods</a><span class="fdot">&#160;·&#160;</span><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
+  <p class="cite" id="cite">{html.escape(cite_as)}</p>
+  <nav class="footnav" aria-label="Pages">{footnav}</nav>
+  <p><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
   <details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details>
 </footer>
 </div>
@@ -7951,7 +8153,8 @@ def main():
 
     _cov_rows, _cov_summary = write_coverage(cfg, health, history, now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                              now.strftime("%d %b %Y %H:%M UTC"))
-    home_html, analysis_extra = overview_html(items, cov_pub, o, history, take, cov_summary=_cov_summary, health=health)
+    home_html, analysis_extra = overview_html(items, cov_pub, o, history, take, cov_summary=_cov_summary, health=health,
+                                              built_at=now)
     render(items, cfg["hubs"], dead, now.strftime("%d %b %Y %H:%M UTC"),
            home_html, coverage_public_html(cov_pub), trends_html(items, history),
            health=health, o=o, history=history, show_coverage=have_cov,
@@ -7960,7 +8163,7 @@ def main():
     write_rss(items)
     write_fonts()
     write_topic_feeds(items)
-    write_manifest(items, health, feed_log=_s)
+    write_manifest(items, health, feed_log=_s, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_export(items)   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
 
     # ---- post-build validation (deterministic, non-blocking) ----------------------------------

@@ -1,5 +1,47 @@
 # Changelog
 
+## 2026-12-16 (page restructure)
+
+Display only: no data, count, rule or ranking changes.
+
+- Tab order: Briefing · Analysis · Evidence · Methods · About, in the tabs and the footer on every page. The tab
+  reads "Evidence (N)", N = developments; the developments · items pair stays on the page. Old
+  addresses and Analysis anchors still work (`#an-landscape` opens Overview, `#an-reliability` opens Methods → Build
+  health).
+- Every page uses labelled sections: a small caps label above a plain heading, with no section numbers. On Briefing
+  and Analysis, a one-line question sits under each heading. Pages are about 1100 px wide, with paired items in two
+  or three columns; below 900 px everything stacks in the same reading order.
+- Analysis and Methods have an "On this page" side list that follows the scroll. Below 900 px it becomes a row of
+  jump links under the page title.
+- Briefing: a dateline with the build time (the same time as the header and `build.json`), the title "AI in healthcare today: evidence, regulation, HTA and coverage" and sections At a
+  glance · Featured · Domains · Latest. Featured shows up to three slots side by side with one rule line beneath.
+  Figure B1 splits into other domains (left) and decision-related domains (right). Latest developments are in two
+  columns with a "Browse all N developments in Evidence" link. A bottom band holds About this briefing,
+  Reliability and Data, replacing the side column. The key figures read "regulatory decisions detected" and "HTA
+  recommendations detected".
+- Analysis has nine figures in five sections:
+  - Overview: A1.
+  - Evidence generation: A2 study design, with the economic-endpoint line and a reconciliation note, and A3 clinical
+    areas.
+  - Institutional assessment: A4 regulators, A5 HTA bodies and the A6 table (activity, regulatory decisions, HTA
+    recommendations, coverage or payment, proposals, adoption / procurement, and a source-coverage row).
+  - Routes to adoption: A7 payers, health systems and pathways, and A8 regions and top countries.
+  - Over time: A9 trending terms and a 30-build stacked chart of items per build by domain.
+- Removed from Analysis: the formal-decision tiles, the "HTA & value evidence" tile and the "Compared with recent
+  builds" lines (▲▼ stay in A1). Trend lines read "{term}: {n} mentions | baseline {b} | {+x%}". Build health and
+  source status moved to Methods (M1, M2).
+- Evidence: Search and filter · Results ("N developments match") · Follow (topic streams in three columns). Results
+  are catalogue rows: date, source and label on the left; title and description on the right. A download line closes
+  the page. The snapshot line is gone.
+- Methods: Reliability (three cards), Pipeline (five steps), Rules (classification | ranking), Build health (M1 | M2)
+  and Limitations (limitations | FAQ). About: Purpose, Audience (three cards), Principles and Maintained by.
+- Validator:
+  - New R08: the A2 study-design count must reconcile with the A1 clinical evidence count, with the matching
+    footnote.
+  - P01 now also checks tab order, one `h1` per page and no numbered section headings.
+  - R01 checks the Evidence tab count against the developments; new R09 checks that the Briefing dateline matches
+    the build time in the header.
+
 ## 2026-12-16 (consistency pass)
 
 - Counting units: every count by domain or category (Evidence domain chips and the tab label, topic library, the

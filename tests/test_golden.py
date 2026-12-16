@@ -1102,8 +1102,7 @@ def test_overtime_section():
 
 
 def test_formal_decision_tiles_count_materiality_not_stage():
-    # the Formal decisions tiles and the decision-related activity table count what an item reports
-    # (materiality), and zeros are shown as they are
+    # the A6 table counts what an item reports (materiality), and zeros are shown as they are
     items, o = _pipeline()
     from collections import Counter
     import html
@@ -1113,12 +1112,10 @@ def test_formal_decision_tiles_count_materiality_not_stage():
         act, mats = o["decision_activity"][k]
         assert act == o["layers"][k] and sum(mats.values()) == act
     home, analysis = build.overview_html(items, None, o, [], "")
-    for k, label in build.DECISION_COUNTS:                # 2026-12-16: Figure 5 uses the short column labels
-        assert html.escape(build.DECISION_COUNT_SHORT[k]) in analysis
-    for k in build.FORMAL_DECISIONS:
-        lbl = dict(build.DECISION_COUNTS)[k]
-        assert f'<div class="tl">{lbl}</div><div class="tv">{o["materiality"].get(k, 0)}</div>' in analysis
-    assert "Decision-related activity" in analysis and "<td>0</td>" in analysis
+    for _k, lbl in build.A6_COLS:                          # A6 columns; the formal-decision tiles are gone
+        assert f'<th scope="col">{html.escape(lbl)}</th>' in analysis
+    assert '<div class="tl">' not in analysis and "<td>0</td>" in analysis
+    assert "Activity, formal decisions and source coverage" in analysis
     for name, _hint, ks in build.DIMENSIONS:              # stages grouped into the three dimensions + market context
         assert html.escape(name) in home and html.escape(name) in analysis
     assert sorted(k for _n, _h, ks in build.DIMENSIONS for k in ks) == sorted(build.LAYERS)
@@ -2844,7 +2841,7 @@ def test_classification_scope_note_on_every_count_view():
     finally:
         build.DOCS = orig
     assert page.count(build.html.escape(build.CAVEAT_LINE)) == 3      # Briefing + Evidence + Analysis
-    an = page.split('id="view-analysis"', 1)[1].split('id="view-sources"', 1)[0]
+    an = page.split('id="view-analysis"', 1)[1].split('id="view-feed"', 1)[0]
     assert an.count(build.html.escape(build.CAVEAT_LINE)) == 1 and build.CLASSIFICATION_NOTE not in an
 
 
@@ -3144,7 +3141,8 @@ def test_featured_slots_render_with_their_rule_and_no_filler():
     home, _a = build.overview_html(items, None, o, [], "")
     flags = _re.findall(r'<span class="art-flag">([^<]+)</span>', home)
     assert flags == [_html_escape("Featured \u00b7 " + x["label"]) for x in build.featured_slots(o)]
-    assert len(flags) >= 1 and home.count("<b>Why featured:</b>") == len(flags)
+    assert len(flags) >= 1 and "Why featured" not in home
+    assert home.count(f'<p class="rule-l">{_html_escape(build.FEATURED_RULE_LINE)}</p>') == 1
 
 
 def test_mut_h04_judges_the_featured_slots():
@@ -3278,12 +3276,12 @@ def test_figures_are_numbered_in_order_per_view_with_a_data_note():
     items, o = _pipeline()
     home, analysis = build.overview_html(items, None, o, [], "")
     page = _render_page(overview=home, analysis_extra=analysis)
-    hm = page.split('id="view-overview"', 1)[1].split('id="view-feed"', 1)[0]
+    hm = page.split('id="view-overview"', 1)[1].split('id="view-analysis"', 1)[0]
     assert _re.findall(r'<span class="fig-n">Figure (B\d+)\.</span>', hm) == ["B1"]
     assert "Developments by domain, " in home and "<b>Data note.</b>" in home
-    an = page.split('id="view-analysis"', 1)[1].split('id="view-sources"', 1)[0]
+    an = page.split('id="view-analysis"', 1)[1].split('id="view-feed"', 1)[0]
     nums = [int(n) for n in _re.findall(r'<span class="fig-n">Figure A(\d+)\.</span>', an)]
-    assert nums == list(range(1, len(nums) + 1)) and len(nums) >= 10, nums
+    assert nums == list(range(1, 10)), nums                          # nine Analysis figures, A1-A9
     assert build.FIG_NUM not in page
     assert an.count("<figure") == an.count("<b>Data note.</b>")      # every figure carries a data note
     # Figure 1 counts events, decision domains in burgundy, the others grey
@@ -3307,10 +3305,11 @@ def test_cite_as_line_masthead_tabs_and_footer():
     for w in ("Methods", "Coverage", "RSS", "CSV", "JSON", "GitHub", "MIT licence", "No tracking", "Disclaimer"):
         assert w in foot, w
     about = page.split('id="view-about"', 1)[1].split("</main>", 1)[0]
-    assert "Maintained by Archita Sarmah, PhD." in about and "Cite as: Sarmah A." not in about   # footer only
+    assert '<p class="sec-l">Maintained by</p><h2 class="sec-h">Archita Sarmah, PhD</h2>' in about
+    assert "Cite as: Sarmah A." not in about and 'href="#cite"' in about                    # footer only
     assert page.count("Cite as: Sarmah A.") == len(build.SITE_PAGES)                             # once per page
     tabs = _re.findall(r'<a class="tab[^"]*" href="([a-z]+\.html)" data-tab="(\w+)"[^>]*>([A-Za-z]+)', page)
-    assert [(t, l) for _f, t, l in tabs[:5]] == [("overview", "Briefing"), ("feed", "Evidence"), ("analysis", "Analysis"),
+    assert [(t, l) for _f, t, l in tabs[:5]] == [("overview", "Briefing"), ("analysis", "Analysis"), ("feed", "Evidence"),
                                                  ("sources", "Methods"), ("about", "About")]
     assert [f for f, _t, _l in tabs[:5]] == [fn for _t, fn, _l in build.SITE_PAGES]
     assert "AI in Health" in page.split('<header class="mh">', 1)[1] and "Evidence Monitor" in page
@@ -4207,7 +4206,7 @@ def test_coverage_jurisdiction_comes_from_the_source_entry_not_its_name():
     src = (_ROOT / "build.py").read_text(encoding="utf-8")
     for name in ("MHRA — device & drug safety", "Digital therapeutics & DiGA", "AI-enabled device clearances",
                  "Additional European HTA", "LATAM — HTA", "US commercial payer", "APAC AI device",
-                 "Digital-health reimbursement programmes", "AI health funding", "Regulatory science"):
+                 "Digital-health reimbursement programmes", "AI health funding", "Regulatory science & AI policy"):
         assert name not in src, name
     cfg = {"settings": {"lookback_days": 10},
            "rss": [{"name": "Totally renamed feed", "url": "https://x.example/f", "layer": "regulation",
@@ -4612,7 +4611,7 @@ def test_readme_states_no_fixed_jurisdiction_count_and_points_to_coverage():
 
 def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
     page = _render_page(n_jurisdictions=18)
-    trust = page[page.index('id="trust"'):page.index("Privacy &amp; technical details")]
+    trust = page.split('id="trust"', 1)[1].split("</section>", 1)[0]
     for want in ("titles and metadata", "don’t mention AI", "other terminology", "local languages",
                  "databases, payer bulletins or procurement notices"):
         assert want in trust, want
@@ -5113,11 +5112,14 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     # rendered: one grouped row that opens the group in Evidence (data-term) and links to the rule itself
     o = build.overview_stats(items)
     home, _ = build.overview_html(items, None, o, [], "")
-    # 2026-12-16: "Latest developments" = the featured entry, then the top updates without the featured document
-    top = home.split('<h2 class="sec">Latest developments</h2>', 1)[1].split('<aside', 1)[0]
+    # "Latest developments": the top updates without the featured documents (those sit under Featured)
+    top = home.split('id="b-latest"', 1)[1].split('<section class="band"', 1)[0]
+    feat = home.split('id="b-featured"', 1)[1].split('id="b-domains"', 1)[0]
     _feat_docs = {build.doc_key(x["item"]) for x in build.featured_slots(o)}
     _n_top = sum(1 for e in ents if build.doc_key(e["lead"]) not in _feat_docs)
-    assert top.count('<article class="art lead">') == len(_feat_docs) and top.count('<article class="art">') == _n_top
+    assert top.count('<article class="art lead">') == 0 and top.count('<article class="art">') == _n_top
+    assert feat.count('<article class="art lead">') == len(_feat_docs)
+    top = feat + top
     assert "payment decisions for 4 AI technologies" in top and "Tech0 AI System" not in top
     assert 'class="tbgroup" data-term="CMS CY2027 OPPS final rule:"' in top and f'href="{_K_DOC}"' in top
     assert 'href="evidence.html?q=CMS%20CY2027%20OPPS%20final%20rule%3A" class="tbgroup"' in top   # opens the group
@@ -5168,7 +5170,7 @@ def test_front_page_penalises_items_published_more_than_14_days_ago_only_on_the_
     assert "Evidence" in sec and "unchanged" in sec
     items = _k_items(today)
     home, _ = build.overview_html(items, None, build.overview_stats(items), [], "")
-    assert '<a class="lnk" href="methods.html#ranking">How ranking works' in home
+    assert '<a href="methods.html#ranking">How ranking works</a></p>' in home.split('class="browse"', 1)[1]
 
 
 def test_rss_feeds_apply_the_front_page_rules():
@@ -5223,13 +5225,13 @@ def test_positioning_is_research_framed_without_commercial_wording():
     page = _render_page()
     # 2026-12-16: the masthead carries the wordmark only; the lead sentence is the Briefing's "About this briefing"
     _it, _o = _pipeline()
-    side = build.overview_html(_it, None, _o, [], "")[0].split('<aside class="side"', 1)[1].split("</aside>", 1)[0]
-    assert lead in side
+    band = build.overview_html(_it, None, _o, [], "")[0].split('<section class="band"', 1)[1].split("</section>", 1)[0]
+    assert lead in band
     assert "AI in Health" in page.split('<header class="mh">', 1)[1].split("</header>", 1)[0]
     for prop in ('name="description"', 'property="og:description"'):
         m = _re.search(r"<meta " + prop + r' content="([^"]*)"', page)
         assert m and m.group(1).startswith(lead), (prop, m and m.group(1))
-    sec = page.split("Who it’s for</h2>", 1)[1].split('<h2 class="sec">', 1)[0]
+    sec = page.split("Who it is for</h2>", 1)[1].split("</section>", 1)[0]
     assert who in sec
     saved = build.DOCS
     build.DOCS = Path(tempfile.mkdtemp())
@@ -5265,7 +5267,7 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     # site, README, SOURCES, TAXONOMY and RSS share one wording (W1-W5, stored once in build.py)
     import html as _h
     import re as _re
-    w = {"W1": build.W1_WHAT, "W2a": build.W2_TITLE, "W2b": build.W2_NOTE, "W3": build.W3_JOURNEY,
+    w = {"W1": build.W1_WHAT, "W3": build.W3_JOURNEY,
          "W3n": build.W3_NOTE, "W4": build.W4_COVERAGE, "roles": build.ROLES_NOTE,
          "performance": build.PERFORMANCE_NOTE, "heor-placement": build.HEOR_PLACEMENT_NOTE,
          "regulatory": build.LAYER_NAV["regulation"][1], "heor": build.LAYER_NAV["heor"][1]}
@@ -5283,7 +5285,7 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     for perf in ("<h3>Classification accuracy</h3>", "<h3>Decision identification (materiality)</h3>",
                  "<h3>Source coverage</h3>", "recall measurement is exploratory"):
         assert perf in page, perf
-    assert "Evidence to decisions" in page                            # Analysis panel heading
+    assert not hasattr(build, "W2_TITLE") and not hasattr(build, "coverage_context")   # the tiles are gone
     for name, _hint, ks in build.DIMENSIONS:                           # Browse by stage uses the same dimensions
         assert (name, list(ks)) in build.LAYER_GROUPS
     assert [g for g, _k in build.LAYER_GROUPS] == [n for n, _h, _k in build.DIMENSIONS]
@@ -5348,9 +5350,7 @@ def test_home_snapshot_line_shows_the_relevance_mix_from_the_facet():
         if c.get(full):
             want.append(f"{c[full]} {short}")
     assert mix == " · ".join(want) and mix.startswith(f"{c['Direct clinical']} direct clinical")
-    page = _render_full_page()
-    strip = page.split('<div class="activestrip">', 1)[1].split("</div>", 1)[0]
-    assert "direct clinical" in strip
+    assert 'class="activestrip"' not in _render_full_page()
 
 
 def test_methodology_states_fresh_sample_accuracy_from_the_precision_data():
@@ -5367,9 +5367,12 @@ def test_methodology_states_fresh_sample_accuracy_from_the_precision_data():
             f"({100*lo:.0f}–{100*hi:.0f}%), sample of {date}.")
     assert build.fresh_accuracy_line() == want
     page = _render_page()
-    meth = page.split('id="trust-how"', 1)[1].split("How the monitor is built", 1)[0]
-    # 2026-12-16: "How far to trust it": the first of three dimensions, under its own heading
-    assert "<h3>Classification accuracy</h3>" + want.replace("Classification accuracy is checked", "Checked", 1) in meth
+    meth = page.split('id="trust-how"', 1)[1].split('id="pipeline"', 1)[0]
+    # "How far to trust it": the first of three cards, with the 95% CI, n and the sample date
+    st = build.fresh_accuracy_stats()
+    assert st == {"pct": round(100 * k / n), "lo": round(100 * lo), "hi": round(100 * hi), "n": n, "date": date}
+    assert (f"<h3>Classification accuracy</h3><p>{st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%), n = {n}, "
+            f"sample of {date}. Checked against human-reviewed samples.") in meth
     assert "precision_report.md" in meth
     # the report states the same figures
     rep = (_ROOT / "precision_report.md").read_text(encoding="utf-8")
@@ -5424,6 +5427,7 @@ def _k3_history(today_layers, today_trend_layers, today_terms, today_trend_terms
 
 
 def test_backfill_items_are_left_out_of_trend_comparisons():
+    import re as _re
     # K3: ▲/▼ deltas, "highest in N builds", the Key-insights mover, trending terms and the Evidence category
     # deltas compare the build WITHOUT its backfill items; the displayed counts still include them
     build.private_put = lambda *a, **k: True
@@ -5445,11 +5449,11 @@ def test_backfill_items_are_left_out_of_trend_comparisons():
     # control: with nothing marked backfill the comparisons fire
     home, analysis, trends, page = views(full, {"agent": 10})
     assert "▲8" in analysis and "highest in 9 builds" in analysis
-    assert "<b>AI research</b>: 10 items vs 2.0 per build over the previous 7 builds" in analysis
+    assert "per build over the previous" not in analysis                # no "compared with recent builds" lines
     assert 'data-term="agent"' not in home and "AI agent" in trends     # 2026-12-16: trend chips live on Analysis
     # with 8 backfill items the build compares as 2 research items and 2 'agent' mentions: no change
     home, analysis, trends, page = views(fresh, {"agent": 0})
-    assert "▲" not in analysis and "highest in" not in analysis and "activity increased" not in analysis
+    assert not _re.search(r"▲\d", analysis) and "highest in" not in analysis and "activity increased" not in analysis
     assert 'data-term="agent"' not in home and "AI agent" not in trends
     assert 'data-events="10">10' in analysis                                  # the count shown is unchanged
 
@@ -5542,7 +5546,9 @@ def test_body_roles_split_hta_from_payer_with_a_per_item_rule():
     assert build.body_display_role(bc, "NICE") == "payer or health system"
     items, o = _pipeline()
     home, analysis = build.overview_html(items, None, o, [], "")
-    assert "HTA bodies" in analysis and "Payers &amp; health systems" in analysis and "HTA &amp; payers" not in analysis
+    assert "</span> HTA bodies</figcaption>" in analysis and "HTA &amp; payers" not in analysis
+    assert "</span> Payers, health systems and pathways</figcaption>" in analysis
+    assert '<div class="subh">Payers and health systems</div>' in analysis
     page = _render_full_page()
     assert ">HTA body or payer</option>" in page or 'value="HTA / payer"' not in page
     for old in ("HTA / payer body", "HTA/payer body"):
@@ -5779,9 +5785,10 @@ def test_analysis_wording_for_endpoints_geography_and_scope():
     items, o = _pipeline()
     home, analysis = build.overview_html(items, None, o, [], "")
     both = home + analysis
-    assert '<div class="tl">Economic-endpoint trials</div>' in both
-    assert f'<div class="tsub">{len(o["econ"])} of {len(o["trials"])} registered AI trials in this build</div>' in both
-    assert "A registered endpoint is not a published economic evaluation." in both
+    a2 = analysis.split("Clinical evidence by study design", 1)[1].split("</figure>", 1)[0]
+    assert (f'<p class="econ"><b>Economic-endpoint trials:</b> {len(o["econ"])} of {len(o["trials"])} registered AI '
+            "trials in this build. A registered endpoint is not a published economic evaluation.</p>") in a2
+    assert "HTA &amp; value evidence" not in both and '<div class="tl">' not in both
     assert ("Developments detected in monitored sources (items in small text where they differ), not the level "
             "of AI development or adoption.") in both
     assert "Registered AI trials with an economic endpoint: " not in both
@@ -5802,7 +5809,7 @@ def test_key_insight_term_needs_the_trending_floor():
     assert "<b>scribe</b>:" not in home(0, 5)            # no baseline: below the floor, no insight
     assert "<b>scribe</b>:" not in home(1, 2)            # fewer than 3 mentions
     h = home(1, 6)
-    assert '<b>scribe</b>: 6 mentions vs baseline 1.0 per build <span class="tpct">(+500%)</span>' in h
+    assert build.trend_line("scribe", 6, 1.0) in h.split("Trending terms", 1)[1]
 
 
 def test_generic_conference_supplement_headers_are_dropped():
@@ -5842,37 +5849,9 @@ def test_body_counts_are_events_with_items_in_brackets():
     home, analysis = build.overview_html(items, None, o, [], "")
     assert 'MHRA</abbr></div>' in analysis and '>3<span class="tpi"> \u00b7 8 items</span></div>' in analysis
     assert build.body_count_text(o, "MHRA") == "3 events, 8 items"
-    saved = build.DOCS
-    build.DOCS = Path(tempfile.mkdtemp())
-    try:
-        build.render(items, [], [], "15 Dec 2026 07:00 UTC", health={"contributing": 1, "expected": 1, "failed": []},
-                     o=o)
-        page = build.read_rendered_pages()
-    finally:
-        build.DOCS = saved
-    assert "<b>MHRA</b> was the most active regulator (3 events, 8 items)" in page
     # the MHRA cluster alone is one event
     one = build.assign_event_clusters(_ev_items(_MHRA_EVENT))
     assert dict(build._body_role_counts(one, events=True)["regulator"])["MHRA"] == 1
-
-
-def test_body_above_norm_compares_events_with_event_history_only():
-    items = _mhra_body_items()
-    o = build.overview_stats(items)
-
-    def home(prior_rows):
-        today = {"date": "2026-12-15", "total": 8, "layers": {}, "terms": {}, "bodies": {"MHRA": 8},
-                 "body_events": {"MHRA": 3}}
-        return build.overview_html(items, None, o, prior_rows + [today], "")[1]   # 2026-12-16: on Analysis
-    # 28 builds of ITEM counts only: never compared with today's event count -> no insight
-    item_only = [{"date": f"2026-11-{d:02d}", "total": 2, "layers": {}, "terms": {}, "bodies": {"MHRA": 0}}
-                 for d in range(1, 29)]
-    assert "<b>MHRA</b>: 3 developments" not in home(item_only)
-    # fewer than 7 builds of event history: still suppressed
-    ev = [dict(r, body_events={"MHRA": 0}) for r in item_only]
-    assert "<b>MHRA</b>: 3 developments" not in home(item_only[:22] + ev[22:])
-    # 7+ builds of event history: events vs events
-    assert "<b>MHRA</b>: 3 developments vs 0.0 per build over the previous 7 builds" in home(item_only[:21] + ev[21:])
 
 
 def test_validator_checks_body_event_counts():
@@ -6328,11 +6307,11 @@ def test_figure5_highlights_only_nonzero_formal_cells_body_bars_grey_and_header_
     import re as _re
     items, o = _pipeline()
     home, analysis = build.overview_html(items, None, o, [], "")
-    tab = analysis.split("Decision-related activity", 1)[1].split("</table>", 1)[0]
-    assert 'class="dtab dtab-fit"' in tab
+    tab = analysis.split("Activity, formal decisions and source coverage", 1)[1].split("</table>", 1)[0]
+    assert 'class="dtab dtab-fit a6"' in tab
     for v in _re.findall(r'<td class="fd">(\d+)</td>', tab):
         assert int(v) > 0
-    formal = [k for k, _l in build.DECISION_COUNTS if k in build.FORMAL_DECISIONS]
+    formal = [k for k, _l in build.A6_COLS if k in build.FORMAL_DECISIONS]
     n_formal_nonzero = sum(1 for k in build.DECISION_STAGES if k in o["decision_activity"]
                            for m in formal if o["decision_activity"][k][1].get(m, 0))
     assert tab.count('class="fd"') == n_formal_nonzero
@@ -6383,11 +6362,11 @@ def _render_site(health=_SITE_HEALTH, cov=_SITE_COV):
 def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_footer():
     import re as _re
     items, o, pages, joined = _render_site()
-    assert [fn for _t, fn, _l in build.SITE_PAGES] == ["index.html", "evidence.html", "analysis.html", "methods.html",
+    assert [fn for _t, fn, _l in build.SITE_PAGES] == ["index.html", "analysis.html", "evidence.html", "methods.html",
                                                        "about.html"]
-    own = {"index.html": "Latest developments", "evidence.html": "rule-classified items",
-           "analysis.html": "Current evidence landscape", "methods.html": "How the monitor is built",
-           "about.html": "Who it’s for"}
+    own = {"index.html": "Latest developments", "evidence.html": "Topic streams",
+           "analysis.html": "Study design and clinical areas", "methods.html": "How far to trust it",
+           "about.html": "How it stays credible"}
     for tab, fn, lbl in build.SITE_PAGES:
         pg = pages[fn]
         assert _re.findall(r'id="view-(\w+)" class="view', pg) == [tab], fn          # only its own view
@@ -6453,23 +6432,29 @@ def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history(
     assert "not_stated" in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
 
-def test_formal_decision_tiles_say_detected_in_monitored_sources_with_coverage_context():
+def test_a6_source_coverage_row_counts_official_feeds_per_formal_decision_column():
     # one denominator: the jurisdictions coverage_jurisdiction_count counts (US / UK sub-rows once, no global row,
     # at least one source): us, uk, de, jp = 4
+    import re as _re
     assert build.coverage_jurisdiction_count(_SITE_COV) == 4
-    assert build.coverage_context(_SITE_COV, "formal_hta_recommendation") == \
-        "HTA decisions monitored by official feed or database in 1 of 4 jurisdictions"     # global and feed only left out
-    assert build.coverage_context(_SITE_COV, "coverage_or_payment_change") == \
-        "Payer and coverage decisions monitored by official feed or database in 2 of 4 jurisdictions"   # us once, de
-    assert build.coverage_context(_SITE_COV, "formal_regulatory_decision") == \
-        ("Authorisations monitored by official feed or database in 1 of 4 jurisdictions; guidance and policy in 2 "
-         "of 4")
-    assert build.coverage_context(None, "formal_hta_recommendation") == ""
+    assert build.coverage_official_count(_SITE_COV, "hta") == 1          # global and feed only left out
+    assert build.coverage_official_count(_SITE_COV, "payer") == 2        # us once, de
+    assert build.coverage_official_count(_SITE_COV, "authorisations") == 1
     items, o = _pipeline()
     _home, analysis = build.overview_html(items, None, o, [], "", cov_summary=_SITE_COV)
-    fig = analysis.split(build.W2_TITLE, 1)[1].split("</figure>", 1)[0]
-    assert fig.count("detected in monitored sources") == 3 and fig.count('<a href="coverage.html">see coverage</a>') == 3
-    assert "HTA decisions monitored by official feed or database in 1 of 4 jurisdictions" in fig
+    fig = analysis.split("Activity, formal decisions and source coverage", 1)[1].split("</figure>", 1)[0]
+    row = fig.split('<tr class="covrow">', 1)[1].split("</tr>", 1)[0]
+    assert "Source coverage (official feed or database, of 4 jurisdictions)" in row
+    cells = _re.findall(r"<td(?: data-cov=\"(\w+)\")?>([^<]*)</td>", row)
+    assert [k for k, _v in cells] == [""] + [k if k in build.A6_COVERAGE else "" for k, _l in build.A6_COLS]
+    for k, v in cells:
+        assert v == (str(build.coverage_official_count(_SITE_COV, build.A6_COVERAGE[k])) if k else "\u2014"), (k, v)
+    assert '<p class="fig-note"><b>Data note.</b> ' + build.A6_ZERO_NOTE in fig
+    for want in ("Activity: developments by domain", "Formal decisions:", "Source coverage:"):   # the three concepts
+        assert want in fig.split("</figcaption>", 1)[1].split("<table", 1)[0], want
+    # without a coverage summary there is no coverage row
+    _home, bare = build.overview_html(items, None, o, [], "")
+    assert 'class="covrow"' not in bare
     for absent in ("No regulator activity", "No HTA body activity", "none today", "No HTA or value evidence"):
         assert absent not in analysis
 
@@ -6485,7 +6470,8 @@ def test_briefing_key_figure_strip_and_build_status_line():
     assert list(got) == [k for k, _l in build.KEY_FIGURES]
     assert want["developments"] == o["events_total"] and f'{len(items)} items' in kf
     assert want["formal_hta_recommendation"] == o["materiality"].get("formal_hta_recommendation", 0)
-    assert "formal regulatory decisions detected" in kf and "formal HTA recommendations detected" in kf
+    assert "<span class=\"kf-l\">regulatory decisions detected</span>" in kf
+    assert "<span class=\"kf-l\">HTA recommendations detected</span>" in kf
     assert home.index('<ul class="kf"') < home.index('<section class="kp"')                 # above the Key points
     assert 'href="#kf-def"' in kf and 'id="kf-def"' in home and build.DEVELOPMENTS_DEF in _html_unescape(home)
     assert ".kf-v{display:block;font:600 30px/1.1 var(--serif)" in build.CSS                  # serif numbers
@@ -6537,8 +6523,8 @@ def test_validator_checks_pages_key_figures_and_status_line():
     assert "P01_page_views" in run(joined.replace('<div id="view-about" class="view on">',
                                                   '<div id="view-about" class="view on"><div id="view-feed" class="view">'))
     # the cite-as line twice on one page
-    assert "P01_cite_once" in run(joined.replace("<h2 class=\"sec nomt\">What this is</h2>",
-                                                 "<p>Cite as: x</p><h2 class=\"sec nomt\">What this is</h2>"))
+    assert "P01_cite_once" in run(joined.replace('<h2 class="sec-h">What this is</h2>',
+                                                 '<p>Cite as: x</p><h2 class="sec-h">What this is</h2>'))
     # a key figure that disagrees with the data
     k = build.key_figures(items, o)[1]
     assert "R05_key_figure" in run(joined.replace(f'data-kf="clinical"><span class="kf-v">{k[2]}</span>',
@@ -6555,7 +6541,8 @@ def test_jurisdiction_denominator_is_the_same_on_every_page():
     items, o, pages, joined = _render_site()
     n = build.coverage_jurisdiction_count(_SITE_COV)
     an = _html_unescape(pages["analysis.html"])
-    dens = {int(x) for x in _re.findall(r"in \d+ of (\d+)(?: jurisdictions)?", an)}
+    dens = {int(x) for x in _re.findall(r"in \d+ of (\d+)(?: jurisdictions)?|official feed or database, of (\d+) "
+                                        r"jurisdictions", an) for x in x if x}
     assert dens == {n}, dens
     assert f"across {n} jurisdictions" in _html_unescape(pages["methods.html"])
     page, _docs, _rows, summary = _cov_write()
@@ -6626,7 +6613,7 @@ def test_counting_units_agree_on_every_page_for_every_domain():
                              flags=_re.S)
             assert _parse_units(_text(shown)) == want, (k, fn, "label")
     tab = _re.search(r'Evidence <span class="tabcount">(.*?)</span></a>', pages["index.html"]).group(1)
-    assert _parse_units(_text(tab)) == (o["events_total"], len(items))
+    assert tab == f'({o["events_total"]})'                    # the tab shows developments only: "Evidence (N)"
     for fn in ("evidence.html", "analysis.html", "methods.html", "about.html"):
         assert f'Evidence <span class="tabcount">{tab}</span></a>' in pages[fn], fn
     allc = _re.search(r'data-layer="all"[^>]*>All <span class="n">(.*?)</span></button>', pages["evidence.html"],
@@ -6688,34 +6675,53 @@ def test_figure_ids_are_page_prefixed_and_unique_site_wide():
 
 def test_trend_lines_lead_with_absolute_counts():
     line = build.trend_line("scribe", 6, 1.0)
-    assert line == '<b>scribe</b>: 6 mentions vs baseline 1.0 per build <span class="tpct">(+500%)</span>'
-    assert build.trend_line("scribe", 1, 2.0).endswith(
-        ': 1 mention vs baseline 2.0 per build <span class="tpct">(\u221250%)</span>')
+    sep = ' <span class="tsep">|</span> '
+    assert line == f'<b>scribe</b>: 6 mentions{sep}baseline 1.0{sep}<span class="tpct">+500%</span>'
+    assert build.trend_line("scribe", 1, 2.0).endswith(f': 1 mention{sep}baseline 2.0{sep}<span class="tpct">\u221250%</span>')
+    assert _text(line) == "scribe: 6 mentions | baseline 1.0 | +500%"
     assert ".tpct{font-size:.85em;color:var(--mute)}" in build.CSS                     # visually secondary
     src = (_ROOT / "build.py").read_text(encoding="utf-8")
     assert "mentions elevated" not in src and 'class="tmcard"' not in src
 
 
-def test_analysis_jump_links_point_to_sections_on_the_page():
+def _toc(page):
     import re as _re
+    nav = _re.search(r'<nav class="toc" aria-label="On this page"><p class="toc-h">On this page</p><ul>(.*?)</ul></nav>',
+                     page, _re.S).group(1)
+    out = []
+    for a, inner in _re.findall(r'<a (?:class="hs" )?href="#([\w-]+)">(.*?)</a>', nav):
+        m = _re.match(r'<span class="toc-f">([^<]+)</span><span class="toc-s">([^<]+)</span>$', inner)
+        out.append((a, m.group(1), m.group(2)) if m else (a, inner, inner))
+    return out
+
+
+def test_analysis_side_contents_point_to_sections_on_the_page():
     _items, _o, pages, _j = _render_site()
     an = pages["analysis.html"]
-    nav = _re.search(r'<nav class="jump" aria-label="On this page">(.*?)</nav>', an).group(1)
-    links = _re.findall(r'<a href="#([\w-]+)">([^<]+)</a>', nav)
-    labels = [l for _a, l in links]
-    assert labels == [l for a, l in build.ANALYSIS_JUMPS if f'id="{a}"' in an]
-    assert labels[:4] == ["Landscape", "Evidence", "Decisions", "Geography"] and "Reliability" in labels
-    for a, _l in links:
+    assert _toc(an) == [(a, l, sh) for a, l, _t, _q, sh in build.ANALYSIS_SECTIONS]
+    assert [l for _a, l, _s in _toc(an)] == ["Overview", "Evidence generation", "Institutional assessment",
+                                             "Routes to adoption", "Over time"]
+    assert [sh for _a, _l, sh in _toc(an)] == ["Overview", "Evidence generation", "Assessment", "Adoption", "Over time"]
+    for a, _l, _s in _toc(an):
         assert an.count(f'id="{a}"') == 1, a
-    assert an.index("<h1") < an.index('class="jump"') < an.index('id="an-landscape"')
-    assert [l for _a, l in build.ANALYSIS_JUMPS] == ["Landscape", "Evidence", "Decisions", "Geography", "Trends",
-                                                     "Reliability"]
+    assert an.index("<h1") < an.index('class="toc"') < an.index('id="an-overview"')
+    me = pages["methods.html"]
+    assert [(a, l) for a, l, _s in _toc(me)] == [(a, l) for a, l, _t in build.METHODS_SECTIONS]
+    assert [l for _a, l, _s in _toc(me)] == ["Reliability", "Pipeline", "Rules", "Build health", "Limitations"]
+    for fn in ("index.html", "evidence.html", "about.html"):
+        assert 'class="toc"' not in pages[fn], fn
+    # sticky at 900 px and wider; a jump-link row below; the active link follows the scroll
+    css = build.CSS
+    assert ".toc{position:sticky;" in css and "@media(max-width:899px)" in css
+    mob = css.split("@media(max-width:899px){", 1)[1]
+    assert ".toc{position:static;" in mob and ".toc a.hs .toc-s{display:inline}" in mob
+    assert ".toc a.on{" in css and "IntersectionObserver" in an and "aria-current','location'" in an
 
 
 def test_briefing_reliability_has_three_lines_linking_to_methods():
     import re as _re
     _items, _o, pages, _j = _render_site()
-    rel = _re.search(r'<h2 class="side-h">Reliability</h2><ul class="rel">(.*?)</ul>', pages["index.html"]).group(1)
+    rel = _re.search(r'<h2 class="band-h">Reliability</h2><ul class="rel">(.*?)</ul>', pages["index.html"]).group(1)
     rows = _re.findall(r'<li><a class="lnk" href="methods.html#trust-how">([^<]+)</a>: ([^<]+)</li>', rel)
     assert [k for k, _v in rows] == ["Classification accuracy", "Decision identification", "Source coverage"]
     acc = build.fresh_accuracy()
@@ -6735,8 +6741,318 @@ def test_each_page_has_one_h1_its_own_title_and_the_wordmark_is_not_a_heading():
         h1 = _re.findall(r"<h1[^>]*>(.*?)</h1>", pages[fn], _re.S)
         assert [_text(x) for x in h1] == [title], (fn, h1)
         assert '<p class="mh-word"><a href="index.html">' in pages[fn] and '<h1 class="mh-word"' not in pages[fn]
-    # the Evidence list cards (h3, rendered in the browser) sit under a heading of the level above
-    assert '<h2 class="vh">Items</h2>' in pages["evidence.html"].split('id="feed-list"', 1)[1][:200]
+    # the Evidence list cards (h3, rendered in the browser) sit under the results h2
+    ev = pages["evidence.html"]
+    assert ev.index('<h2 class="sec-h" id="res-h">') < ev.index('id="feed-list"')
+
+
+# ---- five-page restructure: tab order, labelled sections, nine Analysis figures, two-column grid --------------------
+def _sections(page):
+    import re as _re
+    return _re.findall(r'<section class="psec" id="([\w-]+)"><p class="sec-l">([^<]+)</p><h2 class="sec-h"[^>]*>'
+                       r'([^<]*)</h2>(?:<p class="sec-q">([^<]+)</p>)?', page.replace("</p>" + chr(10) + "  <h2", "</p><h2"))
+
+
+def test_tab_order_is_the_same_in_the_tabs_and_the_footer_on_every_page():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    want = [(fn, lbl) for _t, fn, lbl in build.SITE_PAGES]
+    assert [l for _f, l in want] == ["Briefing", "Analysis", "Evidence", "Methods", "About"]
+    for fn, pg in pages.items():
+        tabs = _re.findall(r'<a class="tab[^"]*" href="([a-z]+\.html)" data-tab="\w+"[^>]*>([A-Za-z]+)', pg)
+        assert tabs == want, (fn, tabs)
+        foot = _re.search(r'<nav class="footnav" aria-label="Pages">(.*?)</nav>', pg).group(1)
+        assert _re.findall(r'<a href="([a-z]+\.html)">([A-Za-z]+)</a>', foot) == want, fn
+
+
+def test_every_page_uses_labelled_sections_and_questions_only_on_briefing_and_analysis():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    secs = {fn: _sections(pg) for fn, pg in pages.items()}
+    assert [(i, l, t, q) for i, l, t, q in secs["index.html"]] == list(build.BRIEFING_SECTIONS)
+    assert [(i, l, t, q) for i, l, t, q in secs["analysis.html"]] == [x[:4] for x in build.ANALYSIS_SECTIONS]
+    assert [(i, l, t) for i, l, t, _q in secs["methods.html"]] == list(build.METHODS_SECTIONS)
+    assert [(i, l, t) for i, l, t, _q in secs["about.html"]] == list(build.ABOUT_SECTIONS)
+    assert [(i, l) for i, l, _t, _q in secs["evidence.html"]] == [(i, l) for i, l, _t in build.EVIDENCE_SECTIONS]
+    for fn, pg in pages.items():
+        assert pg.count('<section class="psec"') == len(secs[fn]), fn          # every section has the label + h2
+        has_q = any(q for _i, _l, _t, q in secs[fn])
+        assert has_q == (fn in ("index.html", "analysis.html")), fn
+        assert not _re.search(r'<p class="sec-l">\s*\d', pg) and not _re.search(r"<h2[^>]*>\s*\d+[.)]\s", pg), fn
+    css = build.CSS
+    assert ".sec-l{font:600 12px/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-ink)" in css
+    assert ".sec-q{font:italic" in css and ".sec-h{font:600 24px/1.3 var(--serif)" in css
+
+
+def test_layout_grid_two_columns_stacking_below_900px_in_reading_order():
+    css = build.CSS
+    assert ".wrap{max-width:1100px;" in css
+    assert ".grid{display:grid;gap:24px;align-items:start}" in css
+    assert ".grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}" in css
+    assert ".grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}" in css
+    mob = css.split("@media(max-width:899px){", 1)[1].split("\n}", 1)[0]
+    assert ".grid.g2,.grid.g3,.grid.g2.bhg,.hbars,.tpc-lib,.steps5{grid-template-columns:minmax(0,1fr)}" in mob
+    import re as _re
+    for bad in (r"(?<![\w-])order:", r"grid-area", r"row-reverse", r"column-reverse"):     # source order = visual order
+        assert not _re.search(bad, css), bad
+
+
+def test_each_page_has_one_h1_and_the_units_legend_on_analysis_and_evidence():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    for fn, pg in pages.items():
+        assert len(_re.findall(r"<h1[\s>]", pg)) == 1, fn
+        assert pg.count(f'<p class="units">{_html_escape(build.UNITS_LEGEND)}</p>') == (
+            1 if fn in ("analysis.html", "evidence.html") else 0), fn
+        assert pg.count('id="cite"') == 1 and pg.count("Cite as: Sarmah A.") == 1, fn
+    assert 'href="#cite">How to cite this build</a>' in pages["index.html"]
+    assert 'href="#cite">Go to the citation</a>' in pages["about.html"]
+
+
+def test_briefing_dateline_title_featured_domains_latest_and_bottom_band():
+    import re as _re
+    items, o, pages, _j = _render_site()
+    home = pages["index.html"]
+    assert _re.search(r'<p class="dateline">Daily briefing · (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d{1,2} '
+                      r'[A-Z][a-z]+ \d{4} · updated \d{2}:\d{2} UTC</p><h1 class="btitle">'
+                      + _re.escape(build.BRIEFING_TITLE) + "</h1>", home)
+    assert build.BRIEFING_TITLE == "AI in healthcare today: evidence, regulation, HTA and coverage"
+    assert build.DATELINE == "Daily briefing · {weekday} {date} · updated {time} UTC"
+    lead = "An open, rule-based monitor of how AI in healthcare moves from evidence to decisions"
+    assert lead not in home.split("<main", 1)[1].split('<section class="band"', 1)[0]   # description only
+    # featured: one column per filled slot, then one rule line
+    feat = home.split('id="b-featured"', 1)[1].split("</section>", 1)[0]
+    n = len(build.featured_slots(o))
+    assert (f'<div class="grid g{n} slots">' in feat) == bool(n) and feat.count('<div class="slot">') == n
+    assert feat.count('<p class="rule-l">') == 1 and "Why featured" not in feat
+    # B1: non-decision domains left, decision-related right; bars link to Evidence
+    b1 = home.split('id="b-domains"', 1)[1].split("</section>", 1)[0]
+    cols = b1.split('<div class="hcol">')[1:]
+    assert '<div class="hbars"' in b1 and len(cols) == 2
+    left = _re.findall(r'data-layer="(\w+)"', cols[0])
+    right = _re.findall(r'data-layer="(\w+)"', cols[1])
+    assert left and right and not set(left) & set(build.DECISION_LAYERS) and set(right) <= set(build.DECISION_LAYERS)
+    assert sorted(left + right) == sorted(build.LAYERS)
+    for k in build.LAYERS:
+        assert f'href="evidence.html?layer={k}" data-layer="{k}"' in b1, k
+    # latest: two columns, left first, then the browse line
+    lat = home.split('id="b-latest"', 1)[1].split("</section>", 1)[0]
+    lc = lat.split('<div class="lcol">')[1:]
+    assert '<div class="grid g2 lcols">' in lat and len(lc) == 2
+    nl, nr = lc[0].count('<article class="art'), lc[1].count('<article class="art')
+    assert nl - nr in (0, 1)
+    assert f'<a href="evidence.html">Browse all {o["events_total"]} developments in Evidence</a>' in lat
+    # bottom band: About this briefing, Reliability, Data; no side column
+    band = home.split('<section class="band" aria-label="About this briefing">', 1)[1].split("</section>", 1)[0]
+    assert _re.findall(r'<h2 class="band-h">([^<]+)</h2>', band) == ["About this briefing", "Reliability", "Data"]
+    assert lead in band and "Maintained by Archita Sarmah, PhD" in band
+    assert '<li class="bstat">Build validated · 1 failed · 2 fallback · 9 sources</li>' in band
+    for href in ("data/feed-latest.csv", "data/feed-latest.json", "feed.xml", "coverage.html", "#cite"):
+        assert f'href="{href}"' in band, href
+    assert '<aside class="side"' not in home
+
+
+def test_analysis_has_nine_figures_in_five_sections_and_the_status_line():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    an = pages["analysis.html"]
+    figs = _re.findall(r'<span class="fig-n">Figure A(\d)\.</span> ([^<]+)</figcaption>', an)
+    assert [int(n) for n, _t in figs] == list(range(1, 10))
+    t = [x for _n, x in figs]
+    assert t[0] == "Developments by domain" and t[1] == "Clinical evidence by study design"
+    assert t[2].startswith("Clinical areas") and t[3] == "Regulators" and t[4] == "HTA bodies"
+    assert t[5:] == ["Activity, formal decisions and source coverage", "Payers, health systems and pathways",
+                     "Regions and top countries", "Trending terms and items per build"]
+    where = {"an-overview": [1], "an-evidence-generation": [2, 3], "an-assessment": [4, 5, 6], "an-adoption": [7, 8],
+             "an-over-time": [9]}
+    for sid, nums in where.items():
+        sec = an.split(f'id="{sid}"', 1)[1].split("</section>", 1)[0]
+        assert [int(x) for x in _re.findall(r'Figure A(\d)\.', sec)] == nums, sid
+    a8 = an.split("Regions and top countries</figcaption>", 1)[1].split("</figure>", 1)[0]
+    assert '<div class="fig-s">detected activity, not adoption</div>' in a8
+    for gone in ("Compared with recent builds", "HTA &amp; value evidence", '<div class="tl">',
+                 "Figure M", "Source status"):
+        assert gone not in an, gone
+    assert ('<p class="bline">Build status: validated · 1 failed · 2 fallback · 9 sources — '
+            '<a href="methods.html#build-health">see Methods</a></p>') in an
+    assert "▲▼ vs last week" in an.split("Figure A1.", 1)[1].split("</figure>", 1)[0]
+
+
+def test_a2_reconciliation_footnote_both_branches_and_the_validator():
+    assert build.design_reconciliation(46, 46) == "Covers all 46 clinical evidence developments."
+    assert build.design_reconciliation(40, 46) == (
+        "Study-design distribution covers 40 of 46 clinical evidence developments; the remaining 6 have no "
+        "applicable study-design classification.")
+    items, o, pages, joined = _render_site()
+    an = pages["analysis.html"]
+    import re as _re
+    m = _re.search(r'<span class="recon" data-covered="(\d+)" data-total="(\d+)">([^<]*)</span>', an)
+    cov, tot = int(m.group(1)), int(m.group(2))
+    assert cov == sum(n for _l, n in build.clinical_design_breakdown(items))
+    assert tot == (o.get("layer_events") or {}).get("clinical", o["layers"]["clinical"])
+    assert m.group(3) == _html_escape(build.design_reconciliation(cov, tot))
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+            "check_links": False}
+    run = lambda h: {i.code for i in validate_build.run_validation(
+        items, o, _SITE_HEALTH, dict(meta), build, rendered_html=h).issues}
+    assert "R08_design_reconciliation" not in run(joined)
+    bad = joined.replace(f'data-covered="{cov}" data-total="{tot}"', f'data-covered="{cov}" data-total="{tot + 3}"')
+    assert "R08_design_reconciliation" in run(bad)
+    bad = joined.replace(m.group(3), "Covers all clinical evidence developments.")
+    assert "R08_design_reconciliation" in run(bad)
+
+
+def test_a9_chart_has_a_minimum_height_a_labelled_legend_and_count_first_trend_lines():
+    rows = [{"date": f"2026-12-{d:02d}", "total": 6, "layers": {"research": 2, "regulation": 3, "access": 1},
+             "terms": {"scribe": 1}, "bodies": {}} for d in range(1, 9)]
+    rows[-1] = dict(rows[-1], terms={"scribe": 6})
+    a9 = build.a9_html(rows)
+    assert '<svg class="a9c"' in a9 and 'preserveAspectRatio="none"' in a9
+    svg = a9.split("<svg", 1)[1].split("</svg>", 1)[0]
+    assert "<text" not in svg                                                # labels are HTML, never stretched
+    assert '<div class="a9x"><span>2026-12-01</span><span>2026-12-08</span></div>' in a9
+    assert "Burgundy: decision-related domains" in a9 and "Grey: other domains" in a9
+    for k in build.LAYERS:
+        assert build.html.escape(build.FIG_LAYER_LABEL[k]) in a9.split('class="lgd a9l"', 1)[1], k
+    assert build.trend_line("scribe", 6, 1.0) in a9
+    css = build.CSS
+    assert "min-height:180px" in css.split(".a9c{", 1)[1].split("}", 1)[0]
+    assert ".a9c{min-height:140px}" in css.split("@media(max-width:899px){", 1)[1]
+    few = build.a9_html(rows[:2])
+    assert '<svg class="a9c"' not in few
+
+
+def test_methods_sections_cards_pipeline_rules_build_health_and_limitations():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    me = pages["methods.html"]
+    rel = me.split('id="trust-how"', 1)[1].split("</section>", 1)[0]
+    assert _re.findall(r'<div class="card3"><h3>([^<]+)</h3>', rel) == [
+        "Classification accuracy", "Decision identification (materiality)", "Source coverage"]
+    assert "Good classification accuracy does not imply complete decision coverage." in rel
+    pipe = me.split('id="pipeline"', 1)[1].split("</section>", 1)[0]
+    assert _re.findall(r"<li><b>(\w+)\.</b>", pipe.split('<ol class="steps5">', 1)[1].split("</ol>", 1)[0]) == [
+        "Collect", "Group", "Classify", "Rank", "Validate"]
+    rules = me.split('id="rules"', 1)[1].split("</section>", 1)[0]
+    assert rules.index('id="classification"') < rules.index('id="ranking"')
+    bh = me.split('id="build-health"', 1)[1].split("</section>", 1)[0]
+    assert _re.findall(r'<span class="fig-n">Figure (M\d)\.</span>', bh)[:1] == ["M1"]   # M2 needs source rows
+    assert '<div class="grid g2 bhg"><div class="panel">' in bh
+    lim = me.split('id="trust"', 1)[1].split("</section>", 1)[0]
+    assert lim.index(">Limitations</h3>") < lim.index(">Frequently asked</h3>") and '<div class="grid g2">' in lim
+
+
+def test_evidence_sections_results_heading_topic_columns_and_download_line():
+    import re as _re
+    items, o, pages, _j = _render_site()
+    ev = pages["evidence.html"]
+    srch = ev.split('id="ev-search"', 1)[1].split("</section>", 1)[0]
+    for want in ('id="q"', 'id="sort"', 'class="dchip cat', "More filters", 'id="activef"', 'id="count"', 'id="freset"'):
+        assert want in srch, want
+    assert f'<h2 class="sec-h" id="res-h">{o["events_total"]} developments match</h2>' in ev
+    assert "rh.textContent=`${nev} development${nev===1?'':'s'} match`" in ev
+    assert "class=\"card crow" in ev and '<div class="c-l">' in ev and '<div class="c-r">' in ev
+    fol = ev.split('id="ev-follow"', 1)[1].split("</section>", 1)[0]
+    assert fol.count('<div class="tpc-col">') == len(build.TOPIC_COLUMNS) == 3
+    heads = _re.findall(r'<h3 class="tpc-h">([^<]+)</h3>', fol)
+    assert heads[0] == "Evidence" and "Authorisation and coverage" in heads and "Clinical areas" in heads
+    assert ('<p class="dl-line">Download this build — <a href="data/feed-latest.csv" download>CSV</a> · '
+            in ev)
+    assert 'class="activestrip"' not in ev
+
+
+def test_about_sections_and_audience_cards():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    ab = pages["about.html"]
+    aud = ab.split('id="audience"', 1)[1].split("</section>", 1)[0]
+    assert _re.findall(r'<div class="card3"><h3>([^<]+)</h3>', aud) == ["HTA and HEOR", "Regulatory science",
+                                                                         "Market access"]
+    pur = ab.split('id="purpose"', 1)[1].split("</section>", 1)[0]
+    assert "<b>It is:</b>" in pur and "<b>It is not:</b>" in pur
+    mnt = ab.split('id="maintained"', 1)[1].split("</section>", 1)[0]
+    assert "https://github.com/asarmah123" in mnt and 'href="#cite"' in mnt
+
+
+def test_old_analysis_anchors_redirect_to_the_new_sections():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    amap = json.loads(_re.search(r"var M=(\{.*?\});", pages["index.html"]).group(1))
+    for old, new in build.ANCHOR_ALIASES.items():
+        assert amap[old] == (new if ".html" in new else f"analysis.html#{new}"), old
+        if ".html" not in new:
+            assert f'id="{new}"' in pages["analysis.html"], new
+    assert amap["an-reliability"] == "methods.html#build-health" and 'id="build-health"' in pages["methods.html"]
+    a = json.loads(_re.search(r"var A=(\{.*?\});", pages["analysis.html"]).group(1))
+    assert a == build.ANCHOR_ALIASES
+
+
+def test_validator_checks_tab_order_one_h1_and_no_section_numbers():
+    items, o, pages, joined = _render_site()
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+            "check_links": False}
+    run = lambda h: {i.code for i in validate_build.run_validation(
+        items, o, _SITE_HEALTH, dict(meta), build, rendered_html=h).issues}
+    assert not {c for c in run(joined) if c.startswith("P01")}
+    swapped = joined.replace('href="analysis.html" data-tab="analysis"', 'href="@@" data-tab="analysis"').replace(
+        'href="evidence.html" data-tab="feed"', 'href="analysis.html" data-tab="feed"').replace(
+        'href="@@" data-tab="analysis"', 'href="evidence.html" data-tab="analysis"')
+    assert "P01_tab_order" in run(swapped)
+    assert "P01_h1" in run(joined.replace('<h1 class="ptitle">About</h1>', '<h1 class="ptitle">About</h1><h1>x</h1>'))
+    assert "P01_section_numbers" in run(joined.replace('<p class="sec-l">Purpose</p>', '<p class="sec-l">1 Purpose</p>'))
+
+
+def test_a6_adoption_procurement_column_shows_developments_and_zeros():
+    import re as _re
+    assert build.A6_COLS[-1] == ("adoption_procurement", "Adoption / procurement")
+    assert "adoption_procurement" not in build.A6_COVERAGE
+    items, o = _pipeline()
+    _home, analysis = build.overview_html(items, None, o, [], "", cov_summary=_SITE_COV)
+    tab = analysis.split("Activity, formal decisions and source coverage", 1)[1].split("</table>", 1)[0]
+    assert '<th scope="col">Adoption / procurement</th></tr></thead>' in tab
+    rows = _re.findall(r'<tr><th scope="row">([^<]+)</th>(.*?)</tr>', tab)
+    assert len(rows) == len([k for k in build.DECISION_STAGES if k in o["decision_activity"]])
+    de = o.get("decision_events") or {}
+    for (label, cells), k in zip(rows, [k for k in build.DECISION_STAGES if k in o["decision_activity"]]):
+        last = _re.findall(r"<td[^>]*>(.*?)</td>", cells)[-1]
+        n = o["decision_activity"][k][1].get("adoption_procurement", 0)
+        v = (de.get(k) or {}).get("adoption_procurement", n) if de else n
+        assert _parse_units(_text(last)) == (v, n), (label, last)          # zeros shown as 0
+        assert 'class="fd"' not in cells.split("<td")[-1]                  # not a formal decision: never highlighted
+    cov = tab.split('<tr class="covrow">', 1)[1].split("</tr>", 1)[0]
+    assert cov.endswith("<td>—</td>")                                   # not applicable in the coverage row
+
+
+def test_briefing_dateline_header_and_build_json_share_the_build_time():
+    import datetime as _dt
+    import re as _re
+    built = _dt.datetime(2026, 12, 16, 7, 13, tzinfo=_dt.timezone.utc)
+    iso = built.strftime("%Y-%m-%dT%H:%M:%SZ")
+    items, o = _pipeline()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        home, analysis = build.overview_html(items, None, o, [], "", health=_SITE_HEALTH, built_at=built)
+        build.render(items, [], [], built.strftime("%d %b %Y %H:%M UTC"), home, "", "", health=_SITE_HEALTH, o=o,
+                     analysis_extra=analysis, built_iso=iso)
+        build.write_manifest(items, dict(_SITE_HEALTH), built_iso=iso)
+        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        man = json.loads((build.DOCS / "build.json").read_text(encoding="utf-8"))
+        joined = build.read_rendered_pages()
+    finally:
+        build.DOCS = saved
+    assert man["generated_at"] == iso
+    assert f'data-built="{iso}"' in page and "<b>Updated 16 Dec 2026 07:13 UTC</b>" in page
+    assert "Daily briefing · Wednesday 16 December 2026 · updated 07:13 UTC" in _html_unescape(page)
+    meta = {"generated_at": iso, "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items), "check_links": False}
+    run = lambda h: {i.code for i in validate_build.run_validation(
+        items, o, _SITE_HEALTH, dict(meta), build, rendered_html=h).issues}
+    assert "R09_build_time" not in run(joined)
+    assert "R09_build_time" in run(joined.replace("updated 07:13 UTC", "updated 07:58 UTC"))
+    assert "R01_event_count" not in run(joined)
+    e = o["events_total"]
+    assert "R01_event_count" in run(joined.replace(f'<span class="tabcount">({e})</span>',
+                                                   f'<span class="tabcount">({e + 5})</span>', 1))
 
 
 if __name__ == "__main__":
