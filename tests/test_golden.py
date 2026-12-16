@@ -7047,7 +7047,7 @@ def test_every_page_uses_labelled_sections_and_questions_only_on_briefing_and_an
 def test_layout_grid_two_columns_stacking_below_900px_in_reading_order():
     css = build.CSS
     assert ".wrap{max-width:1100px;" in css
-    assert ".grid{display:grid;gap:24px;align-items:start}" in css
+    assert ".grid{display:grid;gap:var(--sp-gut);align-items:start}" in css and "--sp-gut:24px;" in css
     assert ".grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}" in css
     assert ".grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}" in css
     mob = css.split("@media(max-width:899px){", 1)[1].split("\n}", 1)[0]
@@ -7065,6 +7065,80 @@ def test_each_page_has_one_h1_and_the_units_legend_on_analysis_and_evidence():
         assert 'class="units"' not in pg, fn
         assert pg.count('id="cite"') == 1 and pg.count("Cite as: Sarmah A.") == 1, fn
     assert 'href="#cite">How to cite</a>' in pages["about.html"]
+
+
+def test_panels_focused_by_script_or_a_hash_jump_show_no_focus_ring_but_tabs_and_links_keep_theirs():
+    css = build.CSS
+    # the keyboard ring: :focus-visible on everything (tabs, links, buttons, summaries)
+    assert ":focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}" in css
+    # panels are reached by script or a #link only (tabindex=-1, never by Tab), so they draw no ring
+    page = _render_page()
+    assert "panels[i].tabIndex=-1;" in page and "panels[i].tabIndex=0" not in page
+    rule = css.split("}")
+    off = [r for r in rule if r.strip().endswith("{outline:none") and '[role=tabpanel][tabindex="-1"]:focus' in r]
+    assert len(off) == 1
+    sels = [x.strip() for x in off[0].split("*/")[-1].split("{")[0].split(",")]
+    assert set(sels) >= {'[role=tabpanel][tabindex="-1"]:focus', '[role=tabpanel][tabindex="-1"]:focus-visible',
+                         '.psec[tabindex="-1"]:focus', '.psec[tabindex="-1"]:focus-visible'}
+    # only panels and sections: no tab, link, button or summary loses its ring
+    for x in sels:
+        assert x.split("[")[0] in ("", ".psec", ".acc") and "role=tab]" not in x and not x.startswith(("a", "button")), x
+    assert "a.tab:focus{outline:none" not in css and "summary:focus{outline:none" not in css
+
+
+def test_one_spacing_scale_on_every_page_and_no_hard_coded_section_gaps():
+    import re as _re
+    css = build.CSS
+    root = _re.search(r"/\* spacing scale[^*]*\*/\n:root\{([^}]*)\}", css)
+    assert root, "the spacing scale is defined once, as custom properties"
+    tokens = dict(_re.findall(r"--([\w-]+):([^;]+)", root.group(1)))
+    assert {k: tokens[k] for k in ("sp-sec", "sp-lab", "sp-head", "sp-mh", "sp-foot", "h1")} == {
+        "sp-sec": "28px", "sp-lab": "4px", "sp-head": "12px", "sp-mh": "16px", "sp-foot": "28px", "h1": "28px"}
+    assert css.count("/* spacing scale") == 1
+    mob = css.split("@media(max-width:640px){", 1)[1].split("\n}", 1)[0]
+    assert ":root{--h1:24px}" in mob
+    used = set(_re.findall(r"var\(--((?:sp-[\w-]+)|h1)\)", css))
+    assert used == set(tokens), (used ^ set(tokens))                  # every token is used; none is undefined
+    rules = _re.findall(r"([^{}]+)\{([^{}]*)\}", _re.sub(r"/\*.*?\*/", "", css, flags=_re.S))
+
+    def decl(sel):
+        hits = [b for s_, b in rules if s_.strip() == sel]
+        assert hits, sel
+        return hits[0]                                                 # the desktop rule (mobile ones come later)
+    # the structural gaps of every page use the tokens
+    for sel, want in ((".mh", "margin:0 0 var(--sp-mh)"), (".pagefoot", "margin-top:var(--sp-foot)"),
+                      (".psec", "margin:0 0 var(--sp-sec)"), (".ptitle", "font:600 var(--h1)/1.2"),
+                      (".ptitle", "margin:0 0 var(--sp-head)"), (".btitle", "margin:0 0 var(--sp-head)"),
+                      (".sec-l", "margin:0 0 var(--sp-lab)"), (".sec-h", "margin:0 0 var(--sp-lab)"),
+                      (".sec-q", "margin:0 0 var(--sp-head)"), (".fig", "margin:0 0 var(--sp-sec)"),
+                      (".fig-s", "margin:0 0 var(--sp-cap)"), (".fig-note", "margin:var(--sp-note) 0 0"),
+                      (".nextsec", "margin:var(--sp-sec) 0 0"), (".msum", "margin:0 0 var(--sp-sec)"),
+                      (".acc-b", "padding:var(--sp-pad)"), (".card", "padding:var(--sp-card) 0"),
+                      (".lr", "padding:var(--sp-row) 0"), (".fc", "padding:var(--sp-card) 0 0"),
+                      (".kbox", "padding:var(--sp-head) var(--sp-pad)"), ("p.lead", "margin:0 0 var(--sp-sec)"),
+                      (".abrow", "margin:0 0 var(--sp-sec)"), (".dl-line", "margin:var(--sp-sec) 0 0")):
+        assert want in decl(sel), (sel, want)
+    assert "line-height:1.6" in decl(".acc-b")                       # comfortable reading inside Methods sections
+    # no hard-coded vertical gap of 20 px or more outside the scale (page padding and list indents aside)
+    for sel, body in rules:
+        sel = sel.strip()
+        if sel in ("body",) or sel.startswith("@"):
+            continue
+        for prop, val in _re.findall(r"(?:^|;)\s*((?:margin|padding)(?:-top|-bottom)?|row-gap|gap)\s*:\s*([^;]+)", body):
+            parts = val.split()
+            if prop in ("margin", "padding"):
+                vert = [parts[0], parts[2] if len(parts) > 2 else parts[0]]
+            elif prop == "gap":
+                vert = [parts[0]]
+            else:
+                vert = [val]
+            for v in vert:
+                m = _re.fullmatch(r"(-?\d+(?:\.\d+)?)px", v.strip())
+                assert not (m and abs(float(m.group(1))) >= 20), (sel, prop, val)
+    # no page-scoped spacing overrides; the About lead rule is scoped to its paragraph, the "All updates" line has its own
+    assert "body:has(" not in css and ".bpg .psec" not in css and ".bpg .kf" not in css and ".bpg .ofnote" not in css
+    assert "p.cat-head" not in css and ".cat-head{font:600 17px/1.35 var(--serif);" in css
+    assert _re.search(r"(^|[}\n])\.lead\{", css) is None
 
 
 def test_briefing_is_condensed_glance_featured_latest_and_no_band():
@@ -7121,8 +7195,10 @@ def test_briefing_is_condensed_glance_featured_latest_and_no_band():
                          r'<span class="lr-s">[^<]+(<span class="viagn">via Google News</span>)?</span></div>$', row), row
     assert ".lr-t{font:600 15px/1.3 var(--serif);" in css and "-webkit-line-clamp:2" in css
     assert ".lr{border-top:1px solid var(--line);" in css
-    # spacing: ~28 px between sections, a 28 px title on desktop
-    assert ".bpg .psec{margin:0 0 28px}" in css and ".bpg .btitle{font-size:28px;" in css
+    # spacing: the shared scale (28 px between sections, a 28 px title on desktop), no Briefing-only overrides
+    assert ".psec{margin:0 0 var(--sp-sec);" in css and "--sp-sec:28px;" in css and "--h1:28px}" in css
+    assert ".btitle{font:600 var(--h1)/1.2 var(--serif);" in css
+    assert ".bpg .psec" not in css and ".bpg .btitle" not in css and "body:has(.bpg)" not in css
     # headings: one h1, then the section labels as h2 (a valid outline: no h3 before the first h2)
     heads = _re.findall(r"<h([1-6])[^>]*>", main)
     assert heads[0] == "1" and heads.count("1") == 1 and heads[1] == "2"
