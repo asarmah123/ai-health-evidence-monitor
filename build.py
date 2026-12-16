@@ -345,6 +345,7 @@ def relevance_mix(items):
     c = Counter(i.get("relevance") for i in items)
     return " · ".join(f"{c[k]} {v}" for k, v in RELEVANCE_SHORT.items() if c.get(k))
 _QA_STATS = {}   # populated by validate_or_abort, read by the build manifest
+_QA_DROPPED_BY_SRC = {}   # source -> items dropped by the QA gate (in memory only; the source status reads it)
 _REACHABLE_SOURCES = set()   # native feeds that fetched OK with >=1 entry (even if all relevance-filtered)
 STAGE_COLOR = {"research": "#6a4c93", "clinical": "#9c2c44", "regulation": "#2f6f9f",
                "heor": "#1f8a70", "access": "#b0842b", "industry": "#64748b"}
@@ -3177,6 +3178,69 @@ MATERIALITY_LABEL = {"formal_regulatory_decision": "Formal regulatory decision",
                      "news_commentary": "News / commentary", "other": "Other"}
 MATERIALITY_VALUES = ("formal_regulatory_decision", "formal_hta_recommendation", "coverage_or_payment_change",
                       "proposed_decision", "adoption_procurement", "new_evidence", "news_commentary", "other")
+# 2026-12-16: every item shows ONE badge from its materiality (seven badges; the two formal kinds share "Formal
+# decision") and ONE fixed "what this is" line from its materiality (+ the body
+# role for "Other"). Display only: no rule changes. The lines are generic on purpose: never an item-specific claim,
+# never a prediction. Exports keep the materiality field; the badge follows from it (SCHEMA.md).
+BADGE_ORDER = ("formal", "proposal", "coverage", "adoption", "evidence", "news", "other")
+BADGE_LABEL = {"formal": "Formal decision", "proposal": "Consultation / proposal",
+               "coverage": "Coverage or payment change", "adoption": "Adoption / procurement",
+               "evidence": "New evidence", "news": "News / commentary",
+               "other": "Other"}
+BADGE_OF_MATERIALITY = {"formal_regulatory_decision": "formal", "formal_hta_recommendation": "formal",
+                        "coverage_or_payment_change": "coverage", "proposed_decision": "proposal",
+                        "adoption_procurement": "adoption", "new_evidence": "evidence",
+                        "news_commentary": "news", "other": "other"}
+# (text, background, border): distinct hues, text contrast >= 4.5:1 on its background (tested); the label is always
+# written out, so colour is never the only cue
+BADGE_COLOURS = {"formal": ("#0b4a8b", "#e3effd", "#b9d3f3"), "proposal": ("#7a4b00", "#fdf3dc", "#efd59a"),
+                 "coverage": ("#11643a", "#e2f4ea", "#b5e0c7"), "adoption": ("#0d5961", "#dff3f4", "#a9d9dd"), "evidence": ("#4b2a8f", "#efe9fb", "#d6c9f2"),
+                 "news": ("#3d4550", "#eef0f3", "#d5dae1"), "other": ("#4f5661", "#ffffff", "#c9cfd6")}
+WHAT_THIS_IS = {
+    "formal_regulatory_decision": "Formal determination published by the regulator. Check scope and intended use at "
+                                  "the source.",
+    "formal_hta_recommendation": "HTA recommendation; funding follows separately and varies by system.",
+    "coverage_or_payment_change": "Payer or health-system document; check scope, codes and effective date at the "
+                                  "source.",
+    "proposed_decision": "Proposal open for comment — not a final decision; no immediate coverage or payment "
+                         "consequence.",
+    "adoption_procurement": "Adoption, procurement or funding notice from an official body; check scope and timing at "
+                            "the source.",
+    "new_evidence": "Study or review detected from title and metadata; not an appraisal of its quality.",
+    "news_commentary": "Secondary report; see the primary source where linked.",
+    "other_official": "Notice from an official body that records no decision; see the source for what it covers.",
+    "other": "Not a decision, study or news report; see the source for what it covers.",
+}
+
+
+def _materiality_of(i):
+    """The item's materiality as set by render(), derived the same way when not yet set."""
+    return (i.get("materiality") if "materiality" in i else materiality(i)) or "other"
+
+
+def badge_of(i):
+    """The item's badge key (BADGE_ORDER) from its materiality; an item without one reads "Other"."""
+    return BADGE_OF_MATERIALITY.get(_materiality_of(i), "other")
+
+
+def what_this_is(i):
+    """The fixed "what this is" line for an item: from its materiality, and for "other" its body role."""
+    m = _materiality_of(i)
+    if m == "other" and (i.get("stype") or source_type(i)) in _MAT_OFFICIAL_ST:
+        return WHAT_THIS_IS["other_official"]
+    return WHAT_THIS_IS.get(m, WHAT_THIS_IS["other"])
+
+
+def badge_html(i):
+    k = badge_of(i)
+    return f'<span class="bdg bdg-{k}">{html.escape(BADGE_LABEL[k])}</span>'
+
+
+def badge_css():
+    return ".bdg{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:10px;border:1px solid}" + "".join(
+        f".bdg-{k}{{color:{fg};background:{bg};border-color:{bd}}}" for k, (fg, bg, bd) in BADGE_COLOURS.items())
+
+
 _MAT_OPINION_ET = {"Commentary", "HTA perspective"}
 _MAT_OFFICIAL_ST = {"Regulator", "HTA / payer"}      # the body's own channel (not trade press, news search, other)
 _MAT_COVERAGE_DT, _MAT_HTA_DT, _MAT_ADOPT_DT = {"Coverage", "Payment / coding"}, {"HTA recommendation"}, \
@@ -3537,6 +3601,42 @@ _MATURITY_ETYPE = {
 }
 _MATURITY_LEVELS = {0: "Discovery", 1: "Retrospective validation", 2: "Prospective evaluation",
                     3: "Randomised / synthesis", 4: "Real-world evidence"}
+
+
+# The study-design / maturity labels in display order (the Evidence filter and the Analysis breakdown).
+DESIGN_ORDER = ["Discovery", "Retrospective", "Prospective", "Randomised", "Real-world", "Synthesis",
+                "Economic model", "HTA", "Value", "Value evidence", "Methodology"]
+DESIGN_CAPTION = "From titles and metadata; not an appraisal of evidence quality."
+# Display only (2026-12-16): the maturity facet labels a journal study that names no design "Retrospective" (its
+# default); the breakdown shows that default as "Design not stated". The stored value is unchanged.
+DESIGN_NOT_STATED = "Design not stated"
+DESIGN_NOT_STATED_NOTE = ("\u201cDesign not stated\u201d: a study whose title and abstract name no design "
+                          "(stored as the facet\u2019s default, Retrospective).")
+_RETRO_RE = re.compile(r"\bretrospective", re.I)
+
+
+def design_display(i):
+    """The study-design label the breakdown shows for an item (the maturity facet, its default made explicit)."""
+    lab = (i.get("maturity_lab") if "maturity_lab" in i else evidence_maturity(i)[1]) or "Unknown"
+    if lab == "Retrospective" and not _RETRO_RE.search((i.get("title") or "") + " " + (i.get("summary") or "")):
+        return DESIGN_NOT_STATED
+    return lab
+
+
+def clinical_design_breakdown(items):
+    """[(design label, events)] for the Clinical evidence stage, from the existing maturity facet (2026-12-16). One count
+    per event (as the Clinical evidence count), read from its primary report; no design label reads "Unknown"."""
+    from collections import Counter
+    ev = {}
+    for i in items:
+        if i.get("layer") != "clinical":
+            continue
+        k = i.get("cluster_id") or ("ev-" + str(i.get("id", "")))
+        if k not in ev or (i.get("is_primary", True) and not ev[k].get("is_primary", True)):
+            ev[k] = i
+    c = Counter(design_display(i) for i in ev.values())
+    shown = DESIGN_ORDER + [DESIGN_NOT_STATED, "Unknown"]
+    return [(l, c[l]) for l in shown if c.get(l)] + [(l, n) for l, n in sorted(c.items()) if l not in shown]
 
 
 def evidence_maturity(i):
@@ -4622,14 +4722,16 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                 return (f'<a class="tbrow tbgroup" href="{safe_url(e["url"])}" data-term="{html.escape(e["term"])}" '
                         f'target="_blank" rel="noopener"><span class="tbn">{n}</span>'
                         f'<span class="tbc"><span class="tbt">{html.escape(e["title"])}</span>'
-                        f'<span class="tbs">{html.escape(e["publisher"])} · {e["date"] or "date unknown"} · '
-                        f'{len(e["items"])} items</span></span></a>')
+                        f'<span class="tbs">{badge_html(e["lead"])} {html.escape(e["publisher"])} · '
+                        f'{e["date"] or "date unknown"} · {len(e["items"])} items</span>'
+                        f'<span class="tbw">{html.escape(what_this_is(e["lead"]))}</span></span></a>')
             i = e["lead"]
             return (f'<a class="tbrow" href="{safe_url(link_url(i))}" target="_blank" rel="noopener">'
                     f'<span class="tbn">{n}</span>'
                     f'<span class="tbc"><span class="tbt">{html.escape(i["title"])}</span>'
-                    f'<span class="tbs">{html.escape(publisher_name(i))} · {i["date"] or "date unknown"}{_via_gnews_html(i)}'
-                    f'{also_reported_html(e["also"])}</span></span></a>')
+                    f'<span class="tbs">{badge_html(i)} {html.escape(publisher_name(i))} · {i["date"] or "date unknown"}{_via_gnews_html(i)}'
+                    f'{also_reported_html(e["also"])}</span>'
+                    f'<span class="tbw">{html.escape(what_this_is(i))}</span></span></a>')
         _rows = "".join(_trow(n, e) for n, e in enumerate(_ranked, 1))
         top_updates = ('<div class="sec">Top updates</div>'
                        '<div class="seccap">Ranked automatically by transparent rule. <span class="lnk" data-goto="sources" data-anchor="ranking">How ranking works</span></div>'
@@ -4653,9 +4755,26 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                         + (f'<div class="tchips">{_chips}</div>' if _mv else "") + _low_counts_html(_low))
 
     popular = popular_topics_html(items)
+    # 2026-12-16: Clinical evidence by study design (the existing maturity facet), counted by event
+    _dsg = clinical_design_breakdown(items)
+    if _dsg:
+        design_panel = ('<div class="subh" style="margin-top:12px">Clinical evidence by study design '
+                        f'<span class="subh-n">{sum(n for _l, n in _dsg)} clinical evidence events</span></div>'
+                        '<div class="dsg">' + "".join(
+                            f'<span class="dsg-c"><span class="dsg-l">{html.escape(l)}</span><span class="dsg-n">{n}</span></span>'
+                            for l, n in _dsg) + '</div>'
+                        f'<div class="seccap">{html.escape(DESIGN_CAPTION)}'
+                        + (f' {html.escape(DESIGN_NOT_STATED_NOTE)}' if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else "")
+                        + '</div>')
+        design_line = ('<div class="dnote cnote">Clinical evidence by study design: '
+                       + " · ".join(f"{n} {html.escape(l.lower())}" for l, n in _dsg)
+                       + f'. {html.escape(DESIGN_CAPTION)} <span class="lnk" data-goto="analysis">See Analysis →</span></div>')
+    else:
+        design_panel = design_line = ""
     home = f'''<div class="sec nomt">Today’s Brief</div>
 <div class="homedisc">Automated aggregation from public sources using transparent rules. For research only. <span class="lnk" data-goto="sources">Methodology</span></div>
 {metrics}
+{design_line}
 <div class="briefing">
 {topstory}
 {hero}
@@ -4677,6 +4796,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
 <div class="panels" style="margin-top:10px">{geo_panel}{regulators_panel}</div>
 <div class="panels" style="margin-top:8px">{hta_panel}{payers_panel}</div>
 <div class="panels" style="margin-top:8px">{clinfocus}{pathway}</div>
+{design_panel}
 <div class="sec">Evidence to decisions</div>
 <div class="seccap">From evidence to adoption — early signals, then formal decisions where they apply.</div>
 <div class="subh">Early signals <span class="subh-n">Economic-endpoint trials and HTA studies</span></div>
@@ -5071,6 +5191,14 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .mod{font-size:10.5px;font-weight:500;letter-spacing:.02em;color:#4a4a63;background:#eeeef4;padding:2px 7px;border-radius:4px}
 .mat{font-size:10px;font-weight:700;letter-spacing:.03em;color:#5b6472;background:#eef1f4;border:1px solid #dde3ea;padding:1px 6px;border-radius:10px}
 .matl{font-size:10px;font-weight:600;color:#4a3b6b;background:#f3f0f8;border:1px solid #e2dcef;padding:1px 6px;border-radius:10px}
+.what,.tbw{font-size:12px;color:#5f6670;line-height:1.45}
+.what{margin:-2px 0 6px}
+.dsg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 4px}
+.dsg-c{display:inline-flex;gap:6px;align-items:baseline;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:4px 9px}
+.dsg-n{font-weight:700}
+.sst{margin-top:6px}
+.sst caption{caption-side:top;text-align:left;font-size:12px;font-weight:600;color:#565656;padding:0 0 4px}
+.sst tr.sst-tot th,.sst tr.sst-tot td{font-weight:700}
 .whyrank{display:inline-block;margin-left:14px}
 .whyrank>summary{cursor:pointer;font-size:12px;color:var(--mute);list-style:none}
 .whyrank>summary::-webkit-details-marker{display:none}
@@ -5307,12 +5435,13 @@ function render(){
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
         ${(i.maturity!=null)?`<span class="mat" title="Evidence maturity ${i.maturity} of 4">${esc(i.maturity_lab||'')}</span>`:''}
-        ${i.materiality?`<span class="matl" title="Materiality: what kind of event this item reports (rule-based)">${esc(MATL[i.materiality]||i.materiality)}</span>`:''}
+        ${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}
         <span class="src">${esc(i.publisher||i.source)} · ${i.date||'date unknown'}${(i.gnews&&!i.resolved_url)?' · <span class="viagn">via Google News</span>':''}</span>
         ${i.country?`<span class="geo">${esc(i.country)}</span>`:''}
         ${i.modality?`<span class="mod">${esc(i.modality)}</span>`:''}
         ${i.relevance&&i.relevance!=='Direct clinical'?`<span class="rel">${esc(i.relevance)}</span>`:''}</div>
       <h3><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
+      <div class="what">${esc(whatOf(i))}</div>
       ${i.summary?`<div class="summ">${esc(i.summary.length>200?i.summary.slice(0,200).replace(/\\s+\\S*$/,'')+'…':i.summary)}</div>`:''}
       ${alsoHtml(i)}
       <div class="acts">
@@ -5572,7 +5701,9 @@ def _rss_xml(title, desc, subset):
         d = _pdate(e.get("date", ""))
         pub = f"<pubDate>{format_datetime(datetime(d.year, d.month, d.day, tzinfo=timezone.utc))}</pubDate>" if d else ""
         link = safe_url(e["url"])
-        dsc = html.escape(e["publisher"] + sep + (e.get("date") or "date unknown")
+        lead = e.get("lead") or {}
+        dsc = html.escape(BADGE_LABEL[badge_of(lead)] + ": " + what_this_is(lead) + sep
+                          + e["publisher"] + sep + (e.get("date") or "date unknown")
                           + (sep + also_reported_text(e.get("also")) if e.get("also") else ""))
         title_html = html.escape(e["title"])
         parts.append(
@@ -5640,6 +5771,8 @@ def write_manifest(items, health, feed_log=None):
         # monthly feeds and news searches, quiet is normal)
         **{k: (health.get("source_health") or {}).get(f) for k, f in _MANIFEST_SOURCE_HEALTH},
         "undated_items": health.get("undated"),
+        # 2026-12-16: status counts by source type and jurisdiction group (counts only; totals reconcile above)
+        "source_status": health.get("source_status"),
         "geography_placed": sum(1 for i in items if i.get("region")),
         "geography_completeness_pct": (round(100 * sum(1 for i in items if i.get("region")) / len(items), 1)
                                        if items else 0.0),
@@ -6279,6 +6412,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         'update every build. Weekly and monthly feeds and news searches are often quiet for days; that is normal, '
         'not a failure. Failed sources returned an error this '
         'build; a fallback source was read from its backup endpoint.</div>'
+        + (source_status_html((health or {})["source_status"]) if (health or {}).get("source_status") else "") +
         '<div class="abt" style="margin-top:2px"><b>Publication safeguards.</b> Every build must pass automated '
         'data-quality and source-coverage checks — required fields and a primary-source link on every item, '
         'sane dates, and minimum source coverage. A build that fails these thresholds is withheld and the '
@@ -6346,8 +6480,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     _MOD_ORDER = ["Imaging AI", "Generative AI / LLM", "Clinical decision support", "Digital therapeutic",
                   "Predictive ML", "Remote monitoring", "Robotics", "Drug discovery AI"]
     _mods = [s for s in _MOD_ORDER if any(i.get("modality") == s for i in items)]
-    _MAT_ORDER = ["Discovery", "Retrospective", "Prospective", "Randomised", "Real-world", "Synthesis",
-                  "Economic model", "HTA", "Value", "Value evidence", "Methodology"]
+    _MAT_ORDER = DESIGN_ORDER
     _mats = [s for s in _MAT_ORDER if any(i.get("maturity_lab") == s for i in items)]
     region_opts = ('<option value="all">All regions</option>'
                    + "".join(f'<option value="{html.escape(r)}">{html.escape(r)}</option>' for r in _regs))
@@ -6396,7 +6529,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <meta name="twitter:image" content="https://asarmah123.github.io/ai-health-evidence-monitor/preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" type="application/rss+xml" title="AI in Health" href="feed.xml">
-<style>{CSS}</style>
+<style>{CSS}{badge_css()}</style>
 </head><body><div class="wrap">
 <header>
 <h1>AI in Health</h1>
@@ -6539,7 +6672,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <span class="lnk" data-goto="sources">Methodology</span><span class="fdot">&#160;·&#160;</span><details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details><span class="fdot">&#160;·&#160;</span><span class="lnk" data-goto="sources" data-anchor="trust">Disclaimer</span>
 </footer>
 </div>
-<script>const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};{JS}{FRESHNESS_JS}</script>
+<script>const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};const BADGE={json.dumps(BADGE_LABEL)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};const whatOf=i=>{{const m=i.materiality||'other';return (m==='other'&&OFFICIAL_ST.includes(i.stype))?WHAT.other_official:(WHAT[m]||WHAT.other);}};{JS}{FRESHNESS_JS}</script>
 </body></html>""", encoding="utf-8")
 
 
@@ -6568,7 +6701,7 @@ def source_error_detail(line, status):
     return name.strip(), {"status": status, "error_type": etype, "message": msg}
 
 
-def diagnostics(items, cfg, dead, fallback=()):
+def diagnostics(items, cfg, dead, fallback=(), qa_dropped=None):
     """Self-check printed to the build log every run. Verifies each source contributes,
     that item source/layer match the config, and that dates are sane. Catches a feed
     silently breaking or being mis-attributed."""
@@ -6682,9 +6815,111 @@ def diagnostics(items, cfg, dead, fallback=()):
         "news_searches": sorted(gnews_names & set(expected)),
         "source_health": source_health_counts(by_src, {n: health_cadence(n, tier_of, gnews_names) for n in expected},
                                               failed, fell_back),
+        # 2026-12-16: each source's type and jurisdiction group (in memory: names never published) and the published
+        # status counts built from them; validate_build (B04) recomputes the counts from items + these fields
+        "qa_dropped_by_source": {n: c for n, c in sorted((qa_dropped or {}).items()) if n in expected},
     }
+    health["source_kinds"] = source_kinds(cfg, expected)
+    health["source_status"] = source_status_counts(health["source_kinds"], by_src, failed, fell_back,
+                                                   health["qa_dropped_by_source"])
     _emit_ci_health(health)
     return health
+
+
+# ---- source status (2026-12-16): counts by source type and jurisdiction group, never names -------------------------------
+# Each expected source gets ONE status, in this order: failed (returned an error) > fallback (read from its backup
+# endpoint) > updated (at least one item published this build) > validation failure (items fetched but every one
+# dropped by the publication checks) > no new items.
+SOURCE_STATUSES = ("updated", "no new items", "failed", "fallback", "validation failure")
+SOURCE_STATUS_LABEL = {"updated": "Updated", "no new items": "No new items", "failed": "Failed",
+                       "fallback": "Fallback", "validation failure": "Validation failure"}
+SOURCE_TYPE_ORDER = ("Database or API", "Official feed or page", "Other feed or page", "News search")
+_SOURCE_TYPE_OF_DEPTH = {"database": "Database or API", "official feed": "Official feed or page",
+                         "feed": "Other feed or page", "news search only": "News search"}
+JURISDICTION_GROUPS = ("United States", "United Kingdom", "Europe", "Asia-Pacific", "Americas (other)",
+                       "Middle East & Africa", "Global bodies (WHO, OECD, IMDRF, HTA networks)", "Several regions",
+                       "Not jurisdiction-specific (journals, preprints, research, news)")
+# 2026-12-16: a source tagged "global" is a global body when it is that body's own feed or page (source type
+# "Official feed or page"); a global journal, literature or preprint database, trade feed or news search is not
+# jurisdiction-specific. Sources with no jurisdiction are not jurisdiction-specific either.
+JUR_GLOBAL_BODIES = "Global bodies (WHO, OECD, IMDRF, HTA networks)"
+JUR_NOT_SPECIFIC = "Not jurisdiction-specific (journals, preprints, research, news)"
+_JUR_GROUP_OF = {"us-fda": "United States", "us-cms": "United States", "us-other": "United States",
+                 "uk-mhra": "United Kingdom", "uk-nice": "United Kingdom",
+                 "eu": "Europe", "de": "Europe", "fr": "Europe", "it": "Europe", "se": "Europe", "nl": "Europe",
+                 "ch": "Europe", "eu-other": "Europe",
+                 "au": "Asia-Pacific", "jp": "Asia-Pacific", "cn": "Asia-Pacific", "kr": "Asia-Pacific",
+                 "in": "Asia-Pacific", "apac-other": "Asia-Pacific",
+                 "ca": "Americas (other)", "latam": "Americas (other)", "mea": "Middle East & Africa",
+                 "global": "global"}
+
+
+def source_kinds(cfg, expected):
+    """{source: [type, jurisdiction group]} for every expected source, from its configuration group and its own
+    jurisdiction / body fields (the coverage rules). In memory only."""
+    entries = {}
+    for grp in SOURCE_GROUPS_ALL:
+        for e in cfg.get(grp, []):
+            entries.setdefault(e["name"], (grp, e))
+    entries.setdefault("arXiv", ("arxiv", dict(cfg.get("arxiv") or {}, name="arXiv")))
+    entries.setdefault("FDA — AI device authorisations",
+                       ("openfda", dict(cfg.get("openfda") or {}, name="FDA — AI device authorisations")))
+    out = {}
+    for n in sorted(expected):
+        grp, e = entries.get(n, ("", {}))
+        body, jur = _cov_rule(e)
+        groups = {_JUR_GROUP_OF[k] for k in jur if k in _JUR_GROUP_OF}
+        stype = _SOURCE_TYPE_OF_DEPTH[_cov_depth(grp, body)]
+        group = groups.pop() if len(groups) == 1 else ("Several regions" if groups else JUR_NOT_SPECIFIC)
+        if group == "global":
+            group = JUR_GLOBAL_BODIES if stype == "Official feed or page" else JUR_NOT_SPECIFIC
+        out[n] = [stype, group]
+    return out
+
+
+def source_status_of(name, by_src, failed, fell_back, qa_dropped):
+    if name in failed:
+        return "failed"
+    if name in fell_back:
+        return "fallback"
+    if by_src.get(name, 0) > 0:
+        return "updated"
+    if (qa_dropped or {}).get(name, 0) > 0:
+        return "validation failure"
+    return "no new items"
+
+
+def source_status_counts(kinds, by_src, failed, fell_back, qa_dropped):
+    """{"totals", "by_type", "by_jurisdiction_group"}: status counts (SOURCE_STATUSES) per row. Counts only."""
+    zero = lambda: {st: 0 for st in SOURCE_STATUSES}
+    tot, by_t, by_g = zero(), {t: zero() for t in SOURCE_TYPE_ORDER}, {g: zero() for g in JURISDICTION_GROUPS}
+    for n, (t, g) in kinds.items():
+        st = source_status_of(n, by_src, failed, fell_back, qa_dropped)
+        tot[st] += 1
+        by_t[t][st] += 1
+        by_g[g][st] += 1
+    return {"totals": tot, "by_type": {t: r for t, r in by_t.items() if any(r.values())},
+            "by_jurisdiction_group": {g: r for g, r in by_g.items() if any(r.values())}}
+
+
+def source_status_html(ss):
+    """The two Build-health status tables (counts only)."""
+    def table(cap, head, rows):
+        th = "".join(f'<th scope="col">{SOURCE_STATUS_LABEL[st]}</th>' for st in SOURCE_STATUSES)
+        body = "".join(f'<tr><th scope="row">{html.escape(k)}</th>'
+                       + "".join(f"<td>{r[st]}</td>" for st in SOURCE_STATUSES)
+                       + f"<td>{sum(r.values())}</td></tr>" for k, r in rows.items())
+        t = ss["totals"]
+        body += ('<tr class="sst-tot"><th scope="row">All sources</th>'
+                 + "".join(f"<td>{t[st]}</td>" for st in SOURCE_STATUSES) + f"<td>{sum(t.values())}</td></tr>")
+        return (f'<div class="dtabw"><table class="dtab sst"><caption>{cap}</caption><thead><tr>'
+                f'<th scope="col">{head}</th>{th}<th scope="col">Total</th></tr></thead><tbody>{body}</tbody></table></div>')
+    return (table("Source status by type", "Source type", ss["by_type"])
+            + table("Source status by jurisdiction group", "Jurisdiction group", ss["by_jurisdiction_group"])
+            + '<div class="seccap">Counts only. Each source is counted once: failed (returned an error), then fallback '
+              '(read from its backup endpoint), then updated (at least one item published this build), then '
+              'validation failure (items fetched but all withheld by the publication checks), else no new items. '
+              'Weekly and monthly feeds and news searches often have no new items; that is normal.</div>')
 
 
 def health_cadence(name, tier_of, gnews_names):
@@ -7070,6 +7305,7 @@ def validate_or_abort(items):
     from datetime import datetime, timezone
     today = datetime.now(timezone.utc).date()
     clean, dropped, fixed_dates = [], [], 0
+    _QA_DROPPED_BY_SRC.clear()
     for i in items:
         title = (i.get("title") or "").strip()
         url = (i.get("url") or "").strip()
@@ -7077,6 +7313,8 @@ def validate_or_abort(items):
         if (not title or not src or i.get("layer") not in LAYERS
                 or not (url.startswith("http://") or url.startswith("https://"))):
             dropped.append(url or title or "?")
+            if src:
+                _QA_DROPPED_BY_SRC[src] = _QA_DROPPED_BY_SRC.get(src, 0) + 1
             continue
         d = _pdate(i.get("date", ""))
         if d and d > today:                 # future date = feed anomaly → mark unknown, keep item
@@ -7207,7 +7445,7 @@ def main():
     cov_pub = load_coverage_public()
     have_cov = bool(cov_pub)   # disabled panel → always None → False
 
-    health = diagnostics(items, cfg, dead, fallback)
+    health = diagnostics(items, cfg, dead, fallback, qa_dropped=dict(_QA_DROPPED_BY_SRC))
 
     o = overview_stats(items)
     # Editor's take removed: an LLM-written banner conflicts with the site's

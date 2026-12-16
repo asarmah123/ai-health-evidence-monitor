@@ -1053,6 +1053,67 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 R.err("Build health", "B01_source_health_mismatch", "build.json source health differs from a recomputation",
                       "; ".join(bad))
 
+    def check_source_status():
+        """B04 — the source status counts (2026-12-16: by source type and jurisdiction group) must equal a recomputation
+        from the published items and each source's failed / fallback / QA-drop record, sum to the expected sources,
+        agree with the failed and fallback counts, and match build.json and the Build health tables."""
+        ss, kinds = (health or {}).get("source_status"), (health or {}).get("source_kinds")
+        if not ss or not kinds:
+            return
+        statuses = tuple(B.SOURCE_STATUSES)
+        by_src = {}
+        for i in items:
+            by_src[i.get("source")] = by_src.get(i.get("source"), 0) + 1
+        failed, fb = set(health.get("failed") or []), set(health.get("fallback") or [])
+        qa = health.get("qa_dropped_by_source") or {}
+        zero = lambda: {st: 0 for st in statuses}
+        tot, by_t, by_g = zero(), {}, {}
+        for n, (t, g) in kinds.items():
+            st = ("failed" if n in failed else "fallback" if n in fb else "updated" if by_src.get(n)
+                  else "validation failure" if qa.get(n) else "no new items")
+            tot[st] += 1
+            by_t.setdefault(t, zero())[st] += 1
+            by_g.setdefault(g, zero())[st] += 1
+        mine = {"totals": tot, "by_type": by_t, "by_jurisdiction_group": by_g}
+        problems = []
+        for dim in ("totals", "by_type", "by_jurisdiction_group"):
+            if json.dumps(ss.get(dim), sort_keys=True) != json.dumps(mine[dim], sort_keys=True):
+                problems.append(f"{dim} differs from a recomputation")
+        if sum(tot.values()) != health.get("expected", sum(tot.values())):
+            problems.append(f"statuses sum to {sum(tot.values())}, expected sources {health.get('expected')}")
+        if tot["failed"] != len(failed) or tot["fallback"] != len(fb):
+            problems.append("failed / fallback differ from the health counts")
+        from pathlib import Path
+        bj = Path(meta["docs_dir"]) / "build.json" if meta.get("docs_dir") else None
+        if bj and bj.exists():
+            try:
+                man = json.loads(bj.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                man = {}
+            mss = man.get("source_status")
+            if mss is not None:
+                if json.dumps(mss, sort_keys=True) != json.dumps(mine, sort_keys=True):
+                    problems.append("build.json source_status differs from a recomputation")
+                t = mss.get("totals") or {}
+                if ("sources_expected" in man and sum(t.values()) != man["sources_expected"]) or                         ("failed_sources" in man and t.get("failed") != man["failed_sources"]) or                         ("fallback_sources" in man and t.get("fallback") != man["fallback_sources"]):
+                    problems.append("build.json source_status does not reconcile with its source totals")
+        if rendered_html and 'class="dtab sst"' in rendered_html:
+            for cap, dim in (("Source status by type", "by_type"),
+                             ("Source status by jurisdiction group", "by_jurisdiction_group")):
+                m = re.search(r'<caption>' + re.escape(cap) + r'</caption>.*?<tbody>(.*?)</tbody>', rendered_html, re.S)
+                if not m:
+                    problems.append(f"page table missing: {cap}")
+                    continue
+                want = {k: [r[st] for st in statuses] + [sum(r.values())] for k, r in mine[dim].items()}
+                want["All sources"] = [tot[st] for st in statuses] + [sum(tot.values())]
+                got = {_html.unescape(k): [int(x) for x in re.findall(r"<td>(\d+)</td>", cells)]
+                       for k, cells in re.findall(r'<th scope="row">(.*?)</th>((?:<td>\d+</td>)+)</tr>', m.group(1))}
+                if got != want:
+                    problems.append(f"page table '{cap}' differs from a recomputation")
+        if problems:
+            R.err("Build health", "B04_source_status_mismatch", "Source status counts do not reconcile",
+                  "; ".join(problems))
+
     def check_coverage_classified():
         """B02 (WARN) — a source in the coverage table with jurisdiction "Unclassified": a new or renamed source in
         configuration without a (known) `jurisdiction` field (2026-12-08 decision 5; field since 2026-12-09). The
@@ -1086,7 +1147,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
     integrity = (check_fields, check_routes)
     scope_facets = (check_scope, check_facets, check_provenance, check_dates,
                     check_duplicates, check_classification_precision, check_boundary_queue,
-                    check_eval_freshness, check_feed_log_write, check_source_health, check_coverage_classified,
+                    check_eval_freshness, check_feed_log_write, check_source_health, check_source_status, check_coverage_classified,
                     check_coverage_page)
     aggregates = (check_home, check_analysis, check_coherence, check_render, check_empty_states, check_topic_tags)
 
