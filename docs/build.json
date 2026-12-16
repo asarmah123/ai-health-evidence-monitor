@@ -1,27 +1,27 @@
 {
-  "build_id": "49872660180",
-  "generated_at": "2026-12-16T18:33:49Z",
+  "build_id": "49883876823",
+  "generated_at": "2026-12-16T19:28:49Z",
   "taxonomy_version": "2.74",
-  "git_commit": "c9c5f19d10dedb67d6dc76c9ac6eaa5ff411e24d",
-  "items_published": 121,
-  "sources_contributing": 46,
+  "git_commit": "89d970206d9145b94999f688e6fb784741a93b94",
+  "items_published": 115,
+  "sources_contributing": 45,
   "sources_expected": 109,
   "silent_sources": 0,
-  "errored_sources": 1,
+  "errored_sources": 5,
   "fallback_sources": 0,
-  "daily_sources_updated": 6,
+  "daily_sources_updated": 5,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
   "weekly_monthly_search_sources_updated": 40,
   "weekly_monthly_sources": 102,
   "weekly_monthly_sources_updated": 40,
-  "failed_sources": 1,
+  "failed_sources": 5,
   "undated_items": 0,
   "source_status": {
     "totals": {
-      "updated": 46,
-      "no new items": 63,
-      "failed": 0,
+      "updated": 45,
+      "no new items": 59,
+      "failed": 5,
       "fallback": 0,
       "validation failure": 0
     },
@@ -35,15 +35,15 @@
       },
       "Official feed or page": {
         "updated": 4,
-        "no new items": 15,
-        "failed": 0,
+        "no new items": 11,
+        "failed": 4,
         "fallback": 0,
         "validation failure": 0
       },
       "Other feed or page": {
-        "updated": 9,
+        "updated": 8,
         "no new items": 9,
-        "failed": 0,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       },
@@ -72,8 +72,8 @@
       },
       "Europe": {
         "updated": 2,
-        "no new items": 13,
-        "failed": 0,
+        "no new items": 11,
+        "failed": 2,
         "fallback": 0,
         "validation failure": 0
       },
@@ -100,8 +100,8 @@
       },
       "Global bodies (WHO, OECD, IMDRF, HTA networks)": {
         "updated": 0,
-        "no new items": 4,
-        "failed": 0,
+        "no new items": 2,
+        "failed": 2,
         "fallback": 0,
         "validation failure": 0
       },
@@ -113,21 +113,21 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 29,
+        "updated": 28,
         "no new items": 20,
-        "failed": 0,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 39,
-  "geography_completeness_pct": 32.2,
-  "native_url_pct": 72.7,
+  "geography_placed": 38,
+  "geography_completeness_pct": 33.0,
+  "native_url_pct": 71.3,
   "gnews_redirect_items": 33,
   "qa": {
-    "input": 121,
-    "published": 121,
+    "input": 115,
+    "published": 115,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -136,7 +136,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 10,
-    "new_backfill": 6
+    "new": 1,
+    "new_backfill": 0
   }
 }

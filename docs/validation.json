@@ -1,13 +1,13 @@
 {
   "ok": false,
   "email_trigger": true,
-  "n_errors": 1,
-  "n_warnings": 4,
-  "generated_at": "2026-12-16T18:33:49Z",
+  "n_errors": 0,
+  "n_warnings": 5,
+  "generated_at": "2026-12-16T19:28:49Z",
   "taxonomy_version": "2.74",
   "codes": [
-    "B04_source_status_mismatch",
     "E12_gnews_prevalence",
+    "H04_featured_gnews",
     "Q01_eval_report_stale",
     "Q02_review_unpromoted"
   ],
