@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-16 (uniform spacing)
+
+Display only: no data, count, rule, ranking or wording changes.
+
+- One spacing scale for every page: 28 px between sections, 4 px from a label to its heading, 12 px from a heading
+  to its content, the compact Briefing's card and row padding, a 28 px page title (24 px on phones), and the same
+  gaps below the masthead and above the footer on all five pages.
+- Analysis: 6 px from a figure's caption to the figure, 8 px from the figure to its data note; the "Next" line sits
+  one section gap below every panel.
+- Evidence: tighter filter area and catalogue rows.
+- Methods: summary box and section headings on the same scale; open sections keep a 1.6 line height with even gaps
+  between blocks.
+- About: blocks, the key-distinction box and the For | Maintained by row on the same gaps.
+- Fixed: an About rule also styled Evidence's "All updates" line; that look now comes from the Evidence rule itself.
+  Unused spacing rules from earlier layouts are removed.
+- Analysis panels no longer show a focus ring when a link or a jump to a section moves focus to them; tabs, links and
+  buttons keep their keyboard focus ring.
+
 ## 2026-12-16 (compact Briefing)
 
 Display only: no data, count, rule or ranking changes. Other pages unchanged.
