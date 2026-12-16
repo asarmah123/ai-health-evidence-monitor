@@ -796,7 +796,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         n = len(items)
         # R01 — every rendered item-count equals the canonical feed size (2026-12-16: the header reads
         # "N developments (M items)"; the Evidence result count reads "M of M items" before any filter)
-        for pat, where in ((r"·\s*[\d,]+\s*developments?\s*\(([\d,]+)\s*items?\)", "header"),
+        for pat, where in ((r"·\s*[\d,]+\s*(?:<[^>]+>)?developments?(?:</[^>]+>)?\s*\(([\d,]+)\s*items?\)", "header"),
                            (r'<span id="count"[^>]*>[\d,]+ of ([\d,]+) items', "result count")):
             m = re.search(pat, h)
             if not m:
@@ -805,7 +805,9 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 R.err("Render", "R01_item_count", f"Rendered {where} count ≠ feed size",
                       f"rendered={m.group(1)} vs items={n}")
         # R01 — the header's development count equals the recomputed events (as the Key points)
-        m = re.search(r"·\s*([\d,]+)\s*developments?\s*\(", h)
+        m = re.search(r"·\s*([\d,]+)\s*(?:<[^>]+>)?developments?(?:</[^>]+>)?\s*\(", h)
+        if not m:
+            R.warn("Render", "R00_parse", "could not read the header development count")
         _ev_all = len({i.get("cluster_id") or ("ev-" + str(i.get("id", ""))) for i in items})
         if m and int(m.group(1).replace(",", "")) != _ev_all:
             R.err("Render", "R01_event_count", "Rendered header development count ≠ recomputed events",
@@ -888,10 +890,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             elif int(m.group(1)) != _events(k):
                 R.err("Render", "R05_figure_bar", f"Rendered Figure 1 '{k}' bar ≠ recomputed events",
                       f"rendered={m.group(1)} vs expected={_events(k)}")
-        kp = re.search(r'<section class="kp".*?</section>', home, re.S)
-        if not kp:
-            R.warn("Render", "R00_parse", "could not read the Key points")
-        else:
+        kp = re.search(r'<p class="ofnote">.*?</p>', home, re.S)      # "Of note": shown only when a point holds
+        if kp:
             kpt = _html.unescape(kp.group(0))
             for pat, expect, what in ((r"(\d+) developments? (?:was|were) detected", _ev_all, "developments"),
                                       (r"(\d+) (?:was a clinical study|were clinical studies)", _events("clinical"),
@@ -946,16 +946,23 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                       f"{cov_} > {tot_}")
         elif 'id="an-evidence-generation"' in h:
             R.warn("Render", "R00_parse", "could not read the A2 reconciliation footnote")
-        # R06 — the Briefing's build status line equals the build's source counts (as build.json records them)
+        # R06 — the footer's Reliability line (every page) states the build's failed sources, and Build details
+        # the failed, fallback and total counts, as build.json records them
         if hasattr(B, "build_status_counts") and health:
-            m = re.search(r"Build validated \u00b7 (\d+) failed \u00b7 (\d+) fallback \u00b7 (\d+) sources", norm)
             want = B.build_status_counts(health)
-            if not m:
-                R.warn("Render", "R00_parse", "could not read the build status line")
-            elif (int(m.group(1)), int(m.group(2)), int(m.group(3))) != (want["failed"], want["fallback"], want["sources"]):
-                R.err("Render", "R06_status_line", "Build status line ≠ the build's source counts",
-                      f"rendered={m.groups()} vs failed={want['failed']} fallback={want['fallback']} "
-                      f"sources={want['sources']}")
+            got = re.findall(r"build validated, (\d+) failed", norm)
+            if not got:
+                R.warn("Render", "R00_parse", "could not read the footer Reliability line")
+            for g in set(got):
+                if int(g) != want["failed"]:
+                    R.err("Render", "R06_status_line", "Footer Reliability line ≠ the build's failed sources",
+                          f"rendered={g} vs failed={want['failed']}")
+            for m in set(re.findall(r"· (\d+) failed · (\d+) served from fallback · \d+ undated this run"
+                                    r" · (\d+) sources", norm)):
+                if tuple(map(int, m)) != (want["failed"], want["fallback"], want["sources"]):
+                    R.err("Render", "R06_status_line", "Build details ≠ the build's source counts",
+                          f"rendered={m} vs failed={want['failed']} fallback={want['fallback']} "
+                          f"sources={want['sources']}")
         # P01 — five separate pages (2026-12-16): each carries only its own view (a text-only reader sees no
         # other page's content), the shared navigation with itself marked current, and one cite-as line (footer);
         # only the Evidence page embeds the items

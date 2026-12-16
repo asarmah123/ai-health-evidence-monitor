@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-16 (condensed Briefing and About)
+
+Display only: no data, count, rule or ranking changes.
+
+- Briefing: the dateline carries "ⓘ How to read the counts". At a glance shows the key figures, one thin bar of
+  developments by domain (decision-related domains in burgundy shades, others grey) with a one-line legend linking
+  to Evidence, a link to Analysis, and an "Of note" line with only the points the figures do not already show. The
+  featured rule sits in "ⓘ How featured items are chosen". Latest shows four entries. The bottom band is gone; its
+  content is in the footer and on About.
+- Analysis and Evidence: the units line becomes "ⓘ How to read the counts" beside the page title (with "a zero is
+  not proof that none exist"); on Analysis it also notes that the page shows where attention is moving, not the
+  whole market. "developments" shows its definition on hover and keyboard focus wherever it labels a number.
+- Footer on every page: the classification caveat with the Disclaimer link, and a Reliability line (accuracy with
+  its 95% interval, decision identification, coverage, build status) linking to Methods → Validation. Build details
+  adds the number of sources.
+- About: lead sentence, three blocks (what it covers, what it is not, how it is built), the key distinction, and one
+  row with who it is for and who maintains it.
+- Methods: the note that only headlines and metadata are shown moves to Sources; Ranking states the featured-item
+  rule.
+
 ## 2026-12-16 (section panels, Methods and About)
 
 Display only: no data, count, rule or ranking changes.
