@@ -5884,5 +5884,191 @@ def test_coverage_authorisations_only_where_the_source_publishes_them():
                                          "body": "regulator", "jurisdiction": {"uk-mhra": ["authorisations"]}}]})[1]
     assert {r["key"]: r for r in uk}["uk-mhra"]["authorisations"] == "official feed"
 
+
+# --- 2026-12-16: item badges, "what this is" lines, study-design breakdown, source status counts (display only) -----------
+def _contrast(fg, bg):
+    def lum(h):
+        h = h.lstrip("#")
+        c = [int(h[k:k + 2], 16) / 255 for k in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    a, b = sorted((lum(fg), lum(bg)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def test_every_materiality_has_one_of_seven_badges_with_accessible_colours():
+    assert [build.BADGE_LABEL[k] for k in build.BADGE_ORDER] == [
+        "Formal decision", "Consultation / proposal", "Coverage or payment change", "Adoption / procurement",
+        "New evidence", "News / commentary", "Other"]
+    assert build.BADGE_OF_MATERIALITY["adoption_procurement"] == "adoption"
+    assert build.badge_of({"materiality": "adoption_procurement"}) == "adoption"
+    assert build.what_this_is({"materiality": "adoption_procurement"}) == build.WHAT_THIS_IS["adoption_procurement"]
+    assert set(build.BADGE_OF_MATERIALITY) == set(build.MATERIALITY_VALUES)
+    assert set(build.BADGE_OF_MATERIALITY.values()) <= set(build.BADGE_ORDER)
+    assert build.BADGE_OF_MATERIALITY["formal_regulatory_decision"] == "formal"
+    assert build.BADGE_OF_MATERIALITY["formal_hta_recommendation"] == "formal"
+    assert build.BADGE_OF_MATERIALITY["proposed_decision"] == "proposal"
+    assert build.badge_of({"materiality": ""}) == "other"             # every item shows a badge
+    colours = {k: build.BADGE_COLOURS[k] for k in build.BADGE_ORDER}
+    assert len({(c[0], c[1]) for c in colours.values()}) == len(colours)            # distinct
+    for k, (fg, bg, _border) in colours.items():
+        assert _contrast(fg, bg) >= 4.5, (k, _contrast(fg, bg))                    # WCAG AA for small text
+    css = build.badge_css()
+    for k in build.BADGE_ORDER:
+        assert f".bdg-{k}{{" in css
+
+
+def test_what_this_is_lines_are_fixed_short_and_stored_once():
+    src = (_ROOT / "build.py").read_text(encoding="utf-8")
+    assert set(build.WHAT_THIS_IS) == set(build.MATERIALITY_VALUES) | {"other_official"}
+    for k, line in build.WHAT_THIS_IS.items():
+        assert len(line.split()) <= 20, (k, line)
+        assert src.count(" ".join(line.split()[:3])) == 1, ("stored once", k)
+        low = line.lower()
+        assert not any(w in low.split() for w in ("will", "likely", "expected", "may", "could")), (k, line)
+    assert build.WHAT_THIS_IS["formal_regulatory_decision"] == ("Formal determination published by the regulator. "
+                                                                "Check scope and intended use at the source.")
+    assert build.WHAT_THIS_IS["new_evidence"] == ("Study or review detected from title and metadata; not an "
+                                                  "appraisal of its quality.")
+    # body role where relevant: an official body's "other" item reads differently from anyone else's
+    off = build.what_this_is({"materiality": "other", "stype": "Regulator"})
+    oth = build.what_this_is({"materiality": "other", "stype": "Industry press"})
+    assert off == build.WHAT_THIS_IS["other_official"] and oth == build.WHAT_THIS_IS["other"] and off != oth
+    # the same item always gets the same line, whatever its title says
+    a = {"materiality": "new_evidence", "stype": "Journal / evidence", "title": "X"}
+    assert build.what_this_is(a) == build.what_this_is(dict(a, title="Y will change everything"))
+
+
+def test_badges_and_lines_on_home_evidence_and_rss():
+    import html as _h
+    items, o = _pipeline()
+    for i in items:
+        i["materiality"] = build.materiality(i)
+    home, _analysis = build.overview_html(items, None, o, [], "")
+    top = build.select_top_updates(items)
+    assert top
+    for e in top:
+        lead = e["lead"]
+        assert f'class="bdg bdg-{build.badge_of(lead)}"' in home
+        assert _h.escape(build.what_this_is(lead)) in home
+    xml = build._rss_xml("t", "d", build.rss_entries(items))
+    for e in build.rss_entries(items):
+        lead = e["lead"]
+        assert _h.escape(build.BADGE_LABEL[build.badge_of(lead)] + ": " + build.what_this_is(lead)) in xml
+    page = _render_page()
+    assert "const BADGE=" in page and "const WHAT=" in page and 'class="bdg bdg-${' in page
+    assert 'class="what"' in page
+
+
+def test_clinical_evidence_breakdown_by_study_design():
+    items, o = _pipeline()
+    rows = build.clinical_design_breakdown(items)
+    clinical = [i for i in items if i["layer"] == "clinical"]
+    assert sum(n for _l, n in rows) == build.event_count(clinical) == o["layer_events"]["clinical"]
+    labels = [l for l, _n in rows]
+    assert all(l in build.DESIGN_ORDER + ["Unknown"] for l in labels)
+    # an event counts once, by its primary report
+    twin = [dict(clinical[0], id="twin", cluster_id="ev-" + str(clinical[0]["id"]), is_primary=False,
+                 etype="RCT")]
+    c0 = dict(clinical[0], cluster_id="ev-" + str(clinical[0]["id"]), is_primary=True)
+    assert sum(n for _l, n in build.clinical_design_breakdown([c0] + twin)) == 1
+    assert build.clinical_design_breakdown([{"layer": "clinical", "id": "u", "etype": "Commentary",
+                                             "title": "t"}]) == [("Unknown", 1)]
+    # the facet's default (a journal study naming no design is stored "Retrospective") shows "Design not stated";
+    # a study that says retrospective keeps its label; the stored value is not changed
+    plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts"}
+    retro = {"layer": "clinical", "id": "r", "etype": "Journal study", "title": "A retrospective cohort of AI alerts"}
+    assert build.evidence_maturity(plain) == (1, "Retrospective")
+    assert build.clinical_design_breakdown([plain, retro]) == [("Retrospective", 1), ("Design not stated", 1)]
+    stored = dict(plain, maturity_lab="Retrospective")
+    assert build.design_display(stored) == "Design not stated" and stored["maturity_lab"] == "Retrospective"
+    home, analysis = build.overview_html(items, None, o, [], "")
+    assert "Clinical evidence by study design" in analysis and build.DESIGN_CAPTION in analysis
+    assert build.DESIGN_CAPTION == "From titles and metadata; not an appraisal of evidence quality."
+    for lbl, n in rows:
+        assert f'<span class="dsg-l">{lbl}</span><span class="dsg-n">{n}</span>' in analysis
+    assert "Clinical evidence by study design:" in home and build.DESIGN_CAPTION in home
+
+
+def _ss_cfg():
+    cfg = {k: [dict(e) for e in v] if isinstance(v, list) else v for k, v in _SH_CFG.items()}
+    cfg["rss"][0].update(body="regulator", jurisdiction={"us-fda": ["guidance"]})
+    cfg["rss"][1].update(body="regulator", jurisdiction={"uk-mhra": ["guidance"]})
+    cfg["rss"][2].update(body="journal", jurisdiction={"global": []})
+    cfg["rss"][3].update(body="multilateral body", jurisdiction={"global": ["guidance"]})
+    cfg["gnews"][0].update(jurisdiction={"de": ["hta"], "jp": ["hta"]})
+    return cfg
+
+
+def _ss_health():
+    dead = ["D2: HTTP 500 [example.org]"]
+    fb = ["arXiv: HTTP 403 [export.arxiv.org]; served from RSS fallback [rss.arxiv.org/rss/cs.AI]"]
+    return _stdout_of(lambda: build.diagnostics(_sh_items(), _ss_cfg(), dead, fb, qa_dropped={"M1": 2}))[1]
+
+
+def test_source_status_counts_by_type_and_jurisdiction_group():
+    h = _ss_health()
+    ss = h["source_status"]
+    assert list(ss["totals"]) == list(build.SOURCE_STATUSES)
+    # D1 W1 QD updated; D2 failed; arXiv fallback; M1 validation failure (all its items dropped); Q1 FDA quiet
+    assert ss["totals"] == {"updated": 3, "no new items": 2, "failed": 1, "fallback": 1, "validation failure": 1}
+    assert sum(ss["totals"].values()) == h["expected"]
+    for dim in ("by_type", "by_jurisdiction_group"):
+        for st in build.SOURCE_STATUSES:
+            assert sum(row[st] for row in ss[dim].values()) == ss["totals"][st], (dim, st)
+    assert ss["by_type"]["Official feed or page"]["updated"] == 1 and ss["by_type"]["Official feed or page"]["failed"] == 1
+    assert ss["by_type"]["News search"] == {"updated": 1, "no new items": 1, "failed": 0, "fallback": 0,
+                                            "validation failure": 0}
+    assert ss["by_jurisdiction_group"]["United States"]["updated"] == 1
+    assert ss["by_jurisdiction_group"]["United Kingdom"]["failed"] == 1
+    assert ss["by_jurisdiction_group"]["Several regions"]["no new items"] == 1          # Q1: Germany + Japan
+    # "global" splits by source type: a global body's own feed vs a journal / research / news source
+    g = ss["by_jurisdiction_group"]
+    assert g["Global bodies (WHO, OECD, IMDRF, HTA networks)"]["validation failure"] == 1                # M1
+    assert g["Not jurisdiction-specific (journals, preprints, research, news)"]["updated"] == 2            # W1, QD
+    assert "Global / multilateral" not in g
+    # counts only: no source name anywhere in the published block
+    import json as _j
+    blob = _j.dumps(ss)
+    for n in ("D1", "D2", "W1", "M1", "Q1", "QD", "arXiv"):
+        assert f'"{n}"' not in blob
+
+
+def test_source_status_on_page_and_build_json_and_validated():
+    import json as _j
+    items, o = _pipeline()
+    h = _ss_health()
+    docs = Path(tempfile.mkdtemp())
+    saved = build.DOCS
+    try:
+        build.DOCS = docs
+        build.render(items, [], ["D2: HTTP 500 [example.org]"], "08 Dec 2026 07:13 UTC", health=h, o=o)
+        build.write_manifest(_sh_items(), h)
+    finally:
+        build.DOCS = saved
+    page = (docs / "index.html").read_text(encoding="utf-8")
+    m = _j.loads((docs / "build.json").read_text(encoding="utf-8"))
+    assert m["source_status"]["totals"] == h["source_status"]["totals"]
+    assert sum(m["source_status"]["totals"].values()) == m["sources_expected"]
+    assert m["source_status"]["totals"]["failed"] == m["failed_sources"]
+    assert m["source_status"]["totals"]["fallback"] == m["fallback_sources"]
+    assert "Source status by type" in page and "Source status by jurisdiction group" in page
+    assert ('<tr class="sst-tot"><th scope="row">All sources</th><td>3</td><td>2</td><td>1</td><td>1</td><td>1</td>'
+            '<td>8</td></tr>') in page
+    for n in ("D1", "W1", "M1", "QD"):
+        assert f">{n}<" not in page
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+            "check_links": False, "docs_dir": str(docs)}
+    codes = lambda hh, its=_sh_items(), html=page: {
+        i.code for i in validate_build.run_validation(its, build.overview_stats(its), hh, meta, build,
+                                                      rendered_html=html).issues}
+    assert "B04_source_status_mismatch" not in codes(h)
+    bad = _j.loads(_j.dumps(h))
+    bad["source_status"]["totals"]["updated"] += 1
+    assert "B04_source_status_mismatch" in codes(bad)
+    assert "B04_source_status_mismatch" in codes(h, html=page.replace(
+        '<th scope="row">All sources</th><td>3</td>', '<th scope="row">All sources</th><td>4</td>'))
+
+
 if __name__ == "__main__":
     sys.exit(_run())

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-16
+
+- Every item (Home top updates, Evidence list, RSS) shows one badge from its materiality: Formal decision,
+  Consultation / proposal, Coverage or payment change, Adoption / procurement, New evidence, News / commentary or
+  Other. Formal regulatory decisions and formal HTA recommendations share "Formal decision". Exports keep the
+  `materiality` field; the badge follows from it.
+- Each item carries a fixed "what this is" line from its materiality (and, for "Other", whether an official body
+  published it). The lines are generic: no item-specific claims, no predictions.
+- Analysis breaks the Clinical evidence count down by study design (the existing maturity facet, one count per
+  event), with a one-line summary on Home. From titles and metadata; not an appraisal of evidence quality. A study
+  that names no design shows as "Design not stated" (the stored facet value is unchanged).
+- Build health adds source status counts by source type and by jurisdiction group (updated, no new items, failed,
+  fallback, validation failure). Global bodies are listed apart from sources that are not jurisdiction-specific
+  (journals, preprints, research, news). Counts only; `build.json` carries them and the build validation reconciles them.
+- Display and wording only: no classification rule changes.
+
 ## 2026-12-15
 
 - Taxonomy 2.73: body panels, the most-active line and the above-norm insight count events, with items in brackets.
