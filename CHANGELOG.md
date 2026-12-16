@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-16 (consistency pass)
+
+- Counting units: every count by domain or category (Evidence domain chips and the tab label, topic library, the
+  Briefing key figures and Figure B1, the Analysis figures and decision table) shows developments first and the item
+  count in small text where it differs, e.g. "Regulatory 14 · 19 items". The Evidence list is unchanged (a grouped
+  entry opens its group). Key points count formal decisions as developments, as the key figures do. A new validator
+  check (R07) recomputes every domain figure and chip.
+- A one-line definition of developments, items, mentions and sources at the top of Analysis and Evidence.
+- Figure numbers carry a page prefix and are unique across the site: Briefing B1…, Analysis A1…, Methods M1…; each
+  figure has a matching id (`fig-a1`).
+- Featured: up to three featured slots (Regulatory, Market access, Clinical evidence), each the highest-ranked
+  primary or official-source item of that domain dated in the last 72 hours, else the last 7 days; a secondary
+  report only when no primary item of that domain is dated in the last 7 days; with nothing in either window the slot
+  is omitted. Each slot states its rule ("Why featured").
+- Trends and "Compared with recent builds" lead with absolute counts ("{term}: {n} mentions vs baseline {b} per
+  build"); the percentage is secondary.
+- Analysis: jump links under the page title (Landscape · Evidence · Decisions · Geography · Trends · Reliability).
+- Briefing side column "Reliability": classification accuracy (with sample date), decision identification and source
+  coverage, each linked to Methods.
+- Each page's own title is its single `h1`; the wordmark is no longer a heading.
+
 ## 2026-12-16 (later)
 
 - Separate pages: Briefing (`index.html`), Evidence, Analysis, Methods and About are now five static pages with one

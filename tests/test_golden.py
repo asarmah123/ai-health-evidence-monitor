@@ -1800,10 +1800,13 @@ def test_mut_embedded_foreign_id():
 
 def test_mut_featured_not_rendered():
     # a build where the featured story's id is missing from the rendered payload
+    import datetime as _dt
+
     def m(it):
+        it[2]["date"] = _dt.datetime.now(_dt.timezone.utc).date().isoformat()     # a fresh regulatory item
         o = build.overview_stats(it)
-        feat = build.select_featured(o)
-        html = _render_html(it, o).replace(f'"id": "{feat[1]["id"]}"', '"id": "MOVED"')
+        feat = build.featured_slots(o)[0]["item"]
+        html = _render_html(it, o).replace(f'"id": "{feat["id"]}"', '"id": "MOVED"')
         return html
     assert "R03_featured_rendered" in _codes_after(m)
 
@@ -1836,13 +1839,13 @@ def test_metric_tile_counts_events_when_reports_are_grouped():
         return _re.sub(r'(data-layer="regulation"><span class="hb-v" data-events=")\d+', r'\g<1>1', html)
     assert "R05_figure_bar" not in _codes_after(grouped_events)
 
-def test_mut_false_empty_state():
-    # a featured story exists but the page renders the 'A quiet day' empty state
+def test_mut_featured_slot_filler():
+    # no item qualifies for a featured slot, but the page renders one (filler)
     def m(it):
         o = build.overview_stats(it)
-        html = _render_html(it, o) + '<div class="topstory quiet">A quiet day</div>'
-        return html
-    assert "Z01_false_empty" in _codes_after(m)
+        return _render_html(it, o) + '<span class="art-flag">Featured \u00b7 Regulatory</span>'
+    assert "Z01_featured_slots" in _codes_after(m)
+    assert "Z01_featured_slots" not in _codes_after(lambda it: None)
 
 
 def test_mut_embedded_shape_not_count():
@@ -2267,7 +2270,7 @@ def test_server_cards_use_link_url_not_raw():
     src = pathlib.Path(build.__file__).read_text(encoding="utf-8")
     # K1: the featured card renders featured_entry(...)["url"], which is link_url() of the item (or the rule URL
     # of a grouped Federal Register document, never a Google-News redirect)
-    assert 'safe_url(link_url(i))' in src and 'safe_url(_fe["url"])' in src and '"url": link_url(best)' in src
+    assert 'safe_url(link_url(i))' in src and '"url": link_url(best)' in src
     assert 'safe_url(i["url"])' not in src and 'safe_url(hi["url"])' not in src
 
 
@@ -2284,8 +2287,7 @@ def test_server_cards_show_via_gnews_badge():
     call the badge helper — so no surface silently drops the 'via Google News' label on unresolved gnews."""
     import pathlib
     src = pathlib.Path(build.__file__).read_text(encoding="utf-8")
-    assert "_via_gnews_html(hi)" in src              # featured / top story
-    assert src.count("_via_gnews_html(i)") >= 2      # digest rows + top-updates rows
+    assert src.count("_via_gnews_html(i)") >= 2      # featured and top-update entries + digest rows
 
 
 def test_roundup_excluded_from_featured():
@@ -2368,9 +2370,8 @@ def test_minor_audit_fixes():
          "title": "STAT+: FDA digital health leader promises generative AI guidance"},
         {"id": "open", "layer": "regulation", "summary": "", "date": "2026-08-24",
          "title": "MHRA finalises AI medical-device guidance"}]}
-    import build as _b
-    _b.datetime = build.datetime
-    feat = build.select_featured(o)
+    import datetime as _dt
+    feat = build.select_featured(o, today=_dt.date(2026, 8, 25))
     assert feat is not None and feat[1]["id"] == "open"
 
 
@@ -2630,26 +2631,6 @@ def test_verify_deploy_is_fresh():
     assert verify_deploy.is_fresh(loc, {"generated_at": "2026-08-24T12:14:00Z", "taxonomy_version": "2.55"}) is False
     assert verify_deploy.is_fresh(loc, {"taxonomy_version": "2.55"}) is False   # missing field → fail closed
     assert verify_deploy.is_fresh(loc, {}) is False
-
-
-def test_featured_open_primary_then_open_google_news_never_paywalled():
-    """G3 (2026-12-08, replaces decision 7's "primary even if paywalled"): featured order is an OPEN primary-source
-    item first, else an OPEN Google-News item; a paywalled item is never featured (a quiet day instead)."""
-    o = {"clears": [], "econ": [], "reg": [
-        {"id": "paywalled", "layer": "regulation", "summary": "", "date": "2026-08-24",
-         "url": "https://www.statnews.com/x",
-         "title": "STAT+: FDA digital health leader promises generative AI guidance"},
-        {"id": "open", "layer": "regulation", "summary": "", "date": "2026-08-20", "gnews": True,
-         "url": "https://news.google.com/rss/articles/CBMabc",
-         "title": "NICE Listens: hearing the public's views on AI in health and care"}]}
-    feat = build.select_featured(o)                                 # paywalled primary + open Google News
-    assert feat is not None and feat[1]["id"] == "open", feat
-    open_primary = dict(o["reg"][0], id="openprim", date="2025-01-01",
-                        title="FDA digital health leader promises generative AI guidance")
-    o1 = {"clears": [], "econ": [], "reg": o["reg"] + [open_primary]}   # an open primary (even stale) leads
-    assert build.select_featured(o1)[1]["id"] == "openprim"
-    o2 = {"clears": [], "econ": [], "reg": [o["reg"][0]]}           # the only candidate is paywalled: none
-    assert build.select_featured(o2) is None
 
 
 def test_opinion_columns_excluded_not_featured_as_regulator_move():
@@ -3100,45 +3081,6 @@ def test_featured_prefers_resolvable_primary_link():
     assert build.link_url(feat[1]) == "https://www.prnewswire.com/news-releases/uptunity.html"
 
 
-def test_mut_h04_judges_the_link_actually_rendered():
-    """H04 judges the href the page renders (link_url). 2026-12-16: within the tier that picks it, a secondary report
-    is featured only when no primary or official-source item qualifies (ERROR otherwise); a Google-News feature then
-    only WARNs; a paywalled feature is an ERROR. A stale primary does not displace a fresh item (7-day rule)."""
-    import validate_build, datetime as _dt
-    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
-    gn = _vmk(10, title="Bracco and Avicenna.AI announce FDA clearance for UPTUNITY", layer="regulation",
-              url="https://news.google.com/rss/articles/CBMb", source="PR Newswire", date=today)
-    gn["gnews"] = True
-    prim = _vmk(11, title="MHRA clarifies regulatory status of AI scribes", layer="regulation",
-                url="https://www.gov.uk/x", source="MHRA", date="2026-01-02")   # stale primary
-    items = [gn, prim]
-
-    def issues(resolved, with_primary=True):
-        gn["resolved_url"] = resolved
-        pool = items if with_primary else [gn]
-        o = build.overview_stats(pool)
-        o["clears"], o["reg"], o["econ"] = [gn], ([prim] if with_primary else []), []
-        return {(i.code, i.level) for i in validate_build.run_validation(
-            pool, o, {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False}, build).issues
-            if i.code.startswith("H04")}
-    assert issues(None) == {("H04_featured_gnews", "WARN")}        # stale primary: the fresh redirect leads, warned
-    assert issues("https://www.prnewswire.com/news-releases/uptunity.html", with_primary=False) == set()
-    prim["date"] = today                                           # a fresh primary in the same tier leads
-    assert build.select_featured(build.overview_stats(items))[1] is prim
-    assert issues(None) == set()
-    saved = build.select_featured
-    try:                                                           # the rule broken: a secondary over a primary
-        build.select_featured = lambda o, today=None: ("Device authorisations", gn)
-        assert issues(None) == {("H04_featured_secondary_over_primary", "ERROR")}
-        prim["title"] = "STAT+: MHRA clarifies regulatory status of AI scribes"     # only a PAYWALLED primary
-        assert issues(None) == {("H04_featured_gnews", "WARN")}
-        build.select_featured = lambda o, today=None: ("Regulatory actions", prim)
-        assert issues(None) == {("H04_featured_paywalled", "ERROR")}
-    finally:
-        build.select_featured = saved
-        prim["title"] = "MHRA clarifies regulatory status of AI scribes"
-
-
 def _feat_item(i, days, **kw):
     import datetime as _dt
     d = (_dt.datetime.now(_dt.timezone.utc).date() - _dt.timedelta(days=days)).isoformat()
@@ -3148,41 +3090,101 @@ def _feat_item(i, days, **kw):
     return base
 
 
-def test_featured_is_a_primary_source_whenever_one_is_among_the_top_candidates():
-    """2026-12-16: within a tier a primary or official-source item is featured before a secondary report, which is
-    featured only when no primary item qualifies; a stale primary does not displace a fresh secondary report."""
-    sec = _feat_item("sec", 0, title="CMS touts early AI prior-authorisation results")                 # trade press
-    gn = _feat_item("gn", 0, gnews=True, url="https://news.google.com/rss/articles/CBM1", source="Some outlet")
+def _slots(pool):
+    return build.featured_slots({"clears": [], "econ": [], "reg": [], "featured_pool": pool})
+
+
+def test_featured_slots_one_per_domain_primary_first_72h_then_7_days_none_omitted():
+    """Up to three featured slots (Regulatory, Market access, Clinical evidence): each the highest-ranked primary or
+    official-source item of its domain dated in the last 72 h, else the last 7 days; a secondary report only when no
+    primary item is dated in the last 7 days; an empty slot is omitted (no filler)."""
+    assert [l for _k, l in build.FEATURED_SLOTS] == ["Regulatory", "Market access", "Clinical evidence"]
     prim = _feat_item("prim", 1, source="MHRA", url="https://www.gov.uk/government/news/x",
                       title="MHRA clarifies regulatory status of AI scribes")
-    stale = dict(prim, id="stale", date="2025-01-02")
-    pick = lambda pool: build.select_featured({"clears": [], "econ": [], "reg": [], "featured_pool": pool})
+    prim5 = _feat_item("prim5", 5, source="FDA", url="https://www.fda.gov/p5", title="FDA authorises AI ECG software")
+    sec = _feat_item("sec", 0, title="Hospitals expand AI scribes")                              # trade press, today
+    gn = _feat_item("gn", 0, gnews=True, url="https://news.google.com/rss/articles/CBM1", source="Some outlet")
+    old = _feat_item("old", 20, source="FDA", url="https://www.fda.gov/old", title="FDA authorises AI sepsis tool")
     assert build.is_primary_source(prim) and not build.is_primary_source(sec) and not build.is_primary_source(gn)
-    why, it = pick([sec, gn, prim])
-    assert it["id"] == "prim" and why == build.FEATURED_RULES[0]
-    assert pick([gn, sec])[1]["id"] == "sec"                       # among secondary reports an open link first
-    assert pick([gn, sec, stale])[1]["id"] == "sec"                # a stale primary does not displace a fresh item
-    assert pick([stale])[1]["id"] == "stale"                       # nothing recent: the latest official item
-    assert "primary or official-source" in build.WHY_TEXT[build.FEATURED_RULES[0]]
-    assert "secondary report only when none" in build.WHY_TEXT[build.FEATURED_RULES[0]]
-
-
-def test_featured_tiers_recent_then_official_then_week_never_older_unless_nothing_else():
-    """2026-12-16: tier 1 the highest-ranked item of the last 72 h; tier 2 the most recent formal or official-body
-    item of the last 7 days; tier 3 the highest-ranked of the last 7 days; never older than 7 days unless nothing
-    else exists; never paywalled, litigation or a vendor horizon item."""
-    pick = lambda pool: build.select_featured({"clears": [], "econ": [], "reg": [], "featured_pool": pool})
-    recent = _feat_item("r", 2, source="FDA", url="https://www.fda.gov/r", title="FDA authorises AI triage software")
-    older = _feat_item("o", 3, source="FDA", url="https://www.fda.gov/o", title="FDA authorises AI sepsis software")
-    week_news = _feat_item("w", 5, title="Hospitals expand AI scribes")
-    old = _feat_item("old", 20, source="FDA", url="https://www.fda.gov/old", title="FDA authorises AI ECG software")
-    assert pick([older, recent, old]) == (build.FEATURED_RULES[0], recent)          # 72 h first
-    assert pick([week_news, older, old]) == (build.FEATURED_RULES[1], older)        # then official, 7 days
-    assert pick([week_news, old]) == (build.FEATURED_RULES[2], week_news)           # then any, 7 days
-    assert pick([old])[1] is old and pick([old])[0] == build.FEATURED_RULES[3]      # older only if nothing else
+    one = lambda pool: [(x["label"], x["item"]["id"]) for x in _slots(pool)]
+    assert one([sec, gn, prim]) == [("Regulatory", "prim")]                  # primary in 72 h
+    assert one([sec, prim5]) == [("Regulatory", "prim5")]                    # a primary in 7 days beats a fresh report
+    assert one([gn, sec]) == [("Regulatory", "sec")]                         # secondary only: an open link first
+    assert one([old]) == [] and _slots([]) == []                             # nothing in 7 days: slot omitted
     paid = _feat_item("p", 0, title="STAT+: FDA digital health leader promises generative AI guidance")
-    assert pick([paid]) is None                                                     # never paywalled
-    assert pick([paid, old])[1] is old
+    assert one([paid]) == []                                                 # never paywalled
+    acc = _feat_item("acc", 2, layer="access", source="CMS", url="https://www.cms.gov/a",
+                     title="CMS finalises payment for AI-enabled imaging analysis")
+    cli = _feat_item("cli", 1, layer="clinical", source="ClinicalTrials.gov",
+                     url="https://clinicaltrials.gov/study/NCT1", title="AI sepsis alert randomised trial")
+    ind = _feat_item("ind", 0, layer="industry", title="Vendor raises funds for AI scribe")
+    sl = _slots([ind, cli, acc, prim])
+    assert [(x["label"], x["item"]["id"]) for x in sl] == [("Regulatory", "prim"), ("Market access", "acc"),
+                                                          ("Clinical evidence", "cli")]
+    assert all(x["item"]["layer"] == k for x, (k, _l) in zip(sl, build.FEATURED_SLOTS))
+    assert sl[0]["why"] == ("The highest-ranked primary or official-source Regulatory item dated in the last 72 "
+                            "hours, by the published ranking rules.")
+    assert _slots([prim5])[0]["why"].endswith("dated in the last 7 days, by the published ranking rules.")
+    assert "no primary or official-source Regulatory item is dated in the last 7 days" in _slots([sec])[0]["why"]
+
+
+def test_featured_slots_render_with_their_rule_and_no_filler():
+    import datetime as _dt
+    import re as _re
+    today = _dt.datetime.now(_dt.timezone.utc).date()
+    items, o = _pipeline()
+    for it in items:
+        it["date"] = (today - _dt.timedelta(days=30)).isoformat()           # nothing in 7 days: no slot, no filler
+    o = build.overview_stats(items)
+    home, _a = build.overview_html(items, None, o, [], "")
+    assert "art-flag" not in home and "A quiet day" not in home and "Why featured" not in home
+    reg = [it for it in items if it["layer"] == "regulation"][0]
+    reg["date"] = today.isoformat()
+    o = build.overview_stats(items)
+    home, _a = build.overview_html(items, None, o, [], "")
+    flags = _re.findall(r'<span class="art-flag">([^<]+)</span>', home)
+    assert flags == [_html_escape("Featured \u00b7 " + x["label"]) for x in build.featured_slots(o)]
+    assert len(flags) >= 1 and home.count("<b>Why featured:</b>") == len(flags)
+
+
+def test_mut_h04_judges_the_featured_slots():
+    """H04: a secondary report in a slot while a primary item of that domain is dated in the last 7 days is an
+    ERROR; a Google-News feature (no primary) WARNs; a paywalled or stale feature is an ERROR."""
+    import validate_build, datetime as _dt
+    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    gn = _vmk(10, title="Bracco and Avicenna.AI announce FDA clearance for UPTUNITY", layer="regulation",
+              url="https://news.google.com/rss/articles/CBMb", source="PR Newswire", date=today)
+    gn["gnews"] = True
+    prim = _vmk(11, title="MHRA clarifies regulatory status of AI scribes", layer="regulation",
+                url="https://www.gov.uk/x", source="MHRA", date="2026-01-02")   # stale primary
+    items = [gn, prim]
+
+    def issues(pool=None):
+        pool = pool or items
+        o = build.overview_stats(pool)
+        return {(i.code, i.level) for i in validate_build.run_validation(
+            pool, o, {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False}, build).issues
+            if i.code.startswith("H0")}
+    assert issues() == {("H04_featured_gnews", "WARN")}          # stale primary: the fresh redirect leads, warned
+    gn["resolved_url"] = "https://www.prnewswire.com/news-releases/uptunity.html"
+    assert issues([gn]) == set()
+    gn["resolved_url"] = None
+    prim["date"] = today                                          # a fresh primary leads
+    assert build.featured_slots(build.overview_stats(items))[0]["item"] is prim and issues() == set()
+    saved = build.featured_slots
+    slot = lambda it: [{"layer": "regulation", "label": "Regulatory", "item": it, "days": 2, "primary": False,
+                        "why": "x"}]
+    try:                                                          # the rule broken
+        build.featured_slots = lambda o, today=None: slot(gn)
+        assert issues() == {("H04_featured_secondary_over_primary", "ERROR")}
+        build.featured_slots = lambda o, today=None: slot(dict(prim, title="STAT+: MHRA clarifies AI scribes"))
+        assert ("H04_featured_paywalled", "ERROR") in issues()
+        build.featured_slots = lambda o, today=None: slot(dict(prim, date="2025-01-01"))
+        assert ("H04_featured_stale", "ERROR") in issues()
+        build.featured_slots = lambda o, today=None: [dict(slot(prim)[0], layer="access", label="Market access")]
+        assert ("H01_featured_slot_domain", "ERROR") in issues()
+    finally:
+        build.featured_slots = saved
 
 
 def _kp_o(items):
@@ -3217,13 +3219,14 @@ def test_key_points_templates_each_shown_only_when_its_condition_holds():
     plain = [mk("d", "clinical", title="AI model for sepsis alerts", etype="Journal study")]
     kp = build.key_points(plain, _kp_o(plain))
     assert "1 was a clinical study; 1 of these did not state a study design." in kp
-    # formal counts from materiality
+    # formal counts: developments by materiality, as the key-figure strip
     o = _kp_o(items)
-    o["materiality"] = {"coverage_or_payment_change": 2, "formal_regulatory_decision": 1, "formal_hta_recommendation": 3}
+    o["materiality_events"] = {"coverage_or_payment_change": 2, "formal_regulatory_decision": 1,
+                               "formal_hta_recommendation": 3}
     kp = build.key_points(items, o)
     assert ("Detected in monitored sources: 2 coverage or payment changes, 1 formal regulatory decision and "
             "3 formal HTA recommendations.") in kp
-    o["materiality"] = {"formal_regulatory_decision": 4}
+    o["materiality_events"] = {"formal_regulatory_decision": 4}
     assert ("Detected in monitored sources: 0 coverage or payment changes, 4 formal regulatory decisions and "
             "0 formal HTA recommendations.") in build.key_points(items, o)
     # the cluster point only when the largest regulatory cluster has 3+ reports
@@ -3274,11 +3277,12 @@ def test_figures_are_numbered_in_order_per_view_with_a_data_note():
     import re as _re
     items, o = _pipeline()
     home, analysis = build.overview_html(items, None, o, [], "")
-    assert _re.findall(r'<span class="fig-n">Figure (\d+)\.</span>', home) == ["1"]
+    page = _render_page(overview=home, analysis_extra=analysis)
+    hm = page.split('id="view-overview"', 1)[1].split('id="view-feed"', 1)[0]
+    assert _re.findall(r'<span class="fig-n">Figure (B\d+)\.</span>', hm) == ["B1"]
     assert "Developments by domain, " in home and "<b>Data note.</b>" in home
-    page = _render_page(analysis_extra=analysis)
     an = page.split('id="view-analysis"', 1)[1].split('id="view-sources"', 1)[0]
-    nums = [int(n) for n in _re.findall(r'<span class="fig-n">Figure (\d+)\.</span>', an)]
+    nums = [int(n) for n in _re.findall(r'<span class="fig-n">Figure A(\d+)\.</span>', an)]
     assert nums == list(range(1, len(nums) + 1)) and len(nums) >= 10, nums
     assert build.FIG_NUM not in page
     assert an.count("<figure") == an.count("<b>Data note.</b>")      # every figure carries a data note
@@ -3286,7 +3290,10 @@ def test_figures_are_numbered_in_order_per_view_with_a_data_note():
     for k in build.LAYERS:
         cls = "hb-f dec" if k in build.DECISION_LAYERS else 'hb-f"'
         assert _re.search(r'data-layer="' + k + r'"[^>]*>.*?' + _re.escape(cls), home, _re.S), k
-    assert build.number_figures("Figure \u00a7. a Figure \u00a7. b", start=3) == "Figure 3. a Figure 4. b"
+    two = build.figure_html("a", "") + build.figure_html("b", "", fid="own")
+    assert build.number_figures(two, "M", start=3) == two.replace(
+        '<figure class="fig">', '<figure class="fig" id="fig-m3">', 1).replace(
+        "Figure \u00a7.", "Figure M3.", 1).replace("Figure \u00a7.", "Figure M4.", 1)
 
 
 def test_cite_as_line_masthead_tabs_and_footer():
@@ -5108,9 +5115,9 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     home, _ = build.overview_html(items, None, o, [], "")
     # 2026-12-16: "Latest developments" = the featured entry, then the top updates without the featured document
     top = home.split('<h2 class="sec">Latest developments</h2>', 1)[1].split('<aside', 1)[0]
-    _feat_doc = build.doc_key(build.select_featured(o)[1])
-    _n_top = sum(1 for e in ents if build.doc_key(e["lead"]) != _feat_doc)
-    assert top.count('<article class="art lead">') == 1 and top.count('<article class="art">') == _n_top
+    _feat_docs = {build.doc_key(x["item"]) for x in build.featured_slots(o)}
+    _n_top = sum(1 for e in ents if build.doc_key(e["lead"]) not in _feat_docs)
+    assert top.count('<article class="art lead">') == len(_feat_docs) and top.count('<article class="art">') == _n_top
     assert "payment decisions for 4 AI technologies" in top and "Tech0 AI System" not in top
     assert 'class="tbgroup" data-term="CMS CY2027 OPPS final rule:"' in top and f'href="{_K_DOC}"' in top
     assert 'href="evidence.html?q=CMS%20CY2027%20OPPS%20final%20rule%3A" class="tbgroup"' in top   # opens the group
@@ -5437,7 +5444,8 @@ def test_backfill_items_are_left_out_of_trend_comparisons():
 
     # control: with nothing marked backfill the comparisons fire
     home, analysis, trends, page = views(full, {"agent": 10})
-    assert "▲8" in analysis and "highest in 9 builds" in analysis and "AI research</b> activity increased" in analysis
+    assert "▲8" in analysis and "highest in 9 builds" in analysis
+    assert "<b>AI research</b>: 10 items vs 2.0 per build over the previous 7 builds" in analysis
     assert 'data-term="agent"' not in home and "AI agent" in trends     # 2026-12-16: trend chips live on Analysis
     # with 8 backfill items the build compares as 2 research items and 2 'agent' mentions: no change
     home, analysis, trends, page = views(fresh, {"agent": 0})
@@ -5753,7 +5761,7 @@ def test_counts_show_events_with_items_in_brackets():
     assert o["layers"]["regulation"] == 6 and o["layer_events"]["regulation"] == 1 and o["events_total"] == 1
     home, analysis = build.overview_html(items, None, o, [], "")
     assert 'data-events="1">1<small>6 items</small>' in analysis            # Figure: events, items in small text
-    assert '1<span class="tpi">6 items</span>' in analysis                    # Figure 5 activity column
+    assert '1<span class="tpi"> \u00b7 6 items</span>' in analysis           # decision table activity column
     assert "1 development was detected in monitored sources." in home   # Key points count events
 
 
@@ -5774,7 +5782,8 @@ def test_analysis_wording_for_endpoints_geography_and_scope():
     assert '<div class="tl">Economic-endpoint trials</div>' in both
     assert f'<div class="tsub">{len(o["econ"])} of {len(o["trials"])} registered AI trials in this build</div>' in both
     assert "A registered endpoint is not a published economic evaluation." in both
-    assert "Detected activity in monitored sources, not the level of AI development or adoption." in both
+    assert ("Developments detected in monitored sources (items in small text where they differ), not the level "
+            "of AI development or adoption.") in both
     assert "Registered AI trials with an economic endpoint: " not in both
     page = _render_page()
     assert "The monitor supports automated evidence discovery; it does not appraise evidence quality." in page
@@ -5790,10 +5799,10 @@ def test_key_insight_term_needs_the_trending_floor():
                  for d in range(1, 9)]
         hist = prior + [{"date": "2026-12-09", "total": 2, "layers": {}, "terms": {"scribe": now_n}, "bodies": {}}]
         return build.overview_html(items, None, o, hist, "")[1]          # 2026-12-16: on Analysis
-    assert "mentions elevated" not in home(0, 5)          # no baseline: below the floor, no insight
-    assert "mentions elevated" not in home(1, 2)          # fewer than 3 mentions
+    assert "<b>scribe</b>:" not in home(0, 5)            # no baseline: below the floor, no insight
+    assert "<b>scribe</b>:" not in home(1, 2)            # fewer than 3 mentions
     h = home(1, 6)
-    assert "<b>scribe</b> mentions elevated (6 vs baseline 1.0 per build)" in h
+    assert '<b>scribe</b>: 6 mentions vs baseline 1.0 per build <span class="tpct">(+500%)</span>' in h
 
 
 def test_generic_conference_supplement_headers_are_dropped():
@@ -5831,7 +5840,7 @@ def test_body_counts_are_events_with_items_in_brackets():
     assert dict(o["bodies"]["regulator"])["MHRA"] == 8
     assert dict(o["body_events"]["regulator"])["MHRA"] == 3
     home, analysis = build.overview_html(items, None, o, [], "")
-    assert 'MHRA</abbr></div>' in analysis and '>3<span class="tpi">8 items</span></div>' in analysis
+    assert 'MHRA</abbr></div>' in analysis and '>3<span class="tpi"> \u00b7 8 items</span></div>' in analysis
     assert build.body_count_text(o, "MHRA") == "3 events, 8 items"
     saved = build.DOCS
     build.DOCS = Path(tempfile.mkdtemp())
@@ -5858,12 +5867,12 @@ def test_body_above_norm_compares_events_with_event_history_only():
     # 28 builds of ITEM counts only: never compared with today's event count -> no insight
     item_only = [{"date": f"2026-11-{d:02d}", "total": 2, "layers": {}, "terms": {}, "bodies": {"MHRA": 0}}
                  for d in range(1, 29)]
-    assert "above its recent norm" not in home(item_only)
+    assert "<b>MHRA</b>: 3 developments" not in home(item_only)
     # fewer than 7 builds of event history: still suppressed
     ev = [dict(r, body_events={"MHRA": 0}) for r in item_only]
-    assert "above its recent norm" not in home(item_only[:22] + ev[22:])
+    assert "<b>MHRA</b>: 3 developments" not in home(item_only[:22] + ev[22:])
     # 7+ builds of event history: events vs events
-    assert "<b>MHRA</b> above its recent norm (3 events vs ~0)" in home(item_only[:21] + ev[21:])
+    assert "<b>MHRA</b>: 3 developments vs 0.0 per build over the previous 7 builds" in home(item_only[:21] + ev[21:])
 
 
 def test_validator_checks_body_event_counts():
@@ -6388,11 +6397,13 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
         assert pg.count("Cite as: Sarmah A.") == 1 and "Cite as:" in pg.split('<footer class="pagefoot">', 1)[1]
         assert '<header class="mh">' in pg and '<footer class="pagefoot">' in pg and "data-goto=" not in pg
         assert ("const ITEMS=" in pg) == (fn == "evidence.html")
-        nums = [int(n) for n in _re.findall(r'<span class="fig-n">Figure (\d+)\.</span>', pg)]
+        pre = build.FIG_PREFIX[tab]
+        nums = [int(n) for n in _re.findall(r'<span class="fig-n">Figure ' + pre + r'(\d+)\.</span>', pg)]
         assert nums == list(range(1, len(nums) + 1)), (fn, nums)                       # numbering restarts per page
+        assert len(_re.findall(r'<span class="fig-n">Figure ', pg)) == len(nums), fn   # every figure prefixed
         assert build.FIG_NUM not in pg
-    for fn in ("index.html", "analysis.html"):                                         # each starts at Figure 1
-        assert '<span class="fig-n">Figure 1.</span>' in pages[fn], fn
+    for fn, pre in (("index.html", "B"), ("analysis.html", "A")):                     # each starts at 1
+        assert f'<span class="fig-n">Figure {pre}1.</span>' in pages[fn], fn
     # old single-page anchors and ?topic= links move to the page that now holds them
     m = _re.search(r"var M=(\{.*?\});", pages["index.html"])
     amap = json.loads(m.group(1))
@@ -6559,6 +6570,173 @@ def test_coverage_table_scrolls_inside_its_container_on_narrow_screens():
     assert '<div class="covscroll" role="region"' in page and 'tabindex="0"><table class="cov">' in page
     assert "</table></div>" in page
     assert ".covscroll{overflow-x:auto;max-width:100%" in page and "min-width:640px" in page
+
+
+def _html_escape(x):
+    import html as _h
+    return _h.escape(x)
+
+
+def _parse_units(txt):
+    """'14 · 19 items' or '14' -> (14, 19) / (14, 14)."""
+    import re as _re
+    m = _re.match(r"\s*(\d+)(?:\s*\u00b7\s*(\d+) items)?\s*$", txt)
+    assert m, txt
+    return int(m.group(1)), int(m.group(2) or m.group(1))
+
+
+def _text(fragment):
+    import re as _re
+    return _html_unescape(_re.sub(r"<[^>]+>", "", fragment))
+
+
+def _render_units_site(items):
+    o = build.overview_stats(items)
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        home, analysis = build.overview_html(items, None, o, [], "", health=_SITE_HEALTH)
+        build.render(items, [], [], "16 Dec 2026 07:13 UTC", home, "", "", health=_SITE_HEALTH, o=o,
+                     analysis_extra=analysis, built_iso="2026-12-16T07:13:00Z")
+        return o, {fn: (build.DOCS / fn).read_text(encoding="utf-8") for _t, fn, _l in build.SITE_PAGES}
+    finally:
+        build.DOCS = saved
+
+
+def test_counting_units_agree_on_every_page_for_every_domain():
+    """Every domain count shows developments first and items in small text where they differ, and every place agrees:
+    the Evidence chips, the Briefing and Analysis domain figures, the tab label, the key figures and topic library."""
+    import re as _re
+    items = build.assign_event_clusters(_ev_items(_MHRA_EVENT))
+    items += [it for it in _pipeline()[0] if it["layer"] != "regulation"]
+    for i in items:
+        i.setdefault("tier", "daily"); i.setdefault("topics", []); i.setdefault("summary", "")
+    o, pages = _render_units_site(items)
+    assert o["layer_events"]["regulation"] < o["layers"]["regulation"]          # the fixture groups reports
+    for k in build.LAYERS:
+        want = (o["layer_events"][k], o["layers"][k])
+        chip = _re.search(r'class="dchip cat" data-layer="' + k + r'"[^>]*>.*?<span class="n">(.*?)</span></button>',
+                          pages["evidence.html"], _re.S)
+        assert _parse_units(_text(chip.group(1))) == want, (k, "chip")
+        for fn in ("index.html", "analysis.html"):
+            bar = _re.search(r'data-layer="' + k + r'" data-items="(\d+)">.*?data-events="(\d+)">(.*?)</span>',
+                             pages[fn], _re.S)
+            assert (int(bar.group(2)), int(bar.group(1))) == want, (k, fn)
+            shown = _re.sub(r"<small>(\d+) items</small>.*", lambda m_: " \u00b7 " + m_.group(1) + " items", bar.group(3),
+                             flags=_re.S)
+            assert _parse_units(_text(shown)) == want, (k, fn, "label")
+    tab = _re.search(r'Evidence <span class="tabcount">(.*?)</span></a>', pages["index.html"]).group(1)
+    assert _parse_units(_text(tab)) == (o["events_total"], len(items))
+    for fn in ("evidence.html", "analysis.html", "methods.html", "about.html"):
+        assert f'Evidence <span class="tabcount">{tab}</span></a>' in pages[fn], fn
+    allc = _re.search(r'data-layer="all"[^>]*>All <span class="n">(.*?)</span></button>', pages["evidence.html"],
+                      _re.S)
+    assert _parse_units(_text(allc.group(1))) == (o["events_total"], len(items))
+    kf = {k: (v, s) for k, _l, v, s in build.key_figures(items, o)}
+    assert kf["developments"] == (o["events_total"], f"{len(items)} items")
+    assert kf["clinical"][0] == o["layer_events"]["clinical"]
+    ev, n = build._topic_events(items), build._topic_counts(items)
+    lib = build.topic_library_html(items)
+    for t in build.TOPICS:
+        e_, n_ = ev[t["slug"]], n[t["slug"]]
+        exp = f'{e_}<span class="ni"> \u00b7 {n_} items</span>' if e_ != n_ else f"{e_}"
+        assert f'<span class="tpc-n">{exp}</span>' in lib.split(f'data-topic="{t["slug"]}"', 1)[1][:400], t["slug"]
+    import validate_build
+    _ok = lambda h: [i.code for i in validate_build.run_validation(
+        items, o, {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False, "html": h}, build).issues
+        if i.code.startswith("R07")]
+    assert _ok("\n".join(pages.values())) == []
+
+
+def test_validator_catches_a_domain_chip_that_disagrees():
+    def m(it):
+        o = build.overview_stats(it)
+        return _render_html(it, o) + ('<button type="button" class="dchip cat" data-layer="regulation" data-label="R">'
+                                      'Regulatory <span class="n">9<span class="ni"> \u00b7 9 items</span></span>'
+                                      '</button>')
+    assert "R07_domain_units" in _codes_after(m)
+    assert "R07_domain_units" not in _codes_after(lambda it: None)
+
+
+def test_units_legend_on_analysis_and_evidence_only():
+    _items, _o, pages, _j = _render_site()
+    line = ("Developments: distinct developments after grouping reports of the same event \u00b7 Items: individual "
+            "source documents \u00b7 Mentions: term matches in titles and metadata \u00b7 Sources: monitored feeds, "
+            "databases and searches.")
+    assert build.UNITS_LEGEND == line
+    for fn in ("analysis.html", "evidence.html"):
+        body = pages[fn].split('<main id="main"', 1)[1]
+        assert body.count(f'<p class="units">{_html_escape(line)}</p>') == 1, fn
+        assert body.index('class="units"') < body.index('class="caveat"'), fn          # at the top
+    for fn in ("index.html", "methods.html", "about.html"):
+        assert 'class="units"' not in pages[fn], fn
+
+
+def test_figure_ids_are_page_prefixed_and_unique_site_wide():
+    import re as _re
+    _items, _o, pages, joined = _render_site()
+    ids = _re.findall(r'<figure class="fig" id="([^"]+)"', joined)
+    assert len(ids) == len(set(ids)) == joined.count('<figure class="fig"')
+    caps = _re.findall(r'<span class="fig-n">Figure ([A-Z]+\d+)\.</span>', joined)
+    assert len(caps) == len(set(caps)) == len(ids)
+    for tab, fn, _l in build.SITE_PAGES:
+        for c in _re.findall(r'<span class="fig-n">Figure ([A-Z]+)\d+\.</span>', pages[fn]):
+            assert c == build.FIG_PREFIX[tab], (fn, c)
+    assert 'id="fig-b1"' in pages["index.html"] and 'id="fig-a1"' in pages["analysis.html"]
+    assert not _re.search(r"Figure \d", _text(joined))                                # no bare numbers left
+
+
+def test_trend_lines_lead_with_absolute_counts():
+    line = build.trend_line("scribe", 6, 1.0)
+    assert line == '<b>scribe</b>: 6 mentions vs baseline 1.0 per build <span class="tpct">(+500%)</span>'
+    assert build.trend_line("scribe", 1, 2.0).endswith(
+        ': 1 mention vs baseline 2.0 per build <span class="tpct">(\u221250%)</span>')
+    assert ".tpct{font-size:.85em;color:var(--mute)}" in build.CSS                     # visually secondary
+    src = (_ROOT / "build.py").read_text(encoding="utf-8")
+    assert "mentions elevated" not in src and 'class="tmcard"' not in src
+
+
+def test_analysis_jump_links_point_to_sections_on_the_page():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    an = pages["analysis.html"]
+    nav = _re.search(r'<nav class="jump" aria-label="On this page">(.*?)</nav>', an).group(1)
+    links = _re.findall(r'<a href="#([\w-]+)">([^<]+)</a>', nav)
+    labels = [l for _a, l in links]
+    assert labels == [l for a, l in build.ANALYSIS_JUMPS if f'id="{a}"' in an]
+    assert labels[:4] == ["Landscape", "Evidence", "Decisions", "Geography"] and "Reliability" in labels
+    for a, _l in links:
+        assert an.count(f'id="{a}"') == 1, a
+    assert an.index("<h1") < an.index('class="jump"') < an.index('id="an-landscape"')
+    assert [l for _a, l in build.ANALYSIS_JUMPS] == ["Landscape", "Evidence", "Decisions", "Geography", "Trends",
+                                                     "Reliability"]
+
+
+def test_briefing_reliability_has_three_lines_linking_to_methods():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    rel = _re.search(r'<h2 class="side-h">Reliability</h2><ul class="rel">(.*?)</ul>', pages["index.html"]).group(1)
+    rows = _re.findall(r'<li><a class="lnk" href="methods.html#trust-how">([^<]+)</a>: ([^<]+)</li>', rel)
+    assert [k for k, _v in rows] == ["Classification accuracy", "Decision identification", "Source coverage"]
+    acc = build.fresh_accuracy()
+    assert rows[0][1] == (f"{acc[0]} (sample {acc[1]})" if acc else "not yet measured")
+    assert rows[2][1] == "exploratory" and 'id="trust-how"' in pages["methods.html"]
+    if build.fresh_materiality_line().startswith("Not yet"):
+        assert rows[1][1] == "not yet measured"
+    assert build.fresh_accuracy(templates=[], rolling=[]) is None
+
+
+def test_each_page_has_one_h1_its_own_title_and_the_wordmark_is_not_a_heading():
+    import re as _re
+    _items, _o, pages, _j = _render_site()
+    want = {"index.html": build.BRIEFING_TITLE, "evidence.html": "Evidence", "analysis.html": "Analysis",
+            "methods.html": "Methods", "about.html": "About"}
+    for fn, title in want.items():
+        h1 = _re.findall(r"<h1[^>]*>(.*?)</h1>", pages[fn], _re.S)
+        assert [_text(x) for x in h1] == [title], (fn, h1)
+        assert '<p class="mh-word"><a href="index.html">' in pages[fn] and '<h1 class="mh-word"' not in pages[fn]
+    # the Evidence list cards (h3, rendered in the browser) sit under a heading of the level above
+    assert '<h2 class="vh">Items</h2>' in pages["evidence.html"].split('id="feed-list"', 1)[1][:200]
 
 
 if __name__ == "__main__":
