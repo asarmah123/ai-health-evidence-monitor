@@ -35,7 +35,7 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;padding:24px 24px 64px;background:var(--bg);color:var(--ink);
  font:16px/1.6 var(--sans);font-variant-numeric:tabular-nums}
-.wrap{max-width:1072px;margin:0 auto}
+.wrap{max-width:1100px;margin:0 auto}
 a{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
 a:hover{text-decoration-thickness:2px}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
@@ -329,10 +329,102 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .spark svg{width:100%;height:52px;display:block;margin-top:6px}
 .sparl{font-size:12px;color:var(--mute);margin-top:6px}
 .pd{font-size:12px;margin-left:2px;color:var(--mute)}
+/* page sections, grids and side contents */
+.pg{max-width:1100px}
+.psec{margin:0 0 56px;scroll-margin-top:56px}
+.sec-l{font:600 12px/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-ink);margin:0 0 4px}
+.sec-h{font:600 24px/1.3 var(--serif);color:var(--ink);margin:0 0 4px;letter-spacing:-.005em}
+.sec-q{font:italic 15px/1.5 var(--serif);color:var(--mute);margin:0 0 16px}
+.sec-h+.seccap,.sec-h+div,.sec-h+ul,.sec-h+.grid{margin-top:12px}
+.grid{display:grid;gap:24px;align-items:start}
+.grid.g1{grid-template-columns:minmax(0,1fr)}
+.grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid>*{min-width:0}
+.grid .fig{margin-bottom:24px}
+.hbars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px;align-items:start}
+.hcol{min-width:0}
+.hbars .hb{grid-template-columns:132px minmax(0,1fr) 84px}
+.slots .art{border-top:2px solid var(--ink);padding-top:12px}
+.slots .art:last-child{border-bottom:0}
+.slots .art.lead .art-t{font-size:20px;line-height:1.3}
+.rule-l{font-size:13.5px;color:var(--mute);margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.lcol .art:last-child{border-bottom:1px solid var(--line)}
+.browse{font-size:15px;margin:16px 0 0}
+.band{border-top:2px solid var(--ink);padding-top:16px;margin:16px 0 0;font-size:14.5px;color:var(--ink-2)}
+.band-h{font:600 12px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 6px}
+.band p{margin:0 0 6px;line-height:1.55}
+.econ{font-size:14px;color:var(--ink-2);margin:12px 0 0;line-height:1.5}
+.recon{color:var(--ink-2)}
+.a6 tr.covrow th,.a6 tr.covrow td{background:var(--bg-soft);color:var(--ink-2);font-size:13px}
+.a6 th:first-child{width:22%}
+.a6 th,.a6 td{overflow-wrap:normal;hyphens:auto}
+.bline{font-size:14px;color:var(--mute);margin:0;padding-top:12px;border-top:1px solid var(--line)}
+.tsep{color:var(--faint);padding:0 2px}
+.a9w{position:relative;margin:4px 0 0}
+.a9c{display:block;width:100%;height:auto;min-height:180px;max-height:220px;background:none}
+.a9y{font-size:12px;color:var(--mute);margin:0 0 2px}
+.a9x{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin:2px 0 0}
+.lgd-k{font-weight:600;color:var(--ink-2)}
+.grid.g2.bhg{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.bhg .bh{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bhg .sst thead th{font-size:12px;overflow-wrap:normal;hyphens:auto}
+.bhg .sst.dtab-fit th:first-child{width:30%}
+.searchbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.searchbar .search{flex:1 1 320px;width:auto}
+.withtoc{display:grid;grid-template-columns:184px minmax(0,1fr);gap:40px;align-items:start}
+.tocmain{min-width:0}
+.toc{position:sticky;top:64px;font-size:14px}
+.toc-h{font:600 12px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.toc ul{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}
+.toc li{margin:0}
+.toc a{display:block;padding:4px 0 4px 12px;margin-left:-1px;border-left:2px solid transparent;color:var(--ink-2);text-decoration:none}
+.toc a:hover{color:var(--accent-ink)}
+.toc a.on{color:var(--ink);font-weight:600;border-left-color:var(--accent)}
+.toc-s{display:none}
+.card3{border-top:2px solid var(--ink);padding-top:10px;font-size:14.5px;color:var(--ink-2);line-height:1.55}
+.card3 h3{font:600 17px/1.35 var(--serif);margin:0 0 4px}
+.card3 p{margin:0}
+.perf{font-size:15px;color:var(--ink-2);margin:16px 0 0}
+.steps5{list-style:none;margin:0 0 24px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;counter-reset:st}
+.steps5 li{counter-increment:st;border-top:2px solid var(--ink);padding-top:8px;font-size:14px;line-height:1.55;color:var(--ink-2)}
+.steps5 li::before{content:counter(st);display:block;font:600 18px/1.3 var(--serif);color:var(--accent-ink)}
+.steps5 b{color:var(--ink);display:block}
+.m-h{font:600 17px/1.35 var(--serif);margin:24px 0 8px}
+.grid>div>.m-h:first-child,.grid>div>h3:first-child{margin-top:0}
+.crow{display:grid;grid-template-columns:176px minmax(0,1fr);gap:24px;align-items:start}
+.c-l{font-size:13.5px;color:var(--mute);line-height:1.5}
+.c-d{font-weight:600;color:var(--ink-2)}
+.c-l .art-k{margin:6px 0 0}
+.tpc-lib{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tpc-col{min-width:0}
+.tpc-grp{margin:0 0 12px}
+.footnav{margin:0 0 6px}
+p.cat-head{font:600 17px/1.35 var(--serif);margin:0 0 4px;color:var(--ink-2)}
 /* mobile */
-@media(max-width:900px){.bgrid{grid-template-columns:minmax(0,1fr);gap:40px}.side{max-width:760px}}
+@media(max-width:899px){
+ .grid.g2,.grid.g3,.grid.g2.bhg,.hbars,.tpc-lib,.steps5{grid-template-columns:minmax(0,1fr)}
+ .withtoc{grid-template-columns:minmax(0,1fr);gap:8px}
+ .toc{position:static;font-size:14px;margin:0 0 8px}
+ .toc-h{display:none}
+ .toc ul{display:flex;flex-wrap:wrap;gap:4px 0;border-left:0}
+ .toc li+li::before{content:"\00b7";color:var(--faint);padding:0 6px}
+ .toc a{display:inline;padding:0;margin:0;border:0;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+ .toc a.on{font-weight:400}
+ .toc a.hs .toc-f{display:none}
+ .toc a.hs .toc-s{display:inline}
+ .crow{grid-template-columns:minmax(0,1fr);gap:4px}
+ .c-l{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+ .c-l .art-k{margin:0}
+ .a9c{min-height:140px}
+ .a6.dtab-fit{table-layout:auto;min-width:560px}
+ .a6 th,.a6 td{overflow-wrap:normal;hyphens:auto}
+ .a6 tr.covrow th{min-width:150px}
+}
 @media(max-width:640px){
 .kf{grid-template-columns:repeat(2,minmax(0,1fr))}.kf-c{border-right:0;margin-right:0;padding:10px 0;border-bottom:1px solid var(--line)}.kf-c:first-child{grid-column:1/-1}.kf-c:last-child{border-bottom:0}.kf-v{font-size:26px}.kf-note{margin-top:-12px}
+.hbars .hb{grid-template-columns:112px minmax(0,1fr) 72px}
+.sec-h{font-size:21px}
 .fstate{align-items:flex-start}.fcount{margin-left:0}
  body{padding:16px 16px 48px}
  .mh{margin-bottom:24px}
@@ -364,37 +456,32 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 <header class="mh">
 <div class="mh-top">
 <p class="mh-word"><a href="index.html">AI in Health<span class="mh-dot" aria-hidden="true">·</span>Evidence Monitor</a></p>
-<div class="sub fresh" id="fresh" data-built="2026-12-16T14:52:59Z" data-shown="16 Dec 2026 14:52 UTC"><b>Updated 16 Dec 2026 14:52 UTC</b> <span id="fresh-ago"></span> · 125 developments (129 items)</div>
+<div class="sub fresh" id="fresh" data-built="2026-12-16T18:33:49Z" data-shown="16 Dec 2026 18:33 UTC"><b>Updated 16 Dec 2026 18:33 UTC</b> <span id="fresh-ago"></span> · 117 developments (121 items)</div>
 </div>
 <div class="mh-rule"></div>
 <nav class="tabs" aria-label="Sections">
   <a class="tab" href="index.html" data-tab="overview">Briefing</a>
-  <a class="tab" href="evidence.html" data-tab="feed">Evidence <span class="tabcount">125<span class="tabitems"> · 129 items</span></span></a>
   <a class="tab" href="analysis.html" data-tab="analysis">Analysis</a>
+  <a class="tab" href="evidence.html" data-tab="feed">Evidence <span class="tabcount">(117)</span></a>
   <a class="tab on" href="methods.html" data-tab="sources" aria-current="page">Methods</a>
   <a class="tab" href="about.html" data-tab="about">About</a>
 </nav>
 </header>
 
 <main id="main">
-<div id="view-sources" class="view on"><div class="col">
-<h1 class="ptitle">Methods</h1>
-  <h2 class="sec nomt" id="trust-how">How far to trust it</h2><div class="trust"><div><h3>Classification accuracy</h3>Checked against human-reviewed samples; latest: 72% (52–86%), sample of 2026-09-14. <a href="https://github.com/asarmah123/ai-health-evidence-monitor/blob/main/precision_report.md">Precision report →</a></div><div><h3>Decision identification (materiality)</h3>Not yet measured: reviewed samples do not yet carry a materiality verdict.</div><div><h3>Source coverage</h3><a href="coverage.html">See coverage</a>; recall measurement is exploratory.</div></div><p class="abt">Good classification accuracy does not imply complete decision coverage.</p>
-  <h2 class="sec">How the monitor is built</h2>
-  <ol class="steps">
-    <li><b>Collect.</b> Curated primary sources — regulators, HTA bodies, journals and trial registries — supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by transparent keyword rules.</li>
-    <li><b>Deduplicate.</b> Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one.</li>
-    <li><b>Classify.</b> Assign an evidence stage using transparent rules.</li>
-    <li><b>Rank.</b> Prioritise by explicit signals — authorisations, economic-endpoint trials, major-regulator actions, recency.</li>
-    <li><b>Publish.</b> Rebuilt automatically every morning as a static site.</li>
-  </ol>
-  <h2 class="sec">What we monitor</h2>
-  <p class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: regulators, HTA and payer bodies across 19 jurisdictions; depth varies by jurisdiction (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
+<div id="view-sources" class="view on"><div class="pg"><h1 class="ptitle">Methods</h1><div class="withtoc"><nav class="toc" aria-label="On this page"><p class="toc-h">On this page</p><ul><li><a href="#trust-how">Reliability</a></li><li><a href="#pipeline">Pipeline</a></li><li><a href="#rules">Rules</a></li><li><a href="#build-health">Build health</a></li><li><a href="#trust">Limitations</a></li></ul></nav><div class="tocmain"><section class="psec" id="trust-how"><p class="sec-l">Reliability</p><h2 class="sec-h">How far to trust it</h2><div class="grid g3 cards"><div class="card3"><h3>Classification accuracy</h3><p>72% (95% CI 52–86%), n = 25, sample of 2026-09-14. Checked against human-reviewed samples. <a href="https://github.com/asarmah123/ai-health-evidence-monitor/blob/main/precision_report.md">Precision report →</a></p></div><div class="card3"><h3>Decision identification (materiality)</h3><p>Not yet measured: reviewed samples do not yet carry a materiality verdict.</p></div><div class="card3"><h3>Source coverage</h3><p><a href="coverage.html">See coverage</a>; recall measurement is exploratory.</p></div></div><p class="perf">Good classification accuracy does not imply complete decision coverage.</p></section><section class="psec" id="pipeline"><p class="sec-l">Pipeline</p><h2 class="sec-h">How it works</h2><ol class="steps5"><li><b>Collect.</b> Curated primary sources — regulators, HTA bodies, journals and trial registries — supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by transparent keyword rules.</li><li><b>Group.</b> Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one; reports of one development are grouped and counted once.</li><li><b>Classify.</b> Assign an evidence stage, what each item reports (materiality) and its facets using transparent rules.</li><li><b>Rank.</b> Prioritise by explicit signals — authorisations, economic-endpoint trials, major-regulator actions, recency.</li><li><b>Validate.</b> Every build must pass automated data-quality and source-coverage checks before it is published; a build that fails is withheld and the previous validated build stays live. Rebuilt automatically every morning as a static site.</li></ol><h3 class="m-h">What we monitor</h3>
+  <p class="abt">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: regulators, HTA and payer bodies across 19 jurisdictions; depth varies by jurisdiction (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
   <details class="faqi"><summary>HTA bodies &amp; payers</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
   <details class="faqi"><summary>Trials, evidence &amp; journals</summary>ClinicalTrials.gov, EU CTR (EudraCT), PubMed (E-utilities), NEJM AI, Lancet Digital Health, Nature Medicine, JAMIA, medRxiv, Value in Health, PharmacoEconomics</details>
   <details class="faqi"><summary>Research &amp; industry</summary>arXiv (cs.AI / cs.LG / cs.CL), lab &amp; standards blogs; STAT, Endpoints, Fierce, MedTech Dive, MassDevice</details>
-  <div class="sec" id="ranking">How ranking works</div>
+<h3 class="m-h">Coverage and cadence</h3>
+  <p class="abt">Regulatory authorisation determines whether a regulated technology can be marketed for its intended use. HTA informs decisions about its value, while payers and healthcare systems determine coverage, funding and purchasing arrangements.</p>
+  <p class="abt"><b>Coverage philosophy.</b> For regulated AI devices, adoption often depends on clinical evidence, authorisation and payment arrangements; providers may also purchase technologies from their own budgets, alone or alongside existing reimbursement. The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</p>
+  <p class="abt"><b>Cadence.</b> Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</p>
+<h3 class="m-h">Privacy and technical details</h3>
+  <p class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</p>
+</section><section class="psec" id="rules"><p class="sec-l">Rules</p><h2 class="sec-h">Classification and ranking</h2><div class="grid g2"><div><h3 id="classification">Classification and materiality</h3><p class="abt">By transparent, deterministic rules based on source, terminology and evidence signals — no machine-learning model decides an item’s stage, region or body. Topic classification from titles and metadata. Not an assessment of evidence quality.</p><ul class="principles"><li><b>Research.</b> Can AI do this? Frontier AI research, models, methods and evaluation techniques that are directly relevant to healthcare or biomedical AI — an early signal of emerging capabilities. Generic AI benchmarks and methods with no material biomedical focus are excluded.</li><li><b>Clinical evidence.</b> Does it work in patients? Clinical studies, trials and real-world evaluations assessing AI performance, safety or effectiveness in healthcare settings.</li><li><b>Regulatory.</b> Regulatory, safety and governance developments — what requirements, expectations and authorisations apply to the technology? Regulatory guidance, AI governance requirements, safety expectations and AI-enabled medical device authorisations. Guidance and consultations are not authorisations; an authorisation is a formal regulatory determination.</li><li><b>HEOR &amp; HTA.</b> How is the clinical, economic and broader healthcare value of AI technologies assessed, and how can this evidence inform adoption and funding decisions? Health technology assessment, health economics, cost-effectiveness, budget impact, reimbursement evidence and frameworks for evaluating the clinical, economic and system value of AI-enabled healthcare technologies.</li><li><b>Market access.</b> How is AI reaching clinical practice? Coverage decisions, reimbursement policies, procurement and commissioning programmes, payer guidance, and other mechanisms that translate evidence and authorisation into routine clinical use. Procurement and reimbursement are different mechanisms and often work together: a provider may purchase a technology while the care it supports is paid through existing reimbursement.</li><li><b>Industry &amp; investment.</b> Who is doing business around healthcare AI? Commercial strategy, investment and M&amp;A, partnerships and licensing, product launches, vendor/procurement decisions, build-vs-buy, and enterprise adoption involving a commercial actor. Regulatory, reimbursement, clinical-evidence, HEOR/HTA and broad digital-health policy signals live in their own categories.</li></ul><p class="abt"><b>Materiality: what an item reports.</b> Formal regulatory decision; Formal HTA recommendation; Coverage or payment change; Proposed decision / consultation; Adoption / procurement; New evidence; News / commentary; Other.</p></div><div><h3 id="ranking">How ranking works</h3>
   <div class="seccap">Every item gets an additive score from named rules; each item's “Why ranked” lists the points it earned.</div>
   <ul class="principles">
     <li>New FDA device authorisation: +5. Major regulator or HTA body (FDA, CMS, EMA, NICE, MHRA, G-BA, HAS, CADTH, PMDA): +3.</li>
@@ -403,8 +490,7 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
     <li>Published in the last 2 days: +2; in the last 7 days: +1.</li>
     <li><b>On the front page only</b> (Top updates): published more than 14 days ago: −3; an undated item gets no penalty. The list shows one entry per source document (the AI items of one Federal Register rule appear as one entry) and at most 2 of the top 5 from the same source. The RSS feeds use the same order.</li>
     <li>Evidence, its filters and the CSV / JSON exports use the score without the front-page penalty, unchanged.</li>
-  </ul>
-  <h2 class="sec" id="trust">Trust &amp; limitations</h2>
+  </ul></div></div></section><section class="psec" id="build-health"><p class="sec-l">Build health</p><h2 class="sec-h">Today’s build</h2><div class="grid g2 bhg"><div class="panel"><figure class="fig" id="fig-m1"><figcaption class="fig-t"><span class="fig-n">Figure M1.</span> Build health, 16 Dec 2026 18:33 UTC</figcaption><div class="bh"><div class="bh-m"><div class="bh-v">6/7</div><div class="bh-l">daily sources updated</div></div><div class="bh-m"><div class="bh-v">102</div><div class="bh-l">weekly, monthly &amp; news-search sources (quiet is normal) · 40 updated</div></div><div class="bh-m"><div class="bh-v">1</div><div class="bh-l">failed</div></div><div class="bh-m"><div class="bh-v">0</div><div class="bh-l">served from fallback</div></div><div class="bh-m"><div class="bh-v">0</div><div class="bh-l">undated · shown as “date unknown”</div></div><div class="bh-m"><div class="bh-v" style="font-size:15px">16 Dec 2026 18:33 UTC</div><div class="bh-l">last built</div></div></div><p class="fig-note"><b>Data note.</b> Daily sources are native feeds and APIs with a daily cadence; they are expected to update every build. Weekly and monthly feeds and news searches are often quiet for days; that is normal, not a failure. Failed sources returned an error this build; a fallback source was read from its backup endpoint.</p></figure></div><div class="panel"><figure class="fig" id="fig-m2"><figcaption class="fig-t"><span class="fig-n">Figure M2.</span> Source status by type and jurisdiction group</figcaption><div class="dtabw"><table class="dtab dtab-fit sst"><caption>Source status by type</caption><thead><tr><th scope="col">Source type</th><th scope="col">Updated</th><th scope="col">No new items</th><th scope="col">Failed</th><th scope="col">Fallback</th><th scope="col">Validation failure</th><th scope="col">Total</th></tr></thead><tbody><tr><th scope="row">Database or API</th><td>15</td><td>11</td><td>0</td><td>0</td><td>0</td><td>26</td></tr><tr><th scope="row">Official feed or page</th><td>4</td><td>15</td><td>0</td><td>0</td><td>0</td><td>19</td></tr><tr><th scope="row">Other feed or page</th><td>9</td><td>9</td><td>0</td><td>0</td><td>0</td><td>18</td></tr><tr><th scope="row">News search</th><td>18</td><td>28</td><td>0</td><td>0</td><td>0</td><td>46</td></tr><tr class="sst-tot"><th scope="row">All sources</th><td>46</td><td>63</td><td>0</td><td>0</td><td>0</td><td>109</td></tr></tbody></table></div><div class="dtabw"><table class="dtab dtab-fit sst"><caption>Source status by jurisdiction group</caption><thead><tr><th scope="col">Jurisdiction group</th><th scope="col">Updated</th><th scope="col">No new items</th><th scope="col">Failed</th><th scope="col">Fallback</th><th scope="col">Validation failure</th><th scope="col">Total</th></tr></thead><tbody><tr><th scope="row">United States</th><td>2</td><td>12</td><td>0</td><td>0</td><td>0</td><td>14</td></tr><tr><th scope="row">United Kingdom</th><td>4</td><td>6</td><td>0</td><td>0</td><td>0</td><td>10</td></tr><tr><th scope="row">Europe</th><td>2</td><td>13</td><td>0</td><td>0</td><td>0</td><td>15</td></tr><tr><th scope="row">Asia-Pacific</th><td>3</td><td>6</td><td>0</td><td>0</td><td>0</td><td>9</td></tr><tr><th scope="row">Americas (other)</th><td>2</td><td>2</td><td>0</td><td>0</td><td>0</td><td>4</td></tr><tr><th scope="row">Middle East &amp; Africa</th><td>1</td><td>0</td><td>0</td><td>0</td><td>0</td><td>1</td></tr><tr><th scope="row">Global bodies (WHO, OECD, IMDRF, HTA networks)</th><td>0</td><td>4</td><td>0</td><td>0</td><td>0</td><td>4</td></tr><tr><th scope="row">Several regions</th><td>3</td><td>0</td><td>0</td><td>0</td><td>0</td><td>3</td></tr><tr><th scope="row">Not jurisdiction-specific (journals, preprints, research, news)</th><td>29</td><td>20</td><td>0</td><td>0</td><td>0</td><td>49</td></tr><tr class="sst-tot"><th scope="row">All sources</th><td>46</td><td>63</td><td>0</td><td>0</td><td>0</td><td>109</td></tr></tbody></table></div><p class="fig-note"><b>Data note.</b> Counts only. Each source is counted once: failed (returned an error), then fallback (read from its backup endpoint), then updated (at least one item published this build), then validation failure (items fetched but all withheld by the publication checks), else no new items. Weekly and monthly feeds and news searches often have no new items; that is normal.</p></figure></div></div><div class="abt"><b>Publication safeguards.</b> Every build must pass automated data-quality and source-coverage checks — required fields and a primary-source link on every item, sane dates, and minimum source coverage. A build that fails these thresholds is withheld and the previous validated build stays live, so only checked builds are published.</div></section><section class="psec" id="trust"><p class="sec-l">Limitations</p><h2 class="sec-h">What can be missed, and common questions</h2><div class="grid g2"><div><h3 class="m-h">Limitations</h3>
   <ul class="principles">
     <li><b>No language model.</b> Classification, ranking and dating are rule-based and reproducible.</li>
     <li><b>No invented dates.</b> Dates are read from the source; when none exists the item reads “date unknown” and is excluded from date-based figures.</li>
@@ -416,13 +502,7 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
     <li><b>Verify against the source.</b> An automated monitor can miss, misclassify or fail to date an item, and sources may change or retract. Nothing here is medical, regulatory, reimbursement, legal or investment advice, and inclusion of an item implies no endorsement.</li>
     <li><b>Headlines, linked to their origin.</b> We surface titles, links and short factual metadata with attribution — never full articles. All content remains © its original publisher; open the linked source to read and cite it.</li>
   </ul>
-  <h2 class="sec">Privacy &amp; technical details</h2>
-  <p class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</p>
-  <h2 class="sec">Coverage &amp; cadence</h2>
-  <p class="abt">Regulatory authorisation determines whether a regulated technology can be marketed for its intended use. HTA informs decisions about its value, while payers and healthcare systems determine coverage, funding and purchasing arrangements.</p>
-  <p class="abt"><b>Coverage philosophy.</b> For regulated AI devices, adoption often depends on clinical evidence, authorisation and payment arrangements; providers may also purchase technologies from their own budgets, alone or alongside existing reimbursement. The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</p>
-  <p class="abt"><b>Cadence.</b> Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</p>
-  <h2 class="sec">Frequently asked</h2>
+</div><div><h3 class="m-h">Frequently asked</h3>
   <div class="faq">
     <details class="faqi"><summary>How often does it update?</summary>Once each morning, rebuilt automatically. Most updates are a day or two old; FDA device authorisations reflect the agency’s ~30-day publishing lag.</details>
     <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</details>
@@ -431,13 +511,15 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
     <details class="faqi"><summary>Does it use AI to write or interpret the feed?</summary>No. No language model writes summaries, scores impact, or interprets any item. Classification, ranking, dating and every count come from transparent rules with no model, so the same inputs reproduce the same output.</details>
     <details class="faqi"><summary>A source I expected is missing — why?</summary>Coverage is deliberately curated for regulatory, clinical and reimbursement relevance, not volume, and medtech and pharma vendor press releases are excluded. Suggestions are welcome via the repository.</details>
   </div>
-</div></div>
+</div>
+</div></div></section></div></div></div></div>
 </main>
 
 <footer class="pagefoot">
-  <p class="cite">Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build 2026-12-16, taxonomy 2.74.</p>
-  <p><a href="methods.html">Methods</a><span class="fdot">&#160;·&#160;</span><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
-  <details class="discmore"><summary>Build details</summary>Built 16 Dec 2026 14:52 UTC · 6 of 7 daily sources updated · 0 failed · 0 served from fallback · 0 undated this run</details>
+  <p class="cite" id="cite">Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build 2026-12-16, taxonomy 2.74.</p>
+  <nav class="footnav" aria-label="Pages"><a href="index.html">Briefing</a><span class="fdot">&#160;·&#160;</span><a href="analysis.html">Analysis</a><span class="fdot">&#160;·&#160;</span><a href="evidence.html">Evidence</a><span class="fdot">&#160;·&#160;</span><a href="methods.html">Methods</a><span class="fdot">&#160;·&#160;</span><a href="about.html">About</a></nav>
+  <p><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
+  <details class="discmore"><summary>Build details</summary>Built 16 Dec 2026 18:33 UTC · 6 of 7 daily sources updated · 1 failed · 0 served from fallback · 0 undated this run</details>
 </footer>
 </div>
 <script>
@@ -446,6 +528,13 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
   if(tb){const f=()=>tb.classList.toggle('end',tb.scrollLeft+tb.clientWidth>=tb.scrollWidth-4);
     tb.addEventListener('scroll',f,{passive:true}); window.addEventListener('resize',f); f();
     const on=tb.querySelector('.tab.on'); if(on&&on.offsetLeft+on.offsetWidth>tb.clientWidth-24){tb.scrollLeft=on.offsetLeft+on.offsetWidth-tb.clientWidth+40;f();}}
+  const ls=[...document.querySelectorAll('.toc a[href^="#"]')];
+  if(ls.length&&'IntersectionObserver' in window){
+    const m=new Map();ls.forEach(a=>{const t=document.getElementById(a.getAttribute('href').slice(1));if(t)m.set(t,a);});
+    const set=a=>ls.forEach(x=>{x.classList.toggle('on',x===a);if(x===a)x.setAttribute('aria-current','location');else x.removeAttribute('aria-current');});
+    const io=new IntersectionObserver(es=>{const v=es.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);
+      if(v.length)set(m.get(v[0].target));},{rootMargin:'-64px 0px -55% 0px'});
+    m.forEach((_a,t)=>io.observe(t));}
   document.addEventListener('keydown',e=>{
     if(e.key!=='Enter'&&e.key!==' ') return;
     const t=e.target.closest('[role=button]'); if(t&&t.tagName!=='BUTTON'){e.preventDefault();t.click();}

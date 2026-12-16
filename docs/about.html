@@ -35,7 +35,7 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;padding:24px 24px 64px;background:var(--bg);color:var(--ink);
  font:16px/1.6 var(--sans);font-variant-numeric:tabular-nums}
-.wrap{max-width:1072px;margin:0 auto}
+.wrap{max-width:1100px;margin:0 auto}
 a{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
 a:hover{text-decoration-thickness:2px}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
@@ -329,10 +329,102 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .spark svg{width:100%;height:52px;display:block;margin-top:6px}
 .sparl{font-size:12px;color:var(--mute);margin-top:6px}
 .pd{font-size:12px;margin-left:2px;color:var(--mute)}
+/* page sections, grids and side contents */
+.pg{max-width:1100px}
+.psec{margin:0 0 56px;scroll-margin-top:56px}
+.sec-l{font:600 12px/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-ink);margin:0 0 4px}
+.sec-h{font:600 24px/1.3 var(--serif);color:var(--ink);margin:0 0 4px;letter-spacing:-.005em}
+.sec-q{font:italic 15px/1.5 var(--serif);color:var(--mute);margin:0 0 16px}
+.sec-h+.seccap,.sec-h+div,.sec-h+ul,.sec-h+.grid{margin-top:12px}
+.grid{display:grid;gap:24px;align-items:start}
+.grid.g1{grid-template-columns:minmax(0,1fr)}
+.grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid>*{min-width:0}
+.grid .fig{margin-bottom:24px}
+.hbars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px;align-items:start}
+.hcol{min-width:0}
+.hbars .hb{grid-template-columns:132px minmax(0,1fr) 84px}
+.slots .art{border-top:2px solid var(--ink);padding-top:12px}
+.slots .art:last-child{border-bottom:0}
+.slots .art.lead .art-t{font-size:20px;line-height:1.3}
+.rule-l{font-size:13.5px;color:var(--mute);margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.lcol .art:last-child{border-bottom:1px solid var(--line)}
+.browse{font-size:15px;margin:16px 0 0}
+.band{border-top:2px solid var(--ink);padding-top:16px;margin:16px 0 0;font-size:14.5px;color:var(--ink-2)}
+.band-h{font:600 12px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 6px}
+.band p{margin:0 0 6px;line-height:1.55}
+.econ{font-size:14px;color:var(--ink-2);margin:12px 0 0;line-height:1.5}
+.recon{color:var(--ink-2)}
+.a6 tr.covrow th,.a6 tr.covrow td{background:var(--bg-soft);color:var(--ink-2);font-size:13px}
+.a6 th:first-child{width:22%}
+.a6 th,.a6 td{overflow-wrap:normal;hyphens:auto}
+.bline{font-size:14px;color:var(--mute);margin:0;padding-top:12px;border-top:1px solid var(--line)}
+.tsep{color:var(--faint);padding:0 2px}
+.a9w{position:relative;margin:4px 0 0}
+.a9c{display:block;width:100%;height:auto;min-height:180px;max-height:220px;background:none}
+.a9y{font-size:12px;color:var(--mute);margin:0 0 2px}
+.a9x{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin:2px 0 0}
+.lgd-k{font-weight:600;color:var(--ink-2)}
+.grid.g2.bhg{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.bhg .bh{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bhg .sst thead th{font-size:12px;overflow-wrap:normal;hyphens:auto}
+.bhg .sst.dtab-fit th:first-child{width:30%}
+.searchbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.searchbar .search{flex:1 1 320px;width:auto}
+.withtoc{display:grid;grid-template-columns:184px minmax(0,1fr);gap:40px;align-items:start}
+.tocmain{min-width:0}
+.toc{position:sticky;top:64px;font-size:14px}
+.toc-h{font:600 12px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.toc ul{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}
+.toc li{margin:0}
+.toc a{display:block;padding:4px 0 4px 12px;margin-left:-1px;border-left:2px solid transparent;color:var(--ink-2);text-decoration:none}
+.toc a:hover{color:var(--accent-ink)}
+.toc a.on{color:var(--ink);font-weight:600;border-left-color:var(--accent)}
+.toc-s{display:none}
+.card3{border-top:2px solid var(--ink);padding-top:10px;font-size:14.5px;color:var(--ink-2);line-height:1.55}
+.card3 h3{font:600 17px/1.35 var(--serif);margin:0 0 4px}
+.card3 p{margin:0}
+.perf{font-size:15px;color:var(--ink-2);margin:16px 0 0}
+.steps5{list-style:none;margin:0 0 24px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;counter-reset:st}
+.steps5 li{counter-increment:st;border-top:2px solid var(--ink);padding-top:8px;font-size:14px;line-height:1.55;color:var(--ink-2)}
+.steps5 li::before{content:counter(st);display:block;font:600 18px/1.3 var(--serif);color:var(--accent-ink)}
+.steps5 b{color:var(--ink);display:block}
+.m-h{font:600 17px/1.35 var(--serif);margin:24px 0 8px}
+.grid>div>.m-h:first-child,.grid>div>h3:first-child{margin-top:0}
+.crow{display:grid;grid-template-columns:176px minmax(0,1fr);gap:24px;align-items:start}
+.c-l{font-size:13.5px;color:var(--mute);line-height:1.5}
+.c-d{font-weight:600;color:var(--ink-2)}
+.c-l .art-k{margin:6px 0 0}
+.tpc-lib{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tpc-col{min-width:0}
+.tpc-grp{margin:0 0 12px}
+.footnav{margin:0 0 6px}
+p.cat-head{font:600 17px/1.35 var(--serif);margin:0 0 4px;color:var(--ink-2)}
 /* mobile */
-@media(max-width:900px){.bgrid{grid-template-columns:minmax(0,1fr);gap:40px}.side{max-width:760px}}
+@media(max-width:899px){
+ .grid.g2,.grid.g3,.grid.g2.bhg,.hbars,.tpc-lib,.steps5{grid-template-columns:minmax(0,1fr)}
+ .withtoc{grid-template-columns:minmax(0,1fr);gap:8px}
+ .toc{position:static;font-size:14px;margin:0 0 8px}
+ .toc-h{display:none}
+ .toc ul{display:flex;flex-wrap:wrap;gap:4px 0;border-left:0}
+ .toc li+li::before{content:"\00b7";color:var(--faint);padding:0 6px}
+ .toc a{display:inline;padding:0;margin:0;border:0;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+ .toc a.on{font-weight:400}
+ .toc a.hs .toc-f{display:none}
+ .toc a.hs .toc-s{display:inline}
+ .crow{grid-template-columns:minmax(0,1fr);gap:4px}
+ .c-l{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+ .c-l .art-k{margin:0}
+ .a9c{min-height:140px}
+ .a6.dtab-fit{table-layout:auto;min-width:560px}
+ .a6 th,.a6 td{overflow-wrap:normal;hyphens:auto}
+ .a6 tr.covrow th{min-width:150px}
+}
 @media(max-width:640px){
 .kf{grid-template-columns:repeat(2,minmax(0,1fr))}.kf-c{border-right:0;margin-right:0;padding:10px 0;border-bottom:1px solid var(--line)}.kf-c:first-child{grid-column:1/-1}.kf-c:last-child{border-bottom:0}.kf-v{font-size:26px}.kf-note{margin-top:-12px}
+.hbars .hb{grid-template-columns:112px minmax(0,1fr) 72px}
+.sec-h{font-size:21px}
 .fstate{align-items:flex-start}.fcount{margin-left:0}
  body{padding:16px 16px 48px}
  .mh{margin-bottom:24px}
@@ -364,40 +456,40 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 <header class="mh">
 <div class="mh-top">
 <p class="mh-word"><a href="index.html">AI in Health<span class="mh-dot" aria-hidden="true">·</span>Evidence Monitor</a></p>
-<div class="sub fresh" id="fresh" data-built="2026-12-16T14:52:59Z" data-shown="16 Dec 2026 14:52 UTC"><b>Updated 16 Dec 2026 14:52 UTC</b> <span id="fresh-ago"></span> · 125 developments (129 items)</div>
+<div class="sub fresh" id="fresh" data-built="2026-12-16T18:33:49Z" data-shown="16 Dec 2026 18:33 UTC"><b>Updated 16 Dec 2026 18:33 UTC</b> <span id="fresh-ago"></span> · 117 developments (121 items)</div>
 </div>
 <div class="mh-rule"></div>
 <nav class="tabs" aria-label="Sections">
   <a class="tab" href="index.html" data-tab="overview">Briefing</a>
-  <a class="tab" href="evidence.html" data-tab="feed">Evidence <span class="tabcount">125<span class="tabitems"> · 129 items</span></span></a>
   <a class="tab" href="analysis.html" data-tab="analysis">Analysis</a>
+  <a class="tab" href="evidence.html" data-tab="feed">Evidence <span class="tabcount">(117)</span></a>
   <a class="tab" href="methods.html" data-tab="sources">Methods</a>
   <a class="tab on" href="about.html" data-tab="about" aria-current="page">About</a>
 </nav>
 </header>
 
 <main id="main">
-<div id="view-about" class="view on"><div class="col">
-<h1 class="ptitle">About</h1>
-  <h2 class="sec nomt">What this is</h2>
+<div id="view-about" class="view on"><div class="pg"><h1 class="ptitle">About</h1><section class="psec" id="purpose"><p class="sec-l">Purpose</p><h2 class="sec-h">What this is</h2><div class="grid g2"><div>
   <p class="abt">An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions apply depends on what the technology is and how it is used and funded: authorisation, HTA, reimbursement and provider purchasing are separate mechanisms that can apply alone or together. The monitor tracks these decisions where they occur.</p>
   <p class="abt">Regulatory authorisation determines whether a regulated technology can be marketed for its intended use. HTA informs decisions about its value, while payers and healthcare systems determine coverage, funding and purchasing arrangements.</p>
-  <p class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</p>
-  <p class="abt scope">Scope: healthcare AI evidence, regulation, reimbursement and market signals — not a general AI news feed, investment advice or predictive analytics.</p>
-  <h2 class="sec">Who it’s for</h2>
-  <p class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</p>
-  <h2 class="sec">How it stays credible</h2>
-  <p class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <a class="lnk" href="methods.html">Full methodology →</a></p>
-  <h2 class="sec">Contact &amp; source</h2>
-  <p class="abt">Maintained by Archita Sarmah, PhD.</p>
+  <p class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</p></div>
+  <div><h3>Scope</h3><p class="abt"><b>It is:</b> healthcare AI evidence, regulation, reimbursement and market signals.</p>
+  <p class="abt"><b>It is not:</b> a general AI news feed, investment advice or predictive analytics.</p></div></div></section><section class="psec" id="audience"><p class="sec-l">Audience</p><h2 class="sec-h">Who it is for</h2><p class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</p>
+  <div class="grid g3 cards"><div class="card3"><h3>HTA and HEOR</h3><p>Clinical studies, economic endpoints and HTA recommendations detected in monitored sources.</p></div>
+  <div class="card3"><h3>Regulatory science</h3><p>Authorisations, guidance and consultations from regulators.</p></div>
+  <div class="card3"><h3>Market access</h3><p>Coverage, payment and procurement developments from payers and health systems.</p></div></div></section><section class="psec" id="principles"><p class="sec-l">Principles</p><h2 class="sec-h">How it stays credible</h2><div class="grid g2">
+  <p class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.”</p>
+  <p class="abt">No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <a class="lnk" href="methods.html">Full methodology →</a></p></div></section><section class="psec" id="maintained"><p class="sec-l">Maintained by</p><h2 class="sec-h">Archita Sarmah, PhD</h2><div class="grid g2"><div><h3>Contact</h3>
   <p class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. Representative examples are shown; the full source list and query strings are maintained privately. See <a href="coverage.html">source coverage</a> for depth per jurisdiction.</p>
-</div></div>
+</div>
+  <div><h3>How to cite</h3><p class="abt">Use the cite-as line at the foot of this page: it names the daily build and the taxonomy version. <a href="#cite">Go to the citation</a></p></div></div></section></div></div>
 </main>
 
 <footer class="pagefoot">
-  <p class="cite">Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build 2026-12-16, taxonomy 2.74.</p>
-  <p><a href="methods.html">Methods</a><span class="fdot">&#160;·&#160;</span><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
-  <details class="discmore"><summary>Build details</summary>Built 16 Dec 2026 14:52 UTC · 6 of 7 daily sources updated · 0 failed · 0 served from fallback · 0 undated this run</details>
+  <p class="cite" id="cite">Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build 2026-12-16, taxonomy 2.74.</p>
+  <nav class="footnav" aria-label="Pages"><a href="index.html">Briefing</a><span class="fdot">&#160;·&#160;</span><a href="analysis.html">Analysis</a><span class="fdot">&#160;·&#160;</span><a href="evidence.html">Evidence</a><span class="fdot">&#160;·&#160;</span><a href="methods.html">Methods</a><span class="fdot">&#160;·&#160;</span><a href="about.html">About</a></nav>
+  <p><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
+  <details class="discmore"><summary>Build details</summary>Built 16 Dec 2026 18:33 UTC · 6 of 7 daily sources updated · 1 failed · 0 served from fallback · 0 undated this run</details>
 </footer>
 </div>
 <script>
@@ -406,6 +498,13 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
   if(tb){const f=()=>tb.classList.toggle('end',tb.scrollLeft+tb.clientWidth>=tb.scrollWidth-4);
     tb.addEventListener('scroll',f,{passive:true}); window.addEventListener('resize',f); f();
     const on=tb.querySelector('.tab.on'); if(on&&on.offsetLeft+on.offsetWidth>tb.clientWidth-24){tb.scrollLeft=on.offsetLeft+on.offsetWidth-tb.clientWidth+40;f();}}
+  const ls=[...document.querySelectorAll('.toc a[href^="#"]')];
+  if(ls.length&&'IntersectionObserver' in window){
+    const m=new Map();ls.forEach(a=>{const t=document.getElementById(a.getAttribute('href').slice(1));if(t)m.set(t,a);});
+    const set=a=>ls.forEach(x=>{x.classList.toggle('on',x===a);if(x===a)x.setAttribute('aria-current','location');else x.removeAttribute('aria-current');});
+    const io=new IntersectionObserver(es=>{const v=es.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);
+      if(v.length)set(m.get(v[0].target));},{rootMargin:'-64px 0px -55% 0px'});
+    m.forEach((_a,t)=>io.observe(t));}
   document.addEventListener('keydown',e=>{
     if(e.key!=='Enter'&&e.key!==' ') return;
     const t=e.target.closest('[role=button]'); if(t&&t.tagName!=='BUTTON'){e.preventDefault();t.click();}
