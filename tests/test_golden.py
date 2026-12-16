@@ -7055,5 +7055,53 @@ def test_briefing_dateline_header_and_build_json_share_the_build_time():
                                                    f'<span class="tabcount">({e + 5})</span>', 1))
 
 
+def test_failed_news_search_and_openfda_endpoint_count_as_failed_sources_in_source_status():
+    # 2026-12-16 live build: a failure line whose prefix is not the configured source name ("<name> (via Google
+    # News): ...", "openFDA <endpoint>: ...") counted in the failed total but not in the source status tables, so
+    # build.json said 1 failed source and the status tables 0 failed, and B04 fired. Every failure line now resolves
+    # to its configured source.
+    import json as _j
+    fda = "FDA — AI device authorisations"
+    dead = ["Q1 (via Google News): ConnectionError: HTTPSConnectionPool read timed out",
+            "openFDA 510(k): HTTP 500 [api.fda.gov/device/510k]",
+            "openFDA De Novo: HTTP 500 [api.fda.gov/device/classification]"]          # one source, two endpoints
+    exp = [e["name"] for grp in build.SOURCE_GROUPS_ALL for e in _ss_cfg().get(grp, [])] + ["arXiv", fda]
+    assert build.failed_source_name(dead[0], exp) == "Q1" and build.failed_source_name(dead[0]) == "Q1"
+    assert build.failed_source_name(dead[1], exp) == fda == build.failed_source_name(dead[2])
+    assert build.failed_source_name("D2: HTTP 500 [example.org]", exp) == "D2"
+    h = _stdout_of(lambda: build.diagnostics(_sh_items(), _ss_cfg(), dead, [], qa_dropped={}))[1]
+    assert set(h["failed"]) == {"Q1", fda}
+    ss = h["source_status"]
+    assert ss["totals"]["failed"] == len(h["failed"]) == 2
+    assert ss["by_type"]["News search"]["failed"] == 1
+    assert sum(r["failed"] for r in ss["by_jurisdiction_group"].values()) == 2
+    assert set(h["detail"]) == {"Q1", fda}                                  # the private error detail: same names
+    # rendered tables, build.json and the validator agree
+    items, o = _pipeline()
+    docs = Path(tempfile.mkdtemp())
+    saved = build.DOCS
+    try:
+        build.DOCS = docs
+        build.render(items, [], dead, "16 Dec 2026 18:33 UTC", health=h, o=o)
+        build.write_manifest(_sh_items(), h)
+    finally:
+        build.DOCS = saved
+    page = build.read_rendered_pages(docs)
+    m = _j.loads((docs / "build.json").read_text(encoding="utf-8"))
+    assert m["source_status"]["totals"]["failed"] == m["failed_sources"] == 2
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": 5, "check_links": False,
+            "docs_dir": str(docs)}
+    run = lambda hh: [i for i in validate_build.run_validation(_sh_items(), build.overview_stats(_sh_items()), hh, meta,
+                                                                build, rendered_html=page).issues
+                      if i.code == "B04_source_status_mismatch"]
+    assert run(h) == []
+    # today's shape (the failed name as the old parser read it) is still caught, and the detail says why
+    old = _j.loads(_j.dumps(h))
+    old["failed"] = ["Q1 (via Google News)"]
+    old["source_status"]["totals"]["failed"] = 0
+    b04 = run(old)
+    assert b04 and "match no configured source" in b04[0].detail
+
+
 if __name__ == "__main__":
     sys.exit(_run())

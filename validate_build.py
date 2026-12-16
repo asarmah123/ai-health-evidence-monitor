@@ -1210,7 +1210,9 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         if sum(tot.values()) != health.get("expected", sum(tot.values())):
             problems.append(f"statuses sum to {sum(tot.values())}, expected sources {health.get('expected')}")
         if tot["failed"] != len(failed) or tot["fallback"] != len(fb):
-            problems.append("failed / fallback differ from the health counts")
+            _unk = len((failed | fb) - set(kinds))
+            problems.append("failed / fallback differ from the health counts"
+                            + (f" ({_unk} failed or fallback name(s) match no configured source)" if _unk else ""))
         from pathlib import Path
         bj = Path(meta["docs_dir"]) / "build.json" if meta.get("docs_dir") else None
         if bj and bj.exists():
