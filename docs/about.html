@@ -59,6 +59,17 @@ a:hover{text-decoration-thickness:2px}
 .tab.on{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
 .tabcount{color:var(--faint);font-weight:400}
 .view{display:none}.view.on{display:block}
+.ptitle{font:600 30px/1.2 var(--serif);letter-spacing:-.01em;color:var(--ink);margin:0 0 12px}
+.units{font-size:13.5px;color:var(--mute);line-height:1.55;margin:0 0 8px}
+.jump{font-size:14.5px;margin:0 0 12px;line-height:1.9}
+.jump a{color:var(--accent-ink)}
+.jump .jdot{color:var(--faint)}
+.tpi,.ni,.tabitems{font-size:.85em;color:var(--mute);font-weight:400}
+.tpct{font-size:.85em;color:var(--mute)}
+.tlist{margin:0;padding-left:18px}
+.tlist li{font-size:15px;line-height:1.6;color:var(--ink-2);margin:0 0 4px}
+.rel{list-style:none;margin:0;padding:0}
+.rel li{margin:0 0 4px;line-height:1.5}
 a.tab{text-decoration:none}
 a.hb{color:inherit;text-decoration:none}
 .mh-word a{color:inherit;text-decoration:none}
@@ -195,6 +206,7 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .tzero{text-align:right;font-size:13px;color:var(--mute);white-space:nowrap;grid-column:2/4}
 .tnm{display:block}
 .tclass{display:block;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.03em}
+.tclass.tcin{display:inline;margin-left:4px}
 .tlow{font-size:14px;color:var(--mute);margin:8px 0 0}
 .tmcard{border-left:3px solid var(--line-2);padding:4px 0 4px 16px;margin:4px 0 12px}
 .tmcard-l{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
@@ -351,13 +363,13 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 <a class="skip" href="#main">Skip to content</a>
 <header class="mh">
 <div class="mh-top">
-<h1 class="mh-word"><a href="index.html">AI in Health<span class="mh-dot" aria-hidden="true">·</span>Evidence Monitor</a></h1>
-<div class="sub fresh" id="fresh" data-built="2026-12-16T12:41:54Z" data-shown="16 Dec 2026 12:41 UTC"><b>Updated 16 Dec 2026 12:41 UTC</b> <span id="fresh-ago"></span> · 122 developments (127 items)</div>
+<p class="mh-word"><a href="index.html">AI in Health<span class="mh-dot" aria-hidden="true">·</span>Evidence Monitor</a></p>
+<div class="sub fresh" id="fresh" data-built="2026-12-16T14:52:59Z" data-shown="16 Dec 2026 14:52 UTC"><b>Updated 16 Dec 2026 14:52 UTC</b> <span id="fresh-ago"></span> · 125 developments (129 items)</div>
 </div>
 <div class="mh-rule"></div>
 <nav class="tabs" aria-label="Sections">
   <a class="tab" href="index.html" data-tab="overview">Briefing</a>
-  <a class="tab" href="evidence.html" data-tab="feed">Evidence <span class="tabcount">(127)</span></a>
+  <a class="tab" href="evidence.html" data-tab="feed">Evidence <span class="tabcount">125<span class="tabitems"> · 129 items</span></span></a>
   <a class="tab" href="analysis.html" data-tab="analysis">Analysis</a>
   <a class="tab" href="methods.html" data-tab="sources">Methods</a>
   <a class="tab on" href="about.html" data-tab="about" aria-current="page">About</a>
@@ -366,6 +378,7 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 
 <main id="main">
 <div id="view-about" class="view on"><div class="col">
+<h1 class="ptitle">About</h1>
   <h2 class="sec nomt">What this is</h2>
   <p class="abt">An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions apply depends on what the technology is and how it is used and funded: authorisation, HTA, reimbursement and provider purchasing are separate mechanisms that can apply alone or together. The monitor tracks these decisions where they occur.</p>
   <p class="abt">Regulatory authorisation determines whether a regulated technology can be marketed for its intended use. HTA informs decisions about its value, while payers and healthcare systems determine coverage, funding and purchasing arrangements.</p>
@@ -384,7 +397,7 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 <footer class="pagefoot">
   <p class="cite">Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build 2026-12-16, taxonomy 2.74.</p>
   <p><a href="methods.html">Methods</a><span class="fdot">&#160;·&#160;</span><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
-  <details class="discmore"><summary>Build details</summary>Built 16 Dec 2026 12:41 UTC · 6 of 7 daily sources updated · 0 failed · 0 served from fallback · 0 undated this run</details>
+  <details class="discmore"><summary>Build details</summary>Built 16 Dec 2026 14:52 UTC · 6 of 7 daily sources updated · 0 failed · 0 served from fallback · 0 undated this run</details>
 </footer>
 </div>
 <script>

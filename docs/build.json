@@ -1,10 +1,10 @@
 {
-  "build_id": "49798477830",
-  "generated_at": "2026-12-16T12:42:08Z",
+  "build_id": "49824551441",
+  "generated_at": "2026-12-16T14:53:12Z",
   "taxonomy_version": "2.74",
-  "git_commit": "29c16a61f6df8560fde1c95519851a35e7ad3056",
-  "items_published": 127,
-  "sources_contributing": 46,
+  "git_commit": "4bc9dd1eb92330e5ebd796571f358037d340b2ae",
+  "items_published": 129,
+  "sources_contributing": 47,
   "sources_expected": 109,
   "silent_sources": 0,
   "errored_sources": 0,
@@ -12,15 +12,15 @@
   "daily_sources_updated": 6,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 40,
+  "weekly_monthly_search_sources_updated": 41,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 40,
+  "weekly_monthly_sources_updated": 41,
   "failed_sources": 0,
   "undated_items": 0,
   "source_status": {
     "totals": {
-      "updated": 46,
-      "no new items": 63,
+      "updated": 47,
+      "no new items": 62,
       "failed": 0,
       "fallback": 0,
       "validation failure": 0
@@ -48,8 +48,8 @@
         "validation failure": 0
       },
       "News search": {
-        "updated": 17,
-        "no new items": 29,
+        "updated": 18,
+        "no new items": 28,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -71,8 +71,8 @@
         "validation failure": 0
       },
       "Europe": {
-        "updated": 1,
-        "no new items": 14,
+        "updated": 2,
+        "no new items": 13,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -121,13 +121,13 @@
       }
     }
   },
-  "geography_placed": 37,
-  "geography_completeness_pct": 29.1,
-  "native_url_pct": 74.8,
+  "geography_placed": 38,
+  "geography_completeness_pct": 29.5,
+  "native_url_pct": 75.2,
   "gnews_redirect_items": 32,
   "qa": {
-    "input": 127,
-    "published": 127,
+    "input": 129,
+    "published": 129,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -136,7 +136,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 4,
+    "new": 7,
     "new_backfill": 0
   }
 }
