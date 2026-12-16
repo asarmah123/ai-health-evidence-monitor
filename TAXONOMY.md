@@ -70,8 +70,13 @@ How much weight the item's content carries.
 |---|---|
 | **Healthcare relevance** (`healthcare_relevance`) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
-| **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence` |
+| **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence` (stored values; displayed wording below) |
 | **Materiality** (`materiality`, 2.63; rule 2.64; 2.67) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `proposed_decision` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
+
+Evidence maturity is displayed with two wording changes; the stored values (and CSV / JSON exports) are unchanged:
+`Discovery` is shown as "Preprint / early research", and the default `Retrospective` of a study whose title and
+abstract name no design is shown as "Design not stated". The Evidence filter, the item label and the study-design
+breakdown use the same displayed label.
 
 Facets are automated triage signals, not authoritative determinations, and may contain errors.
 

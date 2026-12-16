@@ -2060,7 +2060,7 @@ _PUBLISHER_BY_SOURCE = {}
 # The item fields the page script reads; nothing else is embedded in the page (an extension's own fields never ship).
 CLIENT_FIELDS = ("id", "title", "url", "resolved_url", "source", "publisher", "gnews", "date", "summary", "why", "layer",
                  "tier", "topics", "score", "region", "country", "stype", "etype", "strength", "relevance", "modality",
-                 "materiality", "maturity", "maturity_lab", "cluster_id", "is_primary")
+                 "materiality", "maturity", "design", "cluster_id", "is_primary")
 
 
 def set_publishers(cfg):
@@ -3597,15 +3597,19 @@ _MATURITY_ETYPE = {
     "Value framework": (2, "Value"),
     "Methodology": (1, "Methodology"),
     "HEOR / value": (2, "Value evidence"),
-    "Preprint": (0, "Discovery"),
+    "Preprint": (0, "Discovery"),          # stored value; displayed "Preprint / early research" (DESIGN_DISPLAY)
 }
 _MATURITY_LEVELS = {0: "Discovery", 1: "Retrospective validation", 2: "Prospective evaluation",
                     3: "Randomised / synthesis", 4: "Real-world evidence"}
 
 
-# The study-design / maturity labels in display order (the Evidence filter and the Analysis breakdown).
+# The stored study-design / maturity labels (the facet's vocabulary; exports keep these values).
 DESIGN_ORDER = ["Discovery", "Retrospective", "Prospective", "Randomised", "Real-world", "Synthesis",
                 "Economic model", "HTA", "Value", "Value evidence", "Methodology"]
+# Display only (2026-12-16): the stored "Discovery" reads "Preprint / early research" on every page; the stored default
+# "Retrospective" of a study that names no design reads "Design not stated" (below). One display label per item, used
+# by the item facet, the Evidence Maturity filter and the study-design breakdown alike.
+DESIGN_DISPLAY = {"Discovery": "Preprint / early research"}
 DESIGN_CAPTION = "From titles and metadata; not an appraisal of evidence quality."
 # Display only (2026-12-16): the maturity facet labels a journal study that names no design "Retrospective" (its
 # default); the breakdown shows that default as "Design not stated". The stored value is unchanged.
@@ -3613,29 +3617,44 @@ DESIGN_NOT_STATED = "Design not stated"
 DESIGN_NOT_STATED_NOTE = ("\u201cDesign not stated\u201d: a study whose title and abstract name no design "
                           "(stored as the facet\u2019s default, Retrospective).")
 _RETRO_RE = re.compile(r"\bretrospective", re.I)
+DESIGN_DISPLAY_ORDER = [DESIGN_DISPLAY.get(l, l) for l in DESIGN_ORDER] + [DESIGN_NOT_STATED]
 
 
 def design_display(i):
-    """The study-design label the breakdown shows for an item (the maturity facet, its default made explicit)."""
+    """The study-design label shown for an item (the maturity facet in display wording, its default made explicit);
+    "Unknown" when the item has no maturity label. The stored value is unchanged."""
     lab = (i.get("maturity_lab") if "maturity_lab" in i else evidence_maturity(i)[1]) or "Unknown"
     if lab == "Retrospective" and not _RETRO_RE.search((i.get("title") or "") + " " + (i.get("summary") or "")):
         return DESIGN_NOT_STATED
-    return lab
+    return DESIGN_DISPLAY.get(lab, lab)
+
+
+def event_designs(items):
+    """{(stage, event key): display label}: each event in a stage reads the label of its primary report (else its
+    first report in that stage), so the Maturity filter and the breakdown count the same events."""
+    rep = {}
+    for i in items:
+        k = (i.get("layer"), i.get("cluster_id") or ("ev-" + str(i.get("id", ""))))
+        if k not in rep or (i.get("is_primary", True) and not rep[k].get("is_primary", True)):
+            rep[k] = i
+    return {k: design_display(i) for k, i in rep.items()}
+
+
+def assign_designs(items):
+    """Set each item's display `design` (page only): its event's label, "" when that is Unknown."""
+    ed = event_designs(items)
+    for i in items:
+        lab = ed[(i.get("layer"), i.get("cluster_id") or ("ev-" + str(i.get("id", ""))))]
+        i["design"] = "" if lab == "Unknown" else lab
+    return items
 
 
 def clinical_design_breakdown(items):
     """[(design label, events)] for the Clinical evidence stage, from the existing maturity facet (2026-12-16). One count
     per event (as the Clinical evidence count), read from its primary report; no design label reads "Unknown"."""
     from collections import Counter
-    ev = {}
-    for i in items:
-        if i.get("layer") != "clinical":
-            continue
-        k = i.get("cluster_id") or ("ev-" + str(i.get("id", "")))
-        if k not in ev or (i.get("is_primary", True) and not ev[k].get("is_primary", True)):
-            ev[k] = i
-    c = Counter(design_display(i) for i in ev.values())
-    shown = DESIGN_ORDER + [DESIGN_NOT_STATED, "Unknown"]
+    c = Counter(lab for (stage, _k), lab in event_designs(items).items() if stage == "clinical")
+    shown = DESIGN_DISPLAY_ORDER + ["Unknown"]
     return [(l, c[l]) for l in shown if c.get(l)] + [(l, n) for l, n in sorted(c.items()) if l not in shown]
 
 
@@ -5403,7 +5422,7 @@ function render(){
                   .filter(i=>strength==='all'||i.strength===strength)
                   .filter(i=>relevance==='all'||i.relevance===relevance)
                   .filter(i=>modality==='all'||i.modality===modality)
-                  .filter(i=>mat==='all'||i.maturity_lab===mat)
+                  .filter(i=>mat==='all'||i.design===mat)
                   .filter(i=>matl==='all'||i.materiality===matl)
                   .filter(i=>dwin==='all'||withinDays(i.date,+dwin))
                   .filter(i=>!(hideRead&&read.has(i.id)))
@@ -5434,7 +5453,7 @@ function render(){
     <div class="card ${read.has(i.id)?'read':''}" style="border-left:3px solid ${SC[i.layer]||'#dcdcdc'}">
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
-        ${(i.maturity!=null)?`<span class="mat" title="Evidence maturity ${i.maturity} of 4">${esc(i.maturity_lab||'')}</span>`:''}
+        ${i.design?`<span class="mat" title="Study design (from title and metadata): ${esc(i.design)}">${esc(i.design)}</span>`:''}
         ${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}
         <span class="src">${esc(i.publisher||i.source)} · ${i.date||'date unknown'}${(i.gnews&&!i.resolved_url)?' · <span class="viagn">via Google News</span>':''}</span>
         ${i.country?`<span class="geo">${esc(i.country)}</span>`:''}
@@ -6451,6 +6470,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["maturity"], i["maturity_lab"] = evidence_maturity(i)
         i["decision_type"], i["payer_type"] = access_facets(i)   # market-access normalisation
         i["materiality"] = materiality(i)                         # 2.63: derived from the fields above
+    assign_designs(items)                                         # display label of the maturity facet (2026-12-16)
     # home snapshot line: the leaders above, then the Relevance facet mix (counts only)
     _mix = relevance_mix(items)
     if _active_parts or _mix:
@@ -6480,8 +6500,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     _MOD_ORDER = ["Imaging AI", "Generative AI / LLM", "Clinical decision support", "Digital therapeutic",
                   "Predictive ML", "Remote monitoring", "Robotics", "Drug discovery AI"]
     _mods = [s for s in _MOD_ORDER if any(i.get("modality") == s for i in items)]
-    _MAT_ORDER = DESIGN_ORDER
-    _mats = [s for s in _MAT_ORDER if any(i.get("maturity_lab") == s for i in items)]
+    _mats = [s for s in DESIGN_DISPLAY_ORDER if any(i.get("design") == s for i in items)]
     region_opts = ('<option value="all">All regions</option>'
                    + "".join(f'<option value="{html.escape(r)}">{html.escape(r)}</option>' for r in _regs))
     stype_opts = ('<option value="all">All source types</option>'

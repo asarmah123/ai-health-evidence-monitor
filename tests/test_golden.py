@@ -5966,7 +5966,8 @@ def test_clinical_evidence_breakdown_by_study_design():
     clinical = [i for i in items if i["layer"] == "clinical"]
     assert sum(n for _l, n in rows) == build.event_count(clinical) == o["layer_events"]["clinical"]
     labels = [l for l, _n in rows]
-    assert all(l in build.DESIGN_ORDER + ["Unknown"] for l in labels)
+    assert all(l in build.DESIGN_DISPLAY_ORDER + ["Unknown"] for l in labels)
+    assert "Discovery" not in labels
     # an event counts once, by its primary report
     twin = [dict(clinical[0], id="twin", cluster_id="ev-" + str(clinical[0]["id"]), is_primary=False,
                  etype="RCT")]
@@ -6068,6 +6069,76 @@ def test_source_status_on_page_and_build_json_and_validated():
     assert "B04_source_status_mismatch" in codes(bad)
     assert "B04_source_status_mismatch" in codes(h, html=page.replace(
         '<th scope="row">All sources</th><td>3</td>', '<th scope="row">All sources</th><td>4</td>'))
+
+
+
+# --- maturity display labels (2026-12-16): one display label shared by the filter, the item facet and the breakdown --
+def _design_items():
+    items, _o = _pipeline()
+    base = next(i for i in items if i["layer"] == "clinical")
+    extra = [("p1", "Preprint", "Deep learning triage of chest radiographs", None),
+             ("p2", "Preprint", "Language model screening for sepsis", None),
+             ("j1", "Journal study", "Machine learning prediction of readmission", None),
+             ("j2", "Journal study", "A retrospective cohort study of AI alerts", None),
+             ("j3", "Journal study", "AI model for stroke detection", "ev-j3"),
+             ("j4", "Journal study", "Report: AI model for stroke detection", "ev-j3")]
+    out = list(items)
+    for n, et, title, cl in extra:
+        d = dict(base, id=n, url=f"https://example.org/{n}", title=title, summary="", etype=et)
+        if et == "Preprint":
+            d.update(source="medRxiv", url=f"https://www.medrxiv.org/content/{n}")
+        d.pop("maturity_lab", None)
+        d.pop("maturity", None)
+        if cl:
+            d["cluster_id"], d["is_primary"] = cl, (n == "j3")
+        out.append(d)
+    return out
+
+
+def _render_items(items):
+    import json as _j, re as _re
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        o = build.overview_stats(items)
+        home, analysis = build.overview_html(items, None, o, [], "")
+        build.render(items, [], [], "08 Dec 2026 07:13 UTC", home, health={"contributing": 1, "expected": 1,
+                                                                             "failed": []}, o=o, analysis_extra=analysis)
+        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+    sel = _re.search(r'<select id="fmat"[^>]*>(.*?)</select>', page, _re.S).group(1)
+    opts = [o for o in _re.findall(r'<option value="([^"]*)">', sel) if o != "all"]
+    page_items = _j.loads(_re.search(r"const ITEMS=(\[.*?\]);const TOPIC_LABELS", page, _re.S).group(1))
+    return page, home, analysis, opts, page_items
+
+
+def test_maturity_filter_options_and_counts_match_the_breakdown():
+    import html as _h
+    items = _design_items()
+    page, home, analysis, opts, page_items = _render_items(items)
+    rows = dict(build.clinical_design_breakdown(items))
+    assert rows["Preprint / early research"] == 2 and rows["Design not stated"] == 2      # j1 + the j3/j4 event
+    assert rows["Retrospective"] == 1                                                     # j2 names its design
+    # every breakdown label (but Unknown) is a filter option, and every option is a display label
+    assert {l for l in rows if l != "Unknown"} <= set(opts) <= set(build.DESIGN_DISPLAY_ORDER), (rows, opts)
+    assert opts == [l for l in build.DESIGN_DISPLAY_ORDER if l in opts]                   # same order
+    # the filter (i.design === option) on the Clinical stage selects exactly the events counted under that label
+    for opt in opts:
+        sel = [i for i in page_items if i["layer"] == "clinical" and i.get("design") == opt]
+        assert build.event_count(sel) == rows.get(opt, 0), (opt, build.event_count(sel), rows.get(opt))
+    # both reports of one event carry its label, so the filter keeps them together
+    assert {i["design"] for i in page_items if i["id"] in ("j3", "j4")} == {"Design not stated"}
+    # stored values are unchanged: the export / facet keeps "Discovery" and "Retrospective"
+    p1 = next(i for i in items if i["id"] == "p1")
+    assert p1["maturity_lab"] == "Discovery" and p1["design"] == "Preprint / early research"
+    assert next(i for i in items if i["id"] == "j1")["maturity_lab"] == "Retrospective"
+    # the display label appears on Home and Analysis; "Discovery" appears in no rendered page
+    assert '<span class="dsg-l">Preprint / early research</span><span class="dsg-n">2</span>' in analysis
+    assert "2 preprint / early research" in home
+    for text in (page, home, analysis):
+        assert "Discovery" not in text
+    assert "maturity_lab" not in page                                   # the page ships the display label only
 
 
 if __name__ == "__main__":

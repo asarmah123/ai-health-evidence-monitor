@@ -2,6 +2,11 @@
 
 ## 2026-12-16
 
+- Maturity labels (display only; stored values and CSV / JSON exports unchanged): the stored `Discovery` is shown
+  as "Preprint / early research"; the stored default `Retrospective` of a study that names no design is shown as
+  "Design not stated", and the Evidence Maturity filter offers it separately from studies that say retrospective.
+  The filter, the item label and the study-design breakdown use one displayed label per event, so a filter option
+  selects exactly the events the breakdown counts under it.
 - Every item (Home top updates, Evidence list, RSS) shows one badge from its materiality: Formal decision,
   Consultation / proposal, Coverage or payment change, Adoption / procurement, New evidence, News / commentary or
   Other. Formal regulatory decisions and formal HTA recommendations share "Formal decision". Exports keep the
