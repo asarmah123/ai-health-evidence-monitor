@@ -3961,6 +3961,32 @@ def reimbursement_pathway_of(item):
     return [label for label, keys in REIMB_PATHWAYS if any(k in blob for k in keys)]
 
 
+def event_key(i):
+    """The development an item reports: its event cluster, else the item itself (2.72)."""
+    return i.get("cluster_id") or ("ev-" + str(i.get("id", "")))
+
+
+def event_counts_by(items, labels_of):
+    """{label: developments} where labels_of(item) gives the item's label(s); a development counts once per label."""
+    sets = {}
+    for i in items:
+        labs = labels_of(i)
+        for lab in ([labs] if isinstance(labs, str) else (labs or [])):
+            if lab:
+                sets.setdefault(lab, set()).add(event_key(i))
+    return {k: len(v) for k, v in sets.items()}
+
+
+UNITS_LEGEND = ("Developments: distinct developments after grouping reports of the same event \u00b7 Items: "
+                "individual source documents \u00b7 Mentions: term matches in titles and metadata \u00b7 Sources: "
+                "monitored feeds, databases and searches.")
+
+
+def units_html(e, n, cls="tpi"):
+    """Developments first; the item count as small secondary text where it differs."""
+    return f'{e}<span class="{cls}"> \u00b7 {n} items</span>' if e != n else f"{e}"
+
+
 def clinical_focus(items):
     counts = {}
     for i in items:
@@ -4062,6 +4088,10 @@ def overview_stats(items):
     _mat = [(i.get("layer"), i.get("materiality") or materiality(i)) for i in items]
     materiality_counts = Counter(m for _l, m in _mat)
     decision_activity = {k: (layers.get(k, 0), Counter(m for l, m in _mat if l == k)) for k in DECISION_STAGES}
+    # developments (events) next to every item count shown by domain or category
+    _mat_of = lambda i: i.get("materiality") or materiality(i)
+    materiality_events = event_counts_by(items, _mat_of)
+    decision_events = {k: event_counts_by([i for i in items if i["layer"] == k], _mat_of) for k in DECISION_STAGES}
 
     return {
         "reg": reg, "clears": clears, "authorisations": authorisations,
@@ -4070,6 +4100,12 @@ def overview_stats(items):
         "layers": layers, "layer_events": layer_events, "events_total": event_count(items),
         "coverage_actions": coverage_actions,
         "materiality": materiality_counts, "decision_activity": decision_activity,
+        "materiality_events": materiality_events, "decision_events": decision_events,
+        "country_events": event_counts_by(items, lambda i: country_of(i)),
+        "macro_events": event_counts_by(items, lambda i: MACRO.get(country_of(i))),
+        "focus_events": event_counts_by(items, clinical_area_of),
+        "pathway_events": event_counts_by(ma, reimbursement_pathway_of),
+        "papers_events": event_count(papers), "econ_events": event_count(econ),
         "focus": clinical_focus(items),
         "countries": countries.most_common(), "macro": macro.most_common(),
         "bodies": bodies,
@@ -4121,17 +4157,8 @@ def _digest(o):
     return picks[:8]
 
 
-# 2026-12-16: the featured story prefers the highest-ranked item dated in the last 72 hours (today and the two days
-# before); else the most recent formal decision or official-body item of the last 7 days; else the highest-ranked
-# item of the last 7 days; only when nothing is that recent, the most recent formal / official item, else the
-# highest-ranked. Within every tier a primary or official-source item comes before a secondary report (news or
-# commentary, or a Google-News link); a secondary report is featured only when no primary item qualifies. Never
-# paywalled,
-# litigation, a reference guide, a roundup, a vendor horizon item, a news report of an official item or a drug
-# approval. The candidates are every primary report (o["featured_pool"]); without it, the digest picks.
+# Featured-story windows in days: the last 72 hours (today and the two days before) and the last 7 days.
 FEATURED_RECENT_DAYS, FEATURED_MAX_DAYS = 2, 7
-FEATURED_RULES = ("Top ranked, last 72 hours", "Latest formal or official-body update", "Top ranked, last 7 days",
-                  "Latest available")
 
 
 def _featurable(it):
@@ -4158,82 +4185,64 @@ def is_primary_source(it):
             and "news.google.com" not in link_url(it))
 
 
-def featured_tiers(o, today=None):
-    """[(rule, [candidates in pick order])] in tier order, and {id(item): digest category}."""
-    hp = _digest(o)
+# Featured slots (2026-12-16, consistency pass): up to three, one per domain. Each is the highest-ranked primary or
+# official-source item of that domain dated in the last 72 hours, else in the last 7 days; a secondary report (same
+# windows) only when no primary item is dated in the last 7 days; no item in either window, no slot (no filler).
+FEATURED_SLOTS = (("regulation", "Regulatory"), ("access", "Market access"), ("clinical", "Clinical evidence"))
+FEATURED_WINDOWS = ((FEATURED_RECENT_DAYS, "the last 72 hours"), (FEATURED_MAX_DAYS, "the last 7 days"))
+FEATURED_WHY = ("The highest-ranked primary or official-source {domain} item dated in {window}, by the published "
+                "ranking rules.",
+                "The highest-ranked {domain} item dated in {window}, by the published ranking rules; no primary or "
+                "official-source {domain} item is dated in the last 7 days.")
+
+
+def featured_candidates(o):
+    """The featurable candidates: every primary report (o["featured_pool"]); without it, the digest picks."""
     pool = o.get("featured_pool")
-    cands = [it for it in (list(pool) if pool is not None else [it for _w, it in hp]) if _featurable(it)]
+    return [it for it in (list(pool) if pool is not None else [it for _w, it in _digest(o)]) if _featurable(it)]
+
+
+def _featured_rank(it):
+    return rank_score({"url": "", "title": "", "summary": "", "source": "", **it})[0]
+
+
+def featured_slots(o, today=None):
+    """[{layer, label, item, days, primary, why}] in slot order; a domain with no item in either window has no slot.
+    Shared by the Briefing render and the build validator."""
     today = today or datetime.now(timezone.utc).date()
+    cands = featured_candidates(o)
+    out, used = [], set()
 
     def age(it):
         d = _pdate(it.get("date", ""))
         return (today - d).days if d else None
 
-    def primary(it):        # 2: primary / official source; 1: secondary with an open link; 0: a Google-News redirect
-        return 2 if is_primary_source(it) else (0 if "news.google.com" in link_url(it) else 1)
-
-    def official(it):
-        return (_materiality_of(it) in FORMAL_DECISIONS
-                or (it.get("stype") or source_type(it)) in _MAT_OFFICIAL_ST)
-
-    def rank(it):           # the published ranking score (an item without a link or summary scores as such)
-        return rank_score({"url": "", "title": "", "summary": "", "source": "", **it})[0]
-
-    def by_rank(xs):
-        return sorted(xs, key=lambda it: (-primary(it), -rank(it)))
-
-    def by_recent(xs):
-        return sorted(xs, key=lambda it: (-primary(it), -(_pdate(it.get("date", "")) or datetime.min.date()).toordinal(),
-                                          -rank(it)))
-    recent = [it for it in cands if age(it) is not None and age(it) <= FEATURED_RECENT_DAYS]
-    week = [it for it in cands if age(it) is not None and age(it) <= FEATURED_MAX_DAYS]
-    tiers = [(FEATURED_RULES[0], by_rank(recent)),
-             (FEATURED_RULES[1], by_recent([it for it in week if official(it)])),
-             (FEATURED_RULES[2], by_rank(week)),
-             (FEATURED_RULES[3], by_recent([it for it in cands if official(it)]) + by_rank(cands))]
-    return tiers, {id(it): w for w, it in hp}
+    def order(it):          # rank, then an open link before a Google-News redirect, then the newer
+        d = _pdate(it.get("date", "")) or datetime.min.date()
+        return (-_featured_rank(it), "news.google.com" in link_url(it), -d.toordinal())
+    for layer, label in FEATURED_SLOTS:
+        dom = [it for it in cands if it.get("layer") == layer and doc_key(it) not in used]
+        for primary in (True, False):
+            hit = None
+            for days, wtxt in FEATURED_WINDOWS:
+                win = [it for it in dom if age(it) is not None and age(it) <= days
+                       and is_primary_source(it) == primary]
+                if win:
+                    hit = (sorted(win, key=order)[0], days, wtxt)
+                    break
+            if hit:
+                pick, days, wtxt = hit
+                used.add(doc_key(pick))
+                out.append({"layer": layer, "label": label, "item": pick, "days": days, "primary": primary,
+                            "why": FEATURED_WHY[0 if primary else 1].format(domain=label, window=wtxt)})
+                break
+    return out
 
 
 def select_featured(o, today=None):
-    """Pick the featured story by rule (2026-12-16). Returns (why, item) or None; `why` is the item's digest category
-    where it has one, else the rule that picked it. Shared by the Home render and the build validator."""
-    tiers, cat = featured_tiers(o, today)
-    for rule, cands in tiers:
-        if cands:
-            return cat.get(id(cands[0]), rule), cands[0]
-    return None
-
-
-def _select_featured_digest(o):
-    """Pick the single featured 'top story' by rule. Returns (why, item) or None.
-    G3 (2026-12-08): an OPEN primary-source (non-Google-News link) candidate first; else an OPEN Google-News
-    candidate; a paywalled item is never featured (None: the page shows its quiet-day state). Within each pool
-    a fresh item comes first. Shared by the Home render and the build validator, so both judge the same pick."""
-    hpicks = _digest(o)
-    if not hpicks:
-        return None
-    _today = datetime.now(timezone.utc).date()
-
-    def _fresh(it):
-        d = _pdate(it.get("date", ""))
-        return d is not None and (_today - d).days <= 10
-
-    def _primary(it):
-        # A-13: a Google-News item whose redirect resolved to the publisher article is a primary-source
-        # link too — judge the href the card renders (link_url), so in every tier a resolvable primary
-        # link outranks an unresolved Google-News redirect, and the featured href is that article.
-        return "news.google.com" not in link_url(it)
-
-    def _open(it):     # not paywalled — a marquee click shouldn't land on a paywall
-        return not _PAYWALL_RE.search(it.get("title", ""))
-
-    # open primary → open Google News; never paywalled (G3, replacing decision 7's "primary even if paywalled")
-    opened = [(w, it) for w, it in hpicks if _open(it)]
-    pool = [(w, it) for w, it in opened if _primary(it)] or opened
-    for cand in ([(w, it) for w, it in pool if _fresh(it)], pool):
-        if cand:
-            return cand[0]
-    return None
+    """The first featured slot as (label, item), or None (the validator's summary line)."""
+    sl = featured_slots(o, today)
+    return (sl[0]["label"], sl[0]["item"]) if sl else None
 
 
 # Plain-language, honest reasons for why an item is the day's top story. We state the
@@ -4249,16 +4258,6 @@ WHY_TEXT = {
                          "reaches routine clinical use.",
     "Legal / litigation": "A legal or court case bearing on how AI is regulated, covered or used — an "
                           "emerging signal to watch, not a settled decision.",
-    # 2026-12-16: the featured-story rules (FEATURED_RULES); shown as "Why featured"
-    "Top ranked, last 72 hours": "The highest-ranked primary or official-source update dated in the last 72 "
-                                 "hours, by the published ranking rules; a secondary report only when none "
-                                 "qualifies.",
-    "Latest formal or official-body update": "The most recent formal decision or official-body update of the last "
-                                             "7 days, from a primary source where one qualifies.",
-    "Top ranked, last 7 days": "The highest-ranked primary or official-source update dated in the last 7 days; a "
-                               "secondary report only when none qualifies.",
-    "Latest available": "Nothing in the last 7 days qualified: the most recent formal or official-body item, else "
-                        "the highest-ranked, primary sources first.",
 }
 
 # Short, factual significance line per digest group — explains why the CATEGORY matters
@@ -4604,7 +4603,7 @@ def key_points(items, o, history=None):
     if c:
         d = dict(clinical_design_breakdown(items)).get(DESIGN_NOT_STATED, 0)
         out.append(_pl(c, T["clinical_design"] if d else T["clinical"]).format(c=c, d=d))
-    mc = o.get("materiality") or {}
+    mc = o.get("materiality_events") or o.get("materiality") or {}      # developments, as the key-figure strip
     p, r, h = (mc.get("coverage_or_payment_change", 0), mc.get("formal_regulatory_decision", 0),
                mc.get("formal_hta_recommendation", 0))
     parts = [_pl(p, T["payment"]).format(p=p), _pl(r, T["regulatory"]).format(r=r), _pl(h, T["hta"]).format(h=h)]
@@ -4628,23 +4627,24 @@ KEY_FIGURES = (("developments", "developments"), ("clinical", "clinical studies"
                ("coverage_or_payment_change", "coverage or payment changes detected"),
                ("formal_regulatory_decision", "formal regulatory decisions detected"),
                ("formal_hta_recommendation", "formal HTA recommendations detected"))
-DEVELOPMENTS_DEF = ("Developments: reports of the same development are grouped and counted once; the item count is "
-                    "in small text.")
+DEVELOPMENTS_DEF = ("Developments: distinct developments after grouping reports of the same event; the item count "
+                    "is in small text where it differs.")
 
 
 def key_figures(items, o):
-    """[(key, label, value, small text)] for the key-figure strip: the same numbers as the Key points."""
-    mc = o.get("materiality") or {}
+    """[(key, label, developments, small text)] for the key-figure strip: the same numbers as the Key points;
+    the item count is the small text where it differs."""
+    mc, me = o.get("materiality") or {}, o.get("materiality_events") or o.get("materiality") or {}
     n, e = len(items), o.get("events_total", len(items))
-    c = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
     out = []
     for k, lbl in KEY_FIGURES:
         if k == "developments":
-            out.append((k, lbl, e, f"{n} items"))
+            v, m = e, n
         elif k == "clinical":
-            out.append((k, lbl, c, ""))
+            v, m = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0)), o["layers"].get("clinical", 0)
         else:
-            out.append((k, lbl, mc.get(k, 0), ""))
+            v, m = me.get(k, 0), mc.get(k, 0)
+        out.append((k, lbl, v, f"{m} items" if (m != v or k == "developments") else ""))
     return out
 
 
@@ -4715,14 +4715,22 @@ def figure_html(title, body, note="", sub="", fid="", num=None):
             + (f'<p class="fig-note"><b>Data note.</b> {note}</p>' if note else "") + '</figure>')
 
 
-def number_figures(fragment, start=1):
-    """Number the figure placeholders of one page view in order: Figure 1, Figure 2, ..."""
+FIG_PREFIX = {"overview": "B", "feed": "E", "analysis": "A", "sources": "M", "about": "C"}
+_FIG_RE = re.compile(r'<figure class="fig"(?P<a>[^>]*)>(?P<b>(?:(?!<figure).)*?)<span class="fig-n">Figure '
+                     + FIG_NUM + r'\.</span>', re.S)
+
+
+def number_figures(fragment, prefix="", start=1):
+    """Number the figures of one page in order with the page's prefix: Figure A1, Figure A2, ...; a figure without an
+    id gets id="fig-a1" (unique across the site)."""
     k = [start - 1]
 
-    def _n(_m):
+    def _n(m):
         k[0] += 1
-        return f"Figure {k[0]}."
-    return re.sub("Figure " + FIG_NUM + r"\.", _n, fragment)
+        num = f"{prefix}{k[0]}"
+        a = m.group("a") if ' id="' in m.group("a") else f' id="fig-{num.lower()}"' + m.group("a")
+        return f'<figure class="fig"{a}>{m.group("b")}<span class="fig-n">Figure {num}.</span>'
+    return _FIG_RE.sub(_n, fragment)
 
 
 def domain_bars_html(o, show_items=False, extra=None):
@@ -4735,10 +4743,10 @@ def domain_bars_html(o, show_items=False, extra=None):
         out += f'<div class="fig-grp">{html.escape(name)}</div>'
         for k in ks:
             e, n = vals[k], it.get(k, 0)
-            small = f'<small>{n} items</small>' if (show_items and e != n) else ""
+            small = f'<small>{n} items</small>' if e != n else ""
             if (extra or {}).get(k):
                 small += f'<small class="hb-d">{extra[k]}</small>'
-            out += (f'<a class="hb" href="evidence.html?layer={k}" data-layer="{k}">'
+            out += (f'<a class="hb" href="evidence.html?layer={k}" data-layer="{k}" data-items="{n}">'
                     f'<span class="hb-l">{html.escape(FIG_LAYER_LABEL[k])}</span>'
                     f'<span class="hb-t"><span class="hb-f{" dec" if k in DECISION_LAYERS else ""}" '
                     f'style="width:{e / peak * 100:.1f}%"></span></span>'
@@ -4760,7 +4768,7 @@ def design_colour(label, idx):
 _DOT = " \u00b7 "
 
 
-def entry_html(e, lead=False, why=None):
+def entry_html(e, lead=False, why=None, flag="Featured"):
     """One article-style entry: outlined label, serif title, source · jurisdiction · date, the 'what this is' line."""
     i = e["lead"]
     jur = country_of(i) or ""
@@ -4781,10 +4789,10 @@ def entry_html(e, lead=False, why=None):
                     'document</a>')
     why_html = ""
     if why:
-        _lbl = "Why featured" if why in FEATURED_RULES else "Why it matters"
+        _lbl = "Why featured" if lead else "Why it matters"
         why_html = f'<p class="art-why"><b>{_lbl}:</b> {html.escape(WHY_TEXT.get(why, why))}</p>'
     return (f'<article class="art{" lead" if lead else ""}"><div class="art-k">{badge_html(i)}'
-            + ('<span class="art-flag">Featured</span>' if lead else "") + '</div>'
+            + (f'<span class="art-flag">{html.escape(flag)}</span>' if lead else "") + '</div>'
             f'<h3 class="art-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
             f'<div class="art-m">{_DOT.join(meta)}{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src_link}</div>'
             f'<p class="art-w">{html.escape(what_this_is(i))}</p>{why_html}</article>')
@@ -4882,16 +4890,20 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                  "formal_hta_recommendation": "Recommendations published by an HTA body.",
                  "coverage_or_payment_change": "Coverage, coding or payment changes published by a payer or "
                                                "health system."}
-    gate_tiles = [(lbl, _mc.get(k, 0), _GATE_SUB[k], "detected in monitored sources",
+    _me = o.get("materiality_events") or _mc
+    gate_tiles = [(lbl, units_html(_me.get(k, 0), _mc.get(k, 0)), _GATE_SUB[k], "detected in monitored sources",
                    coverage_context(cov_summary, k)) for k, lbl in DECISION_COUNTS if k in FORMAL_DECISIONS]
     _da = o.get("decision_activity") or {}
-    def _act(k):            # events, with the item count as small secondary text where it differs
+    def _act(k):            # developments, with the item count as small secondary text where it differs
         n, e = o["layers"].get(k, 0), (o.get("layer_events") or {}).get(k, o["layers"].get(k, 0))
-        return f'{e}<span class="tpi">{n} items</span>' if e != n else f"{n}"
+        return units_html(e, n)
 
-    def _dcell(k, mk):      # 2026-12-16: only a non-zero formal-decision count is highlighted
-        v = _da[k][1].get(mk, 0)
-        return f'<td class="fd">{v}</td>' if (mk in FORMAL_DECISIONS and v) else f"<td>{v}</td>"
+    _de = o.get("decision_events") or {}
+
+    def _dcell(k, mk):      # developments (items small); only a non-zero formal-decision count is highlighted
+        n = _da[k][1].get(mk, 0)
+        v = (_de.get(k) or {}).get(mk, n) if _de else n
+        return f'<td class="fd">{units_html(v, n)}</td>' if (mk in FORMAL_DECISIONS and v) else f"<td>{units_html(v, n)}</td>"
     decision_table = (
         '<div class="dtabw"><table class="dtab dtab-fit"><thead><tr><th scope="col">Domain</th>'
         '<th scope="col">Activity</th>'
@@ -4902,9 +4914,10 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                   for k in DECISION_STAGES if k in _da)
         + '</tbody></table></div>')
     ind_tiles = [
-        ("Economic-endpoint trials", len(o["econ"]), "A registered endpoint is not a published economic evaluation.",
+        ("Economic-endpoint trials", units_html(o.get("econ_events", len(o["econ"])), len(o["econ"])),
+         "A registered endpoint is not a published economic evaluation.",
          f"{len(o['econ'])} of {len(o['trials'])} registered AI trials in this build"),
-        ("HTA &amp; value evidence", len(o["papers"]),
+        ("HTA &amp; value evidence", units_html(o.get("papers_events", len(o["papers"])), len(o["papers"])),
          "HTA, health-economic and value-assessment items detected in monitored sources in this build."),
     ]
     gate_html = render_tiles(gate_tiles)
@@ -4949,8 +4962,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
             peak = rows[0][1] or 1
 
             def _val(lbl, n):          # 2.73: events, with the item count where it differs
-                k = (items_of or {}).get(lbl, n)
-                return f'{n}<span class="tpi">{k} items</span>' if k != n else f"{n}"
+                return units_html(n, (items_of or {}).get(lbl, n))
             bars = "".join(
                 f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
                 f'<div class="tb"><div class="tf{" dec" if dec else ""}" style="width:{n/peak*100:.0f}%"></div></div>'
@@ -4964,20 +4976,28 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     def _ev_rows(role):
         return sorted(body_ev.get(role, []), key=lambda r: (-r[1], -dict(bodies.get(role, [])).get(r[0], 0), r[0]))
     GEO_C = "#5f6b7a"
-    def geo_rows(rows):
+    def _by_events(rows, ev):          # [(label, developments)] sorted, from item rows and an event map
+        if not ev:
+            return list(rows)
+        return sorted(((lbl, ev.get(lbl, n)) for lbl, n in rows), key=lambda r: (-r[1], r[0]))
+
+    def geo_rows(rows, items_of):
         if not rows:
             return '<div class="psub" style="margin-bottom:2px">0 detected in monitored sources</div>'
         peak = rows[0][1] or 1
         return "".join(
             f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
             f'<div class="tb"><div class="tf" style="width:{n/peak*100:.0f}%"></div></div>'
-            f'<div class="tp">{n}</div></div>' for lbl, n in rows[:6])
+            f'<div class="tp">{units_html(n, items_of.get(lbl, n))}</div></div>' for lbl, n in rows[:6])
     _nc = len(o.get("countries", []))
     _clabel = f"By country (top 6 of {_nc})" if _nc > 6 else "By country"
     geo_panel = ('<div class="panel">' + figure_html(
-        "Geography", f'<div class="subh">By region</div>{geo_rows(o.get("macro", []))}'
-                     f'<div class="subh">{_clabel}</div>{geo_rows(o.get("countries", []))}',
-        note="Detected activity in monitored sources, not the level of AI development or adoption.") + '</div>')
+        "Geography", f'<div class="subh">By region</div>'
+                     f'{geo_rows(_by_events(o.get("macro", []), o.get("macro_events")), dict(o.get("macro", [])))}'
+                     f'<div class="subh">{_clabel}</div>'
+                     f'{geo_rows(_by_events(o.get("countries", []), o.get("country_events")), dict(o.get("countries", [])))}',
+        note="Developments detected in monitored sources (items in small text where they differ), not the level "
+             "of AI development or adoption.") + '</div>')
     regulators_panel = bar_panel("Regulators", "", _ev_rows("regulator"), "0 regulator events detected in monitored sources.",
                                  items_of=dict(bodies.get("regulator", [])), note=BODY_PANEL_NOTE)
     hta_panel = bar_panel("HTA bodies", "", _ev_rows("hta"), "0 HTA body events detected in monitored sources.",
@@ -4985,10 +5005,14 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     payers_panel = bar_panel("Payers &amp; health systems", "", _ev_rows("payer"),
                              "0 payer or health-system events detected in monitored sources.",
                              items_of=dict(bodies.get("payer", [])), note=BODY_PANEL_NOTE)
-    clinfocus = bar_panel("Clinical areas", "", o.get("focus", []), "0 items matched a specialty.",
-                          note="Items by specialty matched in titles and metadata; an item can match more than one.")
-    pathway = bar_panel("Coverage &amp; payment pathways", "", o.get("pathways", []), "0 items matched a pathway.",
-                        note="Items by coverage or payment pathway matched in titles and metadata.")
+    clinfocus = bar_panel("Clinical areas", "", _by_events(o.get("focus", []), o.get("focus_events")),
+                          "0 items matched a specialty.", items_of=dict(o.get("focus", [])),
+                          note="Developments by specialty matched in titles and metadata (items in small text where "
+                               "they differ); one can match more than one.")
+    pathway = bar_panel("Coverage &amp; payment pathways", "", _by_events(o.get("pathways", []), o.get("pathway_events")),
+                        "0 items matched a pathway.", items_of=dict(o.get("pathways", [])),
+                        note="Developments by coverage or payment pathway matched in titles and metadata (items in "
+                             "small text where they differ).")
 
     # compact coverage summary (full detail lives on the Coverage tab)
     cov_mini = coverage_mini_html(cov_pub)
@@ -5007,8 +5031,9 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         moves.sort(key=lambda x: -abs(x[0]))
         d, k = moves[0]
         if abs(d) >= 1.5:
-            ln_mover = (f'<b>{LONG[k]}</b> activity {"increased" if d > 0 else "eased"} '
-                        f'({"+" if d > 0 else "−"}{abs(d):.0f} vs last week)')
+            _nb = len([1 for h in prior_h[-7:] if k in trend_counts(h, "layers")])
+            ln_mover = (f'<b>{LONG[k]}</b>: {_tnow(k)} items vs {_tnow(k) - d:.1f} per build over the previous '
+                        f'{_nb} builds <span class="tpct">({"+" if d > 0 else "−"}{abs(d):.0f})</span>')
     # is the day's leading body unusual vs its OWN recent norm? (needs body history to accrue)
     # 2.73: EVENTS against an EVENT baseline only; suppressed until BODY_EVENT_MIN_BUILDS builds recorded event counts
     allb = list(flat_bodies(o.get("body_events") or {}).items())
@@ -5021,8 +5046,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         bbase = [trend_counts(h, "body_events").get(bname, 0) for h in _ev_hist]
         bavg = sum(bbase) / len(bbase)
         if bcnt - bavg >= 2:
-            ln_body = (f'<b>{html.escape(bname)}</b> above its recent norm '
-                       f'({bcnt} events vs ~{bavg:.0f})')
+            ln_body = (f'<b>{html.escape(bname)}</b>: {bcnt} developments vs {bavg:.1f} per build over the '
+                       f'previous {len(_ev_hist)} builds')
     # what's unusual: the biggest term riser vs its own recent baseline (works now — terms tracked)
     if history and len(prior_h) >= 3:
         tt = trend_counts(history[-1], "terms")
@@ -5037,25 +5062,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         if tmoves:
             tmoves.sort(key=lambda x: -x[0])
             _, tterm, tnow, tavg = tmoves[0]
-            ln_term = (f'<b>{html.escape(tterm)}</b> mentions elevated ({tnow} vs baseline {tavg:.1f} per build)')
+            ln_term = trend_line(tterm, tnow, tavg)
     # single most consequential item → promoted into its own dominant card (topstory)
-    _featured = select_featured(o)   # shared rule (fresh + primary-source preference); validator reuses it
-    if _featured:
-        why, hi = _featured
-        why_text = WHY_TEXT.get(why, why)
-        _kind = _KIND.get(hi.get("layer", ""), "")
-        _kind_html = f'<span class="ts-kind">{_kind}</span> · ' if _kind else ""
-        _fe = featured_entry(items, hi)          # K1: one entry per source document (a rule's items → the group)
-        topstory = (f'<div class="topstory" data-open="{html.escape(safe_url(_fe["url"]))}"><div class="topstory-l">Featured story</div>'
-                    f'<a class="topstory-t" href="{safe_url(_fe["url"])}" target="_blank" rel="noopener">{html.escape(_fe["title"])}</a>'
-                    f'<div class="topstory-m">{_kind_html}<span class="ts-src">{html.escape(publisher_name(hi))}</span> · '
-                    f'<span class="ts-date">{_fmt_date(hi["date"])}</span>{_via_gnews_html(hi)}</div>'
-                    f'<div class="topstory-why"><b>Why it matters:</b> {html.escape(why_text)}</div></div>')
-    else:
-        topstory = ('<div class="topstory quiet"><div class="topstory-l">Featured story</div>'
-                    '<div class="topstory-t2">A quiet day</div>'
-                    '<div class="topstory-why">No new device authorisations, economic-endpoint trials, '
-                    'or major-regulator actions in this build.</div></div>')
     # most active market + body — only asserted when the leader clears the credibility floor
     reg = _clear_leader(o.get("macro"))
     if reg:
@@ -5069,7 +5077,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     # dominant clinical area — a real distribution insight (no fabricated cause), only if a clear leader
     lead_focus = _clear_leader(o.get("focus", []))
     if lead_focus:
-        ln_clin = f"<b>{html.escape(lead_focus[0])}</b> led clinical evidence in this build"
+        ln_clin = (f"<b>{html.escape(lead_focus[0])}</b>: {lead_focus[1]} items, the most of any clinical area in "
+                   "this build")
     hero_lines = [x for x in (ln_mover, ln_term, ln_clin, ln_body) if x][:3]  # region/regulator lives in Analysis
     if hero_lines:
         hl = "".join(f'<div class="hero-line">{x}</div>' for x in hero_lines)
@@ -5160,30 +5169,24 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     kf_html = key_figures_html(items, o)
     kp_html = ('<section class="kp" aria-label="Key points"><div class="kp-h">Key points</div><ul>'
                + "".join(f"<li>{html.escape(t)}</li>" for t in key_points(items, o, history)) + '</ul></section>')
-    fig1 = figure_html(f"Developments by domain, {_date_long}", domain_bars_html(o), note=EVENTS_NOTE, num=1)
+    fig1 = figure_html(f"Developments by domain, {_date_long}", domain_bars_html(o), note=EVENTS_NOTE)
     # latest developments: the featured story first, then the ranked top updates (one entry per source document)
-    _feat = select_featured(o)
-    _ents, _fkey = [], None
-    if _feat:
-        _why, _hi = _feat
-        _ents.append(entry_html(featured_entry(items, _hi), lead=True, why=_why))
-        _fkey = doc_key(_hi)
-    else:
-        _ents.append('<article class="art lead"><div class="art-k"><span class="art-flag">Featured</span></div>'
-                     '<p class="quietday">A quiet day</p><p class="art-w">0 items met a featured-story rule in this '
-                     'build (device authorisations, economic-endpoint trials and major-regulator actions detected '
-                     'in monitored sources).</p></article>')
+    _ents, _fkeys = [], set()
+    for sl in featured_slots(o):               # Regulatory, Market access, Clinical evidence; an empty slot is omitted
+        _ents.append(entry_html(featured_entry(items, sl["item"]), lead=True, why=sl["why"],
+                                flag=f'Featured \u00b7 {sl["label"]}'))
+        _fkeys.add(doc_key(sl["item"]))
     for e in select_top_updates(items):
-        if _fkey is None or doc_key(e["lead"]) != _fkey:
+        if doc_key(e["lead"]) not in _fkeys:
             _ents.append(entry_html(e))
     latest = ('<h2 class="sec">Latest developments</h2>'
               '<p class="ld-cap">Ranked automatically by transparent rule. <a class="lnk" href="methods.html#ranking">'
               'How ranking works</a></p>' + "".join(_ents))
-    _acc = fresh_accuracy_line() or "Not yet measured."
     side = ('<aside class="side" aria-label="About this briefing">'
             f'<section><h2 class="side-h">About this briefing</h2><p>{html.escape(W5_SHORT)}</p></section>'
-            f'<section><h2 class="side-h">Reliability</h2><p>{html.escape(_acc)} '
-            '<a class="lnk" href="methods.html#trust-how">Methods \u2192</a></p></section>'
+            '<section><h2 class="side-h">Reliability</h2><ul class="rel">'
+            + "".join(f'<li><a class="lnk" href="methods.html#trust-how">{html.escape(k)}</a>: {html.escape(v)}</li>'
+                      for k, v in reliability_lines()) + '</ul></section>'
             + (f'<section><h2 class="side-h">Build status</h2><p class="bstat">'
                f'{html.escape(BUILD_STATUS.format(**build_status_counts(health)))}</p></section>' if health else "")
             + f'<section><h2 class="side-h">Maintained by</h2><p>{html.escape(MAINTAINER)}</p></section>'
@@ -5192,7 +5195,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
             '<a href="coverage.html">Source coverage</a></p></section></aside>')
     home = ('<div class="bgrid"><div class="bmain">'
             f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long))}</p>'
-            f'<h2 class="btitle">{html.escape(BRIEFING_TITLE)}</h2>'
+            f'<h1 class="btitle">{html.escape(BRIEFING_TITLE)}</h1>'
             f'<p class="caveat">{html.escape(CAVEAT_LINE)}</p>'
             f'{kf_html}{kp_html}{fig1}{latest}</div>{side}</div>')
 
@@ -5214,7 +5217,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
             note=html.escape(DESIGN_CAPTION_SHORT) + (f' {html.escape(DESIGN_NOT_STATED_NOTE)}'
                                                 if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else ""))
     analysis = (
-        '<h2 class="sec nomt">Current evidence landscape</h2>'
+        '<h2 class="sec nomt" id="an-landscape">Current evidence landscape</h2>'
         f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current build — by evidence and '
         'decision domain, region, regulator, specialty and coverage route.</p>'
         + figure_html("Developments by domain, by dimension",
@@ -5223,8 +5226,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                            + html.escape(HEOR_PLACEMENT_NOTE))
         + (f'<h2 class="sec">Compared with recent builds</h2><ul class="principles cmp">'
            + "".join(f"<li>{x}</li>" for x in hero_lines) + '</ul>' if hero_lines else "")
-        + design_fig
-        + '<h2 class="sec">Evidence to decisions</h2>'
+        + '<div id="an-evidence"></div>' + design_fig
+        + '<h2 class="sec" id="an-decisions">Evidence to decisions</h2>'
           '<p class="seccap">From evidence to adoption — early signals, then formal decisions where they apply.</p>'
         + figure_html("Early signals", f'<div class="tiles g2">{ind_html}</div>',
                       sub="Economic-endpoint trials and HTA studies",
@@ -5232,10 +5235,10 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                            "value-assessment items, in this build.")
         + figure_html(W2_TITLE, f'<div class="tiles">{gate_html}</div>', sub=W2_NOTE,
                       note="Items by what they report (materiality), read at the body\u2019s own channel.")
-        + figure_html("Decision-related activity", decision_table, sub="items by stage, then what they report",
-                      note="Activity counts events, with items in small text where they differ; the other columns "
-                           "count items by what they report. Non-zero formal-decision counts are highlighted.")
-        + '<h2 class="sec">Geography, bodies and specialties</h2>'
+        + figure_html("Decision-related activity", decision_table, sub="developments by stage, then what they report",
+                      note="Developments, with items in small text where they differ. Non-zero formal-decision counts "
+                           "are highlighted.")
+        + '<h2 class="sec" id="an-geography">Geography, bodies and specialties</h2>'
         + f'<div class="panels">{geo_panel}{regulators_panel}</div>'
         + f'<div class="panels">{hta_panel}{payers_panel}</div>'
         + f'<div class="panels">{clinfocus}{pathway}</div>'
@@ -5282,6 +5285,16 @@ def trend_movers(history, window=28):
     return ranked, low
 
 
+def trend_line(term, now, avg):
+    """'{term}: {n} mentions vs baseline {b} per build (+x%)' (HTML; the percentage in small secondary text)."""
+    pct = ((now - avg) / avg * 100) if avg else 0.0
+    cls = TERM_CLASS.get(term, "")
+    return (f'<b>{html.escape(TERM_DISPLAY.get(term, term))}</b>'
+            f': {now} mention{"" if now == 1 else "s"} vs baseline {avg:.1f} per build '
+            f'<span class="tpct">({"+" if pct >= 0 else "−"}{abs(pct):.0f}%)</span>'
+            + (f' <span class="tclass tcin">{html.escape(cls)}</span>' if cls else ""))
+
+
 def _trend_counts_txt(now, avg, pct):
     return f"{now} this build · baseline {avg:.1f} · {'+' if pct >= 0 else ''}{pct:.0f}%"
 
@@ -5289,7 +5302,8 @@ def _trend_counts_txt(now, avg, pct):
 def _low_counts_html(low, n=8):
     if not low:
         return ""
-    names = ", ".join(f"{html.escape(TERM_DISPLAY.get(t, t))} ({now})" for t, now, _a in low[:n])
+    names = ", ".join(f"{html.escape(TERM_DISPLAY.get(t, t))} ({now} mention{'' if now == 1 else 's'})"
+                      for t, now, _a in low[:n])
     more = f" and {len(low) - n} more" if len(low) > n else ""
     return f'<div class="tlow">Low counts, not ranked: {names}{more}.</div>'
 
@@ -5318,52 +5332,22 @@ def trends_html(items, history):
     if len(prior) >= 3:
         movers, low = trend_movers(history)
 
-    # highlight the single top mover as a card (leads the Trending topics section)
-    highlight = ""
-    if movers and movers[0][0] > 0:
-        pct, term, now, avg = movers[0]
-        avg_txt = f"~{avg:.0f}" if avg >= 1 else "under 1"
-        cls = TERM_CLASS.get(term, "")
-        cls_tag = f'<span class="tclass">{html.escape(cls)}</span>' if cls else ""
-        highlight = (f'<div class="tmcard"><div class="tmcard-l">Top mover</div>'
-                     f'<div class="tmcard-t">{html.escape(TERM_DISPLAY.get(term, term))} {cls_tag}</div>'
-                     f'<div class="tmcard-s">{now} in this build · baseline {avg:.1f} per build · '
-                     f'<b class="tmcard-pct">{"+" if pct >= 0 else ""}{pct:.0f}%</b></div></div>')
-
-    # the rest of the movers, listed below the highlight
     if len(prior) >= 3 and movers and movers[0][0] > 0:
-        peak = max((abs(r[0]) for r in movers), default=1) or 1
-        bars = ""
-        for r in movers[1:7]:
-            pct, term, now, avg = r
-            cls = TERM_CLASS.get(term, "")
-            cls_html = f'<span class="tclass">{html.escape(cls)}</span>' if cls else ""
-            if now == 0:
-                bl = f"~{avg:.0f}" if avg >= 1 else "under 1"
-                bars += (f'<div class="trow"><div class="tn dim">'
-                         f'<span class="tnm">{html.escape(TERM_DISPLAY.get(term, term))}</span>{cls_html}</div>'
-                         f'<div class="tzero">0 mentions in this build (typical {bl}/build)</div></div>')
-                continue
-            up = pct >= 0
-            bars += (f'<div class="trow"><div class="tn{"" if up else " dim"}">'
-                     f'<span class="tnm">{html.escape(TERM_DISPLAY.get(term, term))}</span>{cls_html}</div>'
-                     f'<div class="tb"><div class="tf{"" if up else " down"}" style="width:{min(abs(pct) / peak * 100, 100):.0f}%"></div></div>'
-                     f'<div class="tp{"" if up else " dim"}">{"+" if up else ""}{pct:.0f}%</div>'
-                     f'<div class="tcount">{now} vs baseline {avg:.1f}</div></div>')
-        rest = f'<div class="panel">{bars}</div>' if bars else ""
-        trending = ('<h2 class="sec">Trends</h2>'
-                    + figure_html("Trending topics", f'{highlight}{rest}{_low_counts_html(low)}',
-                                  sub="mentions in this build vs the 28-day baseline: change, absolute, baseline",
+        rows = "".join(f"<li>{trend_line(term, now, avg)}</li>" for _pct, term, now, avg in movers[:7])
+        trending = ('<h2 class="sec" id="an-trends">Trends</h2>'
+                    + figure_html("Trending topics", f'<ul class="tlist">{rows}</ul>{_low_counts_html(low)}',
+                                  sub="mentions in this build vs the 28-day baseline per build",
                                   note=f'Terms with the largest increase vs their 28-day baseline, ranked only with '
                                        f'{TREND_MIN_NOW}+ mentions in this build and a baseline of '
-                                       f'{TREND_MIN_BASE:.0f}+ per build.'))
+                                       f'{TREND_MIN_BASE:.0f}+ per build. Mentions: term matches in titles and '
+                                       'metadata.'))
     elif len(prior) >= 3:
-        trending = ('<div class="sec">Trending topics</div>'
+        trending = ('<div class="sec" id="an-trends">Trending topics</div>'
                     '<div class="seccap">No term meets the ranking floor in this build '
                     f'({TREND_MIN_NOW}+ mentions and a baseline of {TREND_MIN_BASE:.0f}+).</div>{_low_counts_html(low)}')
     else:
         need = max(4 - len(history), 1)
-        trending = ('<div class="sec">Trending topics</div>'
+        trending = ('<div class="sec" id="an-trends">Trending topics</div>'
                     f'<div class="seccap">Accruing — term trends need a few days of history. ~{need} more to go.</div>')
 
     return trending
@@ -5443,6 +5427,17 @@ a:hover{text-decoration-thickness:2px}
 .tab.on{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
 .tabcount{color:var(--faint);font-weight:400}
 .view{display:none}.view.on{display:block}
+.ptitle{font:600 30px/1.2 var(--serif);letter-spacing:-.01em;color:var(--ink);margin:0 0 12px}
+.units{font-size:13.5px;color:var(--mute);line-height:1.55;margin:0 0 8px}
+.jump{font-size:14.5px;margin:0 0 12px;line-height:1.9}
+.jump a{color:var(--accent-ink)}
+.jump .jdot{color:var(--faint)}
+.tpi,.ni,.tabitems{font-size:.85em;color:var(--mute);font-weight:400}
+.tpct{font-size:.85em;color:var(--mute)}
+.tlist{margin:0;padding-left:18px}
+.tlist li{font-size:15px;line-height:1.6;color:var(--ink-2);margin:0 0 4px}
+.rel{list-style:none;margin:0;padding:0}
+.rel li{margin:0 0 4px;line-height:1.5}
 a.tab{text-decoration:none}
 a.hb{color:inherit;text-decoration:none}
 .mh-word a{color:inherit;text-decoration:none}
@@ -5579,6 +5574,7 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .tzero{text-align:right;font-size:13px;color:var(--mute);white-space:nowrap;grid-column:2/4}
 .tnm{display:block}
 .tclass{display:block;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.03em}
+.tclass.tcin{display:inline;margin-left:4px}
 .tlow{font-size:14px;color:var(--mute);margin:8px 0 0}
 .tmcard{border-left:3px solid var(--line-2);padding:4px 0 4px 16px;margin:4px 0 12px}
 .tmcard-l{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
@@ -6034,24 +6030,30 @@ def _topic_counts(items):
     return c
 
 
+def _topic_events(items):
+    ev = event_counts_by(items, lambda i: i.get("topics", []))
+    return {t["slug"]: ev.get(t["slug"], 0) for t in TOPICS}
+
+
 _TOPIC_HELP = "Follow an evidence stream — open it in Evidence, save it in this browser, or subscribe via RSS."
 
 
-def _topic_row(t, count):
+def _topic_row(t, count, events=None):
     slug = t["slug"]
+    events = count if events is None else events
     zero = " tpc-zero" if count == 0 else ""
     return (f'<div class="tpc{zero}">'
             f'<button class="tpc-star" data-follow="{slug}" aria-label="Save {html.escape(t["label"])} in this browser">☆</button>'
             f'<span class="tpc-l" role="button" tabindex="0" data-topic="{slug}">{html.escape(t["label"])} '
-            f'<span class="tpc-n">{count}</span></span>'
+            f'<span class="tpc-n">{units_html(events, count, "ni")}</span></span>'
             f'<a class="tpc-rss" href="feed-{slug}.xml" title="RSS feed" target="_blank" rel="noopener">RSS</a>'
             f'</div>')
 
 
 def popular_topics_html(items):
     # Home strip: a curated teaser showing only topics with activity today
-    counts = _topic_counts(items)
-    rows = "".join(_topic_row(TOPIC_BY_SLUG[s], counts[s]) for s in POPULAR_TOPICS
+    counts, events = _topic_counts(items), _topic_events(items)
+    rows = "".join(_topic_row(TOPIC_BY_SLUG[s], counts[s], events[s]) for s in POPULAR_TOPICS
                    if s in TOPIC_BY_SLUG and counts.get(s, 0) > 0)
     if not rows:
         return ""
@@ -6063,10 +6065,11 @@ def popular_topics_html(items):
 def topic_library_html(items):
     # Evidence library: the full tracked vocabulary — every topic with its count (incl. 0),
     # grouped by pillar. Zeros are kept on purpose; they show what the monitor covers.
-    counts = _topic_counts(items)
+    counts, events = _topic_counts(items), _topic_events(items)
     groups = ""
     for pillar in TOPIC_PILLARS:
-        rows = "".join(_topic_row(t, counts.get(t["slug"], 0)) for t in TOPICS if t["pillar"] == pillar)
+        rows = "".join(_topic_row(t, counts.get(t["slug"], 0), events.get(t["slug"], 0)) for t in TOPICS
+                       if t["pillar"] == pillar)
         groups += f'<div class="tpc-grp"><div class="tpc-h">{html.escape(pillar)}</div>{rows}</div>'
     return ('<div class="sec nomt">Follow topics</div>'
             f'<div class="seccap">{_TOPIC_HELP}</div>'
@@ -6649,6 +6652,24 @@ def fresh_accuracy_line(templates=None, rolling=None):
             f"({100*lo:.0f}–{100*hi:.0f}%), sample of {dates[-1]}.")
 
 
+def fresh_accuracy(templates=None, rolling=None):
+    """(percent, sample date) of the fresh-sample classification accuracy, or None (as fresh_accuracy_line)."""
+    import re as _re
+    m = _re.search(r"latest: (\d+%) \([^)]*\), sample of (\S+?)\.$", fresh_accuracy_line(templates, rolling) or "")
+    return (m.group(1), m.group(2)) if m else None
+
+
+def reliability_lines():
+    """The Briefing's three Reliability lines (label, value), each linked to Methods."""
+    acc = fresh_accuracy()
+    mat = fresh_materiality_line()
+    import re as _re
+    mm = _re.search(r"latest: (\d+%) \([^)]*\), sample of (\S+?)\.$", mat or "")
+    return [("Classification accuracy", f"{acc[0]} (sample {acc[1]})" if acc else "not yet measured"),
+            ("Decision identification", f"{mm.group(1)} (sample {mm.group(2)})" if mm else "not yet measured"),
+            ("Source coverage", "exploratory")]
+
+
 def audit_line(path=None):
     """2026-12-14: the full-build audit sentence for the Methodology page, from PROMOTED audit measures only
     (promote_reviews.py --audit writes audit_metrics.json). "" until a filled register has been promoted."""
@@ -6698,6 +6719,9 @@ def fresh_materiality_line(templates=None):
             f"sample of {max(d for _v, d in rows)}.")
 
 
+# Analysis jump links (anchor, label), shown when the anchor is on the page
+ANALYSIS_JUMPS = (("an-landscape", "Landscape"), ("an-evidence", "Evidence"), ("an-decisions", "Decisions"),
+                  ("an-geography", "Geography"), ("an-trends", "Trends"), ("an-reliability", "Reliability"))
 # 2026-12-16: the published pages, in tab order: (view key, file, tab label)
 SITE_PAGES = (("overview", "index.html", "Briefing"), ("feed", "evidence.html", "Evidence"),
               ("analysis", "analysis.html", "Analysis"), ("sources", "methods.html", "Methods"),
@@ -6795,7 +6819,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
                    f"{undated} undated this run")
     build_health = (
-        '<h2 class="sec">Build health</h2><figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
+        '<h2 class="sec" id="an-reliability">Build health</h2><figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
         f'Figure {FIG_NUM}.</span> Build health, {html.escape(built)}</figcaption>'
         '<div class="bh">'
         f'<div class="bh-m"><div class="bh-v">{sh["daily_updated"]}/{sh["daily_expected"]}</div>'
@@ -6913,24 +6937,33 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     # 2026-12-16 visual refresh: domain chips (grey or burgundy dot), cite-as line, numbered Analysis figures
     from collections import Counter
     _lc = Counter(i.get("layer") for i in items)
+    _le = (o or {}).get("layer_events") or {k: event_count([i for i in items if i.get("layer") == k]) for k in LAYERS}
+    _e_all = (o or {}).get("events_total", event_count(items))
     domain_chips = ('<button type="button" class="dchip cat on" data-layer="all" data-label="All updates" '
                     'data-desc="Every source across all six categories, unfiltered.">All '
-                    f'<span class="n">{len(items)}</span></button>'
+                    f'<span class="n">{units_html(_e_all, len(items), "ni")}</span></button>'
                     + "".join(f'<button type="button" class="dchip cat" data-layer="{k}" '
                               f'data-label="{html.escape(LAYER_NAV[k][0])}" data-desc="{html.escape(LAYER_NAV[k][1])}">'
                               f'<span class="ddot{" dec" if k in DECISION_LAYERS else ""}" aria-hidden="true"></span>'
-                              f'{html.escape(FIG_LAYER_LABEL[k])} <span class="n">{_lc.get(k, 0)}</span></button>'
+                              f'{html.escape(FIG_LAYER_LABEL[k])} <span class="n">'
+                              f'{units_html(_le.get(k, _lc.get(k, 0)), _lc.get(k, 0), "ni")}</span></button>'
                               for k in LAYERS))
     _bd = (_pdate(built_iso[:10]) if built_iso else None) or datetime.now(timezone.utc).date()
     cite_as = CITE_AS.format(date=_bd.isoformat(), version=TAXONOMY_VERSION)
     header_counts = HEADER_COUNTS.format(e=(o or {}).get("events_total", len(items)), n=len(items))
-    analysis_page = number_figures(f"{analysis_extra}{trend_html}{_overtime}{build_health}")
+    analysis_page = f"{analysis_extra}{trend_html}{_overtime}{build_health}"
+    _jumps = [(a, l) for a, l in ANALYSIS_JUMPS if f'id="{a}"' in analysis_page]
+    analysis_nav = ('<nav class="jump" aria-label="On this page">'
+                    + '<span class="jdot" aria-hidden="true"> \u00b7 </span>'.join(
+                        f'<a href="#{a}">{l}</a>' for a, l in _jumps) + '</nav>') if _jumps else ""
+    units_line = f'<p class="units">{html.escape(UNITS_LEGEND)}</p>'
     DOCS.mkdir(parents=True, exist_ok=True)
     # 2026-12-16: five static pages (Briefing = index.html, Evidence, Analysis, Methods, About) with one shared
     # header and footer. Each page carries only its own view; figure numbers restart on each page; the cite-as line is
     # in the footer only. Only the Evidence page embeds the items (its filters run in the browser).
     evidence_body = f"""<div class="col">
-  <h2 class="sec nomt">Evidence</h2>
+  <h1 class="ptitle">Evidence</h1>
+  {units_line}
   <p class="caveat">{html.escape(CAVEAT_LINE)}</p>
   <div class="searchbar"><input id="q" class="search" type="search" autocomplete="off" aria-label="Search the latest build"
     placeholder="Search the latest build: title, source, regulator, country, HTA body"></div>
@@ -6957,6 +6990,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <div class="fcount"><span id="count" class="count" role="status" aria-live="polite">{len(items)} of {len(items)} items</span>
       <button type="button" class="f" id="freset">Reset</button></div></div>
   <div id="feed-list">
+    <h2 class="vh">Items</h2>
     <div class="cat-head" id="cat-head">All updates</div>
     <div class="cat-lead" id="cat-lead"></div>
     <div id="feed"></div>
@@ -6965,9 +6999,11 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
       {len(items)} rule-classified items; every row links to its source.</p>
   <details class="followsec"><summary><span class="lnk">Topic library</span></summary>{active_strip}{topic_library}</details>
 </div>"""
-    analysis_body = (f'<div class="col"><p class="caveat">{html.escape(CAVEAT_LINE)} Shows where attention is moving, '
+    analysis_body = (f'<div class="col"><h1 class="ptitle">Analysis</h1>{analysis_nav}{units_line}'
+                     f'<p class="caveat">{html.escape(CAVEAT_LINE)} Shows where attention is moving, '
                      f'not the whole market.</p>{first_build_note}{analysis_page}</div>')
     methods_body = f"""<div class="col">
+<h1 class="ptitle">Methods</h1>
   {_perf_html}
   <h2 class="sec">How the monitor is built</h2>
   <ol class="steps">
@@ -7013,6 +7049,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   </div>
 </div>"""
     about_body = f"""<div class="col">
+<h1 class="ptitle">About</h1>
   <h2 class="sec nomt">What this is</h2>
   <p class="abt">{W1_WHAT}</p>
   <p class="abt">{ROLES_NOTE}</p>
@@ -7028,7 +7065,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 </div>"""
     bodies = {"overview": overview or '<div class="dnote">The Briefing populates on the next build.</div>',
               "feed": evidence_body, "analysis": analysis_body, "sources": methods_body, "about": about_body}
-    bodies = {k: number_figures(v) for k, v in bodies.items()}
+    bodies = {k: number_figures(v, FIG_PREFIX[k]) for k, v in bodies.items()}
     # old single-page anchors (index.html#trust, #view-feed, ?topic=...) move to the page that now holds them
     _index_ids = set(re.findall(r'\bid="([^"]+)"', bodies["overview"]))
     old_anchors = {}
@@ -7047,7 +7084,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     nav = lambda cur: "\n".join(
         f'  <a class="tab{" on" if tab == cur else ""}" href="{fn}" data-tab="{tab}"'
         + (' aria-current="page"' if tab == cur else "") + f'>{lbl}'
-        + (f' <span class="tabcount">({len(items)})</span>' if tab == "feed" else "") + '</a>'
+        + (f' <span class="tabcount">{units_html(_e_all, len(items), "tabitems")}</span>' if tab == "feed" else "")
+        + '</a>'
         for tab, fn, lbl in SITE_PAGES)
     data_js = (f"const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};"
                f"const BADGE={json.dumps(BADGE_LABEL)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
@@ -7082,7 +7120,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <a class="skip" href="#main">Skip to content</a>
 <header class="mh">
 <div class="mh-top">
-<h1 class="mh-word"><a href="index.html">AI in Health<span class="mh-dot" aria-hidden="true">\u00b7</span>Evidence Monitor</a></h1>
+<p class="mh-word"><a href="index.html">AI in Health<span class="mh-dot" aria-hidden="true">\u00b7</span>Evidence Monitor</a></p>
 <div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}" data-shown="{html.escape(built)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {header_counts}</div>
 </div>
 <div class="mh-rule"></div>

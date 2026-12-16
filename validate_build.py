@@ -600,11 +600,20 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
 
     # ================= LAYER H — home invariants =================
     def check_home():
-        feat = B.select_featured(o)
-        if feat:
-            why, hi = feat
+        # 2026-12-16 (consistency pass): up to three featured slots (Regulatory, Market access, Clinical evidence)
+        _paid = lambda it: bool(B._PAYWALL_RE.search(it.get("title", "")))
+        _today = build_date
+
+        def _age(it):
+            d = B._pdate(it.get("date", ""))
+            return (_today - d).days if d else None
+        for sl in B.featured_slots(o, _today):
+            hi = sl["item"]
             if hi.get("id") not in id_set:
                 R.err("Home", "H01_featured_absent", "Featured story is not in the feed", str(hi.get("id")))
+            if hi.get("layer") != sl["layer"]:
+                R.err("Home", "H01_featured_slot_domain", f"Featured {sl['label']} slot holds an item of another domain",
+                      hi.get("title", "")[:90])
             blob = _text(hi)
             if B._LITIGATION_RE.search(blob.lower()):
                 R.err("Home", "H02_featured_litigation", "Featured story is a litigation item", hi.get("title", "")[:90])
@@ -613,25 +622,23 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                       "Featured story is a reference-guide chapter, not a regulator action", hi.get("title", "")[:90])
             if B._DRUG_APPROVAL_RE.search(blob) and not B._AI_DEVICE_SCOPE_RE.search(blob):
                 R.err("Home", "H03_featured_drug", "Featured story is a drug approval", hi.get("title", "")[:90])
-            # judge the href the page actually renders (link_url: the resolved publisher article when the
-            # Google-News redirect was decoded), not the raw redirect — A-13
-            # G3 (2026-12-08): never a paywalled feature (ERROR); an OPEN primary candidate must be featured over
-            # Google News (ERROR if not); a Google-News feature when no open primary exists only WARNs
-            _paid = lambda it: bool(B._PAYWALL_RE.search(it.get("title", "")))
             if _paid(hi):
                 R.err("Home", "H04_featured_paywalled", "Featured story is paywalled", hi.get("title", "")[:90])
-            # 2026-12-16: within the tier that picked it, a secondary report is featured only when no primary or
-            # official-source item qualifies (ERROR otherwise); a Google-News feature then only WARNs
+            a_ = _age(hi)
+            if a_ is None or a_ > B.FEATURED_MAX_DAYS:
+                R.err("Home", "H04_featured_stale", f"Featured {sl['label']} item is not dated in the last 7 days",
+                      hi.get("title", "")[:90])
+            # within the slot's window a secondary report is featured only when no primary item qualifies
             if not B.is_primary_source(hi):
-                _tiers, _cat = B.featured_tiers(o)
-                _tier = next((c for _r, c in _tiers if c), [])
-                if any(B.is_primary_source(it) and not _paid(it) for it in _tier):
+                rivals = [it for it in B.featured_candidates(o) if it.get("layer") == sl["layer"]
+                          and B.is_primary_source(it) and _age(it) is not None and _age(it) <= B.FEATURED_MAX_DAYS]
+                if rivals:
                     R.err("Home", "H04_featured_secondary_over_primary",
-                          "Featured story is a secondary report while a primary-source item qualified",
+                          f"Featured {sl['label']} item is a secondary report while a primary-source item qualified",
                           hi.get("title", "")[:90])
                 elif "news.google.com" in B.link_url(hi):
                     R.warn("Home", "H04_featured_gnews",
-                           "Featured story uses a Google-News link (no open primary-source candidate today)",
+                           f"Featured {sl['label']} item uses a Google-News link (no primary-source candidate)",
                            hi.get("title", "")[:90])
         exp_reg = sum(1 for i in items if i.get("layer") == "regulation")
         exp_clin = sum(1 for i in items if i.get("layer") == "clinical")
@@ -791,8 +798,11 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         # "N developments (M items)"; the Evidence download line reads "M rule-classified items")
         for pat, where in ((r"·\s*[\d,]+\s*developments?\s*\(([\d,]+)\s*items?\)", "header"),
                            (r"([\d,]+)\s*rule-classified items", "download line"),
-                           (r"Evidence\s*<span class=\"tabcount\">\(([\d,]+)\)", "tab")):
+                           (r'Evidence\s*<span class="tabcount">[\d,]+(?:<span class="tabitems"> \u00b7 ([\d,]+) items'
+                            r'</span>)?</span>', "tab")):
             m = re.search(pat, h)
+            if m and m.group(1) is None:          # the tab shows one number when developments equal items
+                m = re.search(r'Evidence\s*<span class="tabcount">([\d,]+)</span>', h)
             if not m:
                 R.warn("Render", "R00_parse", f"could not read the {where} item count", pat)
             elif int(m.group(1).replace(",", "")) != n:
@@ -831,10 +841,10 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Render", "R02_embedded_ids", "Embedded ITEMS contain ids absent from the dataset",
                           f"{len(extra)} unknown id(s), e.g. {list(extra)[:3]}")
                 # R03 — featured + top-5 ids are actually present in the embedded/rendered payload
-                feat = B.select_featured(o)
-                if feat and feat[1].get("id") not in set(eids):
-                    R.err("Render", "R03_featured_rendered", "Featured story id is not in the rendered payload",
-                          str(feat[1].get("id")))
+                for sl in B.featured_slots(o, build_date):
+                    if sl["item"].get("id") not in set(eids):
+                        R.err("Render", "R03_featured_rendered", "Featured story id is not in the rendered payload",
+                              str(sl["item"].get("id")))
                 for it in B.select_top_updates(items):      # K1: entries (one per source document)
                     if it.get("url") and _html.unescape(it["url"]) not in norm:
                         R.err("Render", "R03_top_rendered", "A top-5 ranked item URL is not rendered on the page",
@@ -877,9 +887,12 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
 
         # R05 — the key-figure strip above the Key points equals the recomputed numbers (2026-12-16)
         from collections import Counter as _C
-        _mat = _C(i.get("materiality") or B.materiality(i) for i in items)
+        _mat = {}
+        for i in items:
+            _mat.setdefault(i.get("materiality") or B.materiality(i), set()).add(
+                i.get("cluster_id") or ("ev-" + str(i.get("id", ""))))
         _kf_expect = {"developments": _ev_all, "clinical": _events("clinical"),
-                      **{k: _mat.get(k, 0) for k in B.FORMAL_DECISIONS}} if hasattr(B, "KEY_FIGURES") else {}
+                      **{k: len(_mat.get(k, ())) for k in B.FORMAL_DECISIONS}} if hasattr(B, "KEY_FIGURES") else {}
         for k, expect in _kf_expect.items():
             m = re.search(r'data-kf="' + k + r'"[^>]*><span class="kf-v">(\d+)</span>', home)
             if not m:
@@ -887,6 +900,20 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             elif int(m.group(1)) != expect:
                 R.err("Render", "R05_key_figure", f"Rendered key figure '{k}' ≠ recomputed",
                       f"rendered={m.group(1)} vs expected={expect}")
+        # R07 — every domain count on every page: developments first, items in small text where they differ
+        # (Evidence chips, the Briefing and Analysis domain figures), equal to the recomputed numbers
+        for k in B.LAYERS:
+            e_, n_ = _events(k), sum(1 for i in items if i.get("layer") == k)
+            for m in re.finditer(r'data-layer="' + k + r'" data-items="(\d+)">.*?data-events="(\d+)"', h, re.S):
+                if (int(m.group(2)), int(m.group(1))) != (e_, n_):
+                    R.err("Render", "R07_domain_units", f"Domain figure '{k}' ≠ recomputed developments / items",
+                          f"rendered={m.group(2)}/{m.group(1)} vs {e_}/{n_}")
+            for m in re.finditer(r'class="dchip cat" data-layer="' + k + r'"[^>]*>.*?<span class="n">(\d+)'
+                                 r'(?:<span class="ni"> \u00b7 (\d+) items</span>)?</span>', h, re.S):
+                got = (int(m.group(1)), int(m.group(2) or m.group(1)))
+                if got != (e_, n_):
+                    R.err("Render", "R07_domain_units", f"Evidence chip '{k}' ≠ recomputed developments / items",
+                          f"rendered={got} vs {(e_, n_)}")
         # R06 — the Briefing's build status line equals the build's source counts (as build.json records them)
         if hasattr(B, "build_status_counts") and health:
             m = re.search(r"Build validated \u00b7 (\d+) failed \u00b7 (\d+) fallback \u00b7 (\d+) sources", norm)
@@ -924,14 +951,12 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         if not h:
             R._skipped.add("Z")   # skipped ≠ passed: no rendered HTML to check empty-states against
             return
-        quiet = "A quiet day" in h
-        feat = B.select_featured(o)
-        # Z01 — the 'quiet day' featured empty-state shows iff there is no featured story
-        if feat and quiet:
-            R.err("Empty-state", "Z01_false_empty", "'A quiet day' empty-state shown though a featured story exists",
-                  feat[1].get("title", "")[:70])
-        if not feat and not quiet:
-            R.err("Empty-state", "Z02_missing_empty", "No featured story and no 'A quiet day' empty-state rendered")
+        # Z01 — the featured slots rendered are exactly the slots the rule fills (an empty slot is omitted, no filler)
+        want = [sl["label"] for sl in B.featured_slots(o, build_date)]
+        got = re.findall(r'<span class="art-flag">Featured \u00b7 ([^<]+)</span>', _html.unescape(h))
+        if got != want:
+            R.err("Empty-state", "Z01_featured_slots", "Rendered featured slots ≠ the slots the rule fills",
+                  f"rendered={got} vs expected={want}")
         # Z02 — a domain with no developments renders '0' in Figure 1 (not a blank or an omitted bar)
         for k in B.LAYERS:
             if o["layers"].get(k, 0) == 0 and not re.search(r'data-layer="' + k + r'"[^>]*>.*?data-events="0"', h, re.S):
