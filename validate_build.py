@@ -985,6 +985,20 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Render", "P01_tab_order", f"{fn}: tabs out of order", f"{order}")
                 if re.search(r'<p class="sec-l">\s*\d', pg) or re.search(r'<h2[^>]*>\s*\d+[.)]\s', pg):
                     R.err("Render", "P01_section_numbers", f"{fn}: numbered section heading", fn)
+            # P02 — Methods: the summary box states the accuracy as the review data give it (with its interval), and
+            # every link into Methods names a section or element that exists there
+            _pg = {fn: pg for (_t, fn, _l), pg in zip(B.SITE_PAGES, pages)}
+            me = _pg.get("methods.html", "")
+            if me and hasattr(B, "methods_summary_lines"):
+                box = me.split('class="msum"', 1)[1].split("</section>", 1)[0] if 'class="msum"' in me else ""
+                got = [_html.unescape(x) for x in re.findall(r"<li>([^<]*)</li>", box)]
+                if got != B.methods_summary_lines():
+                    R.err("Render", "P02_methods_summary", "Methods summary box ≠ the accuracy from the review data",
+                          f"rendered={got}")
+                _mids = set(re.findall(r'\bid="([^"]+)"', me))
+                for fn, pg in _pg.items():
+                    for t in sorted(set(re.findall(r'href="methods\.html#([^"]+)"', pg)) - _mids):
+                        R.err("Render", "P02_methods_link", f"{fn} links to a Methods anchor that does not exist", t)
 
     # ================= LAYER Z — empty-state invariants =================
     def check_empty_states():

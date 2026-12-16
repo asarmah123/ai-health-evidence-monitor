@@ -4357,9 +4357,8 @@ def front_score(i, today=None):
 
 
 # "How ranking works" (Sources tab): the same rules as rank_score / front_score / select_top_updates.
-RANKING_RULES_HTML = f"""<h3 id="ranking">How ranking works</h3>
-  <div class="seccap">Every item gets an additive score from named rules; each item's “Why ranked” lists the points it earned.</div>
-  <ul class="principles">
+RANKING_SUMMARY = "Every item gets an additive score from named rules; each item's “Why ranked” lists the points it earned."
+RANKING_RULES_HTML = f"""<ul class="principles">
     <li>New FDA device authorisation: +5. Major regulator or HTA body (FDA, CMS, EMA, NICE, MHRA, G-BA, HAS, CADTH, PMDA): +3.</li>
     <li>Reimbursement / coverage: +3, and +1 more for a formal payer or coverage decision. Regulatory / authorisation: +2. A court case earns neither.</li>
     <li>Trial with an economic endpoint: +4. Registered trial: +1. HEOR / value evidence: +2. High-cadence (daily) source: +1.</li>
@@ -4547,24 +4546,39 @@ BRIEFING_SECTIONS = (("b-glance", "At a glance", "Today\u2019s figures", "What h
                      ("b-featured", "Featured", "One item per audience", "What to look at first?"),
                      ("b-domains", "Domains", "Where activity is", "Which domains moved today?"),
                      ("b-latest", "Latest", "Latest developments", "Ranked by transparent rule"))
-ANALYSIS_SECTIONS = (("an-overview", "Overview", "Developments by domain", "Where is activity today?", "Overview"),
-                     ("an-evidence-generation", "Evidence generation", "Study design and clinical areas",
+ANALYSIS_SECTIONS = (("overview", "Overview", "Developments by domain", "Where is activity today?", "Overview"),
+                     ("evidence-generation", "Evidence generation", "Study design and clinical areas",
                       "What evidence is being produced?", "Evidence generation"),
-                     ("an-assessment", "Institutional assessment", "Regulators, HTA bodies and formal decisions",
+                     ("institutional-assessment", "Institutional assessment", "Regulators, HTA bodies and formal decisions",
                       "What are regulators and HTA bodies doing?", "Assessment"),
-                     ("an-adoption", "Routes to adoption", "Payers, pathways and geography",
+                     ("routes-to-adoption", "Routes to adoption", "Payers, pathways and geography",
                       "Where are adoption signals, and where is activity detected?", "Adoption"),
-                     ("an-over-time", "Over time", "Trends over 30 builds", "What is shifting?", "Over time"))
-METHODS_SECTIONS = (("trust-how", "Reliability", "How far to trust it"), ("pipeline", "Pipeline", "How it works"),
-                    ("rules", "Rules", "Classification and ranking"), ("build-health", "Build health", "Today\u2019s build"),
-                    ("trust", "Limitations", "What can be missed, and common questions"))
+                     ("over-time", "Over time", "Trends over 30 builds", "What is shifting?", "Over time"))
+# Methods: one-open accordion, (id, title, description)
+METHODS_SECTIONS = (("sources", "Sources", "Coverage, collection frequency and data handling"),
+                    ("classification", "Classification", "Taxonomy, grouping and materiality"),
+                    ("ranking", "Ranking", "Prioritisation rules"),
+                    ("validation", "Validation", "Accuracy, quality checks and build health"),
+                    ("limitations", "Limitations", "Coverage gaps, uncertainty and known biases"),
+                    ("questions", "Questions", "Frequently asked methodology questions"))
+# old Methods anchors -> the accordion section that now holds that content
+METHODS_ALIASES = {"trust-how": "validation", "trust": "validation",
+                   "build-health": "validation", "an-reliability": "validation", "reliability": "validation",
+                   "pipeline": "sources", "rules": "classification", "faq": "questions"}
 EVIDENCE_SECTIONS = (("ev-search", "Search and filter", "Find developments"), ("ev-results", "Results", ""),
                      ("ev-follow", "Follow", "Topic streams"))
-ABOUT_SECTIONS = (("purpose", "Purpose", "What this is"), ("audience", "Audience", "Who it is for"),
-                  ("principles", "Principles", "How it stays credible"), ("maintained", "Maintained by", MAINTAINER))
-# old Analysis anchors (before the restructure) -> where that content is now
-ANCHOR_ALIASES = {"an-landscape": "an-overview", "an-evidence": "an-evidence-generation", "an-decisions": "an-assessment",
-                  "an-geography": "an-adoption", "an-trends": "an-over-time", "an-reliability": "methods.html#build-health"}
+ABOUT_SECTIONS = (("purpose", "Purpose", "What it is, and is not"),
+                  ("distinction", "Key distinction", "Different decisions, different bodies"),
+                  ("audience", "Audience", "Who it is for"), ("principles", "Principles", "How it stays credible"),
+                  ("maintained", "Maintained by", MAINTAINER))
+ABOUT_LEAD = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions, for researchers and "
+              "practitioners in HTA, HEOR, regulatory science and market access.")
+# old Analysis anchors -> the section panel that now holds that content
+ANCHOR_ALIASES = {"an-landscape": "overview", "an-overview": "overview", "an-evidence": "evidence-generation",
+                  "an-evidence-generation": "evidence-generation", "an-decisions": "institutional-assessment",
+                  "an-assessment": "institutional-assessment", "an-geography": "routes-to-adoption",
+                  "an-adoption": "routes-to-adoption", "an-trends": "over-time", "an-over-time": "over-time",
+                  "an-reliability": "methods.html#validation"}
 FEATURED_RULE_LINE = ("Featured, per domain: the highest-ranked primary or official-source item dated in the last 72 "
                       "hours, else the last 7 days; a secondary report only when no primary or official-source item of "
                       "that domain is dated in the last 7 days. A domain with no item in that window has no slot.")
@@ -4592,14 +4606,14 @@ def section_html(sid, label, title, body, question=""):
             + (f'<p class="sec-q">{html.escape(question)}</p>' if question else "") + body + '</section>')
 
 
-def toc_html(entries):
+def toc_html(entries, cls="toc", label="On this page"):
     """Side contents ("On this page"): [(anchor, label, short label)]; the short label is used in the narrow jump row."""
     def _a(a, full, short):
         if short and short != full:
             return (f'<a class="hs" href="#{a}"><span class="toc-f">{html.escape(full)}</span>'
                     f'<span class="toc-s">{html.escape(short)}</span></a>')
         return f'<a href="#{a}">{html.escape(full)}</a>'
-    return ('<nav class="toc" aria-label="On this page"><p class="toc-h">On this page</p><ul>'
+    return (f'<nav class="{cls}" aria-label="{html.escape(label)}"><p class="toc-h">On this page</p><ul>'
             + "".join(f"<li>{_a(a, f, sh)}</li>" for a, f, sh in entries) + '</ul></nav>')
 # Key points: fixed count templates only, each shown only when its condition holds (no interpretation, no causal or
 # evaluative words). (singular, plural) where the count decides the verb.
@@ -5132,7 +5146,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
               f'<div class="lcol">{"".join(_ents[_half:])}</div></div>'
               f'<p class="browse"><a href="evidence.html">Browse all {_e_all} developments in Evidence</a>'
               ' \u00b7 <a href="methods.html#ranking">How ranking works</a></p>')
-    _rel = "".join(f'<li><a class="lnk" href="methods.html#trust-how">{html.escape(k)}</a>: {html.escape(v)}</li>'
+    _rel = "".join(f'<li><a class="lnk" href="methods.html#validation">{html.escape(k)}</a>: {html.escape(v)}</li>'
                    for k, v in reliability_lines())
     if health:
         _rel += f'<li class="bstat">{html.escape(BUILD_STATUS.format(**build_status_counts(health)))}</li>'
@@ -5153,9 +5167,14 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     # ---- Analysis (analysis.html): five sections, nine figures ----
     _AS = {k: (lbl, t, q) for k, lbl, t, q, _s in ANALYSIS_SECTIONS}
 
+    _ids = [a for a, *_r in ANALYSIS_SECTIONS]
+
     def _asec(k, body):
         lbl, t, q = _AS[k]
-        return section_html(k, lbl, t, body, q)
+        i = _ids.index(k)
+        nxt = (f'<p class="nextsec"><a class="nextsec-a" href="#{_ids[i + 1]}">Next: {html.escape(_AS[_ids[i + 1]][0])} '
+               '\u2192</a></p>') if i + 1 < len(_ids) else ""
+        return section_html(k, lbl, t, body + nxt, q)
     # A1 developments by domain, with the change vs the previous builds
     a1 = figure_html("Developments by domain",
                      domain_bars_html(o, show_items=True, extra={k: pdelta(k) + _rarity(k) for k in LAYERS}),
@@ -5247,14 +5266,14 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
              "of AI development or adoption.") + '</div>')
     a9 = a9_html(history)
     _status = (f'<p class="bline">{html.escape(ANALYSIS_STATUS.format(**build_status_counts(health)))} \u2014 '
-               '<a href="methods.html#build-health">see Methods</a></p>') if health else ""
+               '<a href="methods.html#validation">see Methods</a></p>') if health else ""
     analysis = (
-        _asec("an-overview", f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current '
+        _asec("overview", f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current '
               'build — by evidence and decision domain, region, regulator, specialty and coverage route.</p>' + a1)
-        + _asec("an-evidence-generation", f'<div class="grid g2">{a2}{a3}</div>')
-        + _asec("an-assessment", f'<div class="grid g2">{a4}{a5}</div>{a6}')
-        + _asec("an-adoption", f'<div class="grid g2">{a7}{a8}</div>')
-        + _asec("an-over-time", a9)
+        + _asec("evidence-generation", f'<div class="grid g2">{a2}{a3}</div>')
+        + _asec("institutional-assessment", f'<div class="grid g2">{a4}{a5}</div>{a6}')
+        + _asec("routes-to-adoption", f'<div class="grid g2">{a7}{a8}</div>')
+        + _asec("over-time", a9)
         + _status)
     return home, analysis
 
@@ -5846,10 +5865,51 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .tpc-col{min-width:0}
 .tpc-grp{margin:0 0 12px}
 .footnav{margin:0 0 6px}
+/* Analysis section panels */
+.psec[hidden]{display:none}
+.nextsec{margin:24px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:15px}
+.antabs.js a.on{color:var(--ink);font-weight:600;border-left-color:var(--accent)}
+/* Methods: summary box and one-open accordion, one reading column */
+.mcol{max-width:700px}
+.msum{border:1px solid var(--line);border-left:3px solid var(--accent);padding:14px 18px;margin:8px 0 28px}
+.msum ul{list-style:none;margin:0;padding:0;font-size:15px;line-height:1.6;color:var(--ink-2)}
+.accs{border-bottom:1px solid var(--line)}
+.acc{border-top:1px solid var(--line)}
+.acc>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:14px 16px}
+.acc>summary::-webkit-details-marker{display:none}
+.acc>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.acc-h{font:600 20px/1.3 var(--serif);margin:0;color:var(--ink)}
+.acc-d{grid-column:1;font-size:14px;color:var(--mute)}
+.acc-i{grid-row:1/span 2;grid-column:2;align-self:center;color:var(--accent-ink);font:600 22px/1 var(--sans)}
+.acc-i::before{content:"+"}
+.acc[open] .acc-i::before{content:"\2212"}
+.acc[open]>summary,.acc[open]>.acc-b{background:var(--bg-soft)}
+.acc[open]>summary{border-bottom:1px solid var(--line)}
+.acc-b{padding:16px}
+.acc-b>.m-h:first-child{margin-top:0}
+.acc .steps5{grid-template-columns:minmax(0,1fr);gap:8px}
+.acc .steps5 li{border-top:0;padding-top:0}
+.acc .steps5 li::before{display:inline;margin-right:6px}
+.acc .steps5 b{display:inline}
+.facts{margin:0 0 12px;display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 16px;font-size:15px;line-height:1.55}
+.facts dt{font-weight:600;color:var(--ink)}
+.facts dd{margin:0;color:var(--ink-2)}
+/* About */
+.lead{font:400 22px/1.45 var(--serif);color:var(--ink);max-width:820px;margin:4px 0 40px}
+.kbox{border-left:3px solid var(--accent);background:var(--bg-soft);padding:16px 20px;font-size:16px;line-height:1.6;color:var(--ink-2);max-width:820px}
+.kbox p{margin:0 0 8px}.kbox p:last-child{margin:0}
+.grid.g2x2{grid-template-columns:repeat(2,minmax(0,1fr))}
 p.cat-head{font:600 17px/1.35 var(--serif);margin:0 0 4px;color:var(--ink-2)}
 /* mobile */
 @media(max-width:899px){
- .grid.g2,.grid.g3,.grid.g2.bhg,.hbars,.tpc-lib,.steps5{grid-template-columns:minmax(0,1fr)}
+ .grid.g2,.grid.g3,.grid.g2.bhg,.grid.g2x2,.hbars,.tpc-lib,.steps5{grid-template-columns:minmax(0,1fr)}
+ .antabs.js ul{flex-wrap:nowrap;overflow-x:auto;gap:0 18px;scrollbar-width:none}
+ .antabs.js li+li::before{content:none}
+ .antabs.js a{display:block;white-space:nowrap;text-decoration:none;color:var(--ink-2);padding:6px 0;border-bottom:2px solid transparent}
+ .antabs.js a.on{border-bottom-color:var(--accent);font-weight:600}
+ .facts{grid-template-columns:minmax(0,1fr);gap:2px 0}
+ .facts dd{margin-bottom:8px}
+ .lead{font-size:19px}
  .withtoc{grid-template-columns:minmax(0,1fr);gap:8px}
  .toc{position:static;font-size:14px;margin:0 0 8px}
  .toc-h{display:none}
@@ -5926,13 +5986,47 @@ COMMON_JS = r"""
   if(tb){const f=()=>tb.classList.toggle('end',tb.scrollLeft+tb.clientWidth>=tb.scrollWidth-4);
     tb.addEventListener('scroll',f,{passive:true}); window.addEventListener('resize',f); f();
     const on=tb.querySelector('.tab.on'); if(on&&on.offsetLeft+on.offsetWidth>tb.clientWidth-24){tb.scrollLeft=on.offsetLeft+on.offsetWidth-tb.clientWidth+40;f();}}
-  const ls=[...document.querySelectorAll('.toc a[href^="#"]')];
-  if(ls.length&&'IntersectionObserver' in window){
-    const m=new Map();ls.forEach(a=>{const t=document.getElementById(a.getAttribute('href').slice(1));if(t)m.set(t,a);});
-    const set=a=>ls.forEach(x=>{x.classList.toggle('on',x===a);if(x===a)x.setAttribute('aria-current','location');else x.removeAttribute('aria-current');});
-    const io=new IntersectionObserver(es=>{const v=es.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);
-      if(v.length)set(m.get(v[0].target));},{rootMargin:'-64px 0px -55% 0px'});
-    m.forEach((_a,t)=>io.observe(t));}
+  // Analysis: the side contents become a tablist; one section panel at a time; the hash names the panel
+  const tl=document.querySelector('nav.antabs');
+  if(tl){
+    const links=[...tl.querySelectorAll('a[href^="#"]')], ids=links.map(a=>a.getAttribute('href').slice(1));
+    const panels=ids.map(id=>document.getElementById(id));
+    if(links.length&&panels.every(Boolean)){
+      tl.classList.add('js');
+      const ul=tl.querySelector('ul'); ul.setAttribute('role','tablist'); ul.setAttribute('aria-label','Analysis sections');
+      ul.querySelectorAll('li').forEach(li=>li.setAttribute('role','presentation'));
+      links.forEach((a,i)=>{a.id='tab-'+ids[i];a.setAttribute('role','tab');a.setAttribute('aria-controls',ids[i]);
+        panels[i].setAttribute('role','tabpanel');panels[i].setAttribute('aria-labelledby','tab-'+ids[i]);panels[i].tabIndex=0;});
+      const sel=id=>{let k=ids.indexOf(id);if(k<0)k=0;
+        links.forEach((a,i)=>{const on=i===k;a.classList.toggle('on',on);a.setAttribute('aria-selected',on?'true':'false');
+          a.tabIndex=on?0:-1;panels[i].hidden=!on;});return panels[k];};
+      const fromHash=()=>{const h=decodeURIComponent(location.hash.slice(1));if(!h)return [ids[0],null];
+        if(ids.includes(h))return [h,null];const el=document.getElementById(h);const pn=el&&el.closest('[role=tabpanel]');
+        return pn?[pn.id,el]:[ids[0],null];};
+      const top=pn=>{const r=pn.getBoundingClientRect();if(r.top<0||r.top>innerHeight)pn.scrollIntoView();};
+      const go=(id,push)=>{if(push&&location.hash.slice(1)!==id)history.pushState(null,'','#'+id);return sel(id);};
+      const arrive=()=>{const [h,el]=fromHash();const pn=sel(h);if(el)el.scrollIntoView();else if(location.hash)top(pn);};
+      arrive();
+      window.addEventListener('popstate',arrive); window.addEventListener('hashchange',arrive);
+      tl.addEventListener('click',e=>{const a=e.target.closest('a[role=tab]');if(!a)return;e.preventDefault();
+        top(go(a.getAttribute('href').slice(1),true));});
+      tl.addEventListener('keydown',e=>{const i=links.indexOf(document.activeElement);if(i<0)return;
+        const n={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:links.length-1}[e.key];
+        if(n===undefined)return;e.preventDefault();const j=(n+links.length)%links.length;links[j].focus();go(ids[j],true);});
+      document.addEventListener('click',e=>{const a=e.target.closest('a.nextsec-a');if(!a)return;e.preventDefault();
+        const pn=go(a.getAttribute('href').slice(1),true);pn.scrollIntoView();pn.focus({preventScroll:true});});
+    }
+  }
+  // Methods: a one-open accordion; all sections are open without JavaScript; the hash opens and scrolls to one
+  const acc=[...document.querySelectorAll('details.acc')];
+  if(acc.length){
+    const only=d=>acc.forEach(x=>{if(x!==d)x.open=false;});
+    const arrive=()=>{const h=decodeURIComponent(location.hash.slice(1));const el=h&&document.getElementById(h);
+      const d=el&&el.closest('details.acc');if(!d)return;d.open=true;only(d);el.scrollIntoView();};
+    acc.forEach(d=>{d.open=false;d.addEventListener('toggle',()=>{if(!d.open)return;only(d);
+      if(location.hash.slice(1)!==d.id)history.replaceState(null,'','#'+d.id);});});
+    arrive(); window.addEventListener('hashchange',arrive);
+  }
   document.addEventListener('keydown',e=>{
     if(e.key!=='Enter'&&e.key!==' ') return;
     const t=e.target.closest('[role=button]'); if(t&&t.tagName!=='BUTTON'){e.preventDefault();t.click();}
@@ -6858,6 +6952,96 @@ def fresh_accuracy_stats(templates=None, rolling=None):
     return {"pct": round(100 * k / n), "lo": round(100 * lo), "hi": round(100 * hi), "n": n, "date": dates[-1]}
 
 
+def month_year(iso):
+    """'2026-09-14' -> 'September 2026'."""
+    import calendar
+    try:
+        return f"{calendar.month_name[int(iso[5:7])]} {int(iso[:4])}"
+    except (ValueError, IndexError):
+        return iso
+
+
+def accuracy_ci_text(st=None):
+    """'72% (95% CI 52–86%; n = 25; September 2026)': the classification accuracy as it is quoted on every page, or
+    None without a reviewed sample."""
+    st = fresh_accuracy_stats() if st is None else st
+    if not st:
+        return None
+    return f"{st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; {month_year(st['date'])})"
+
+
+def materiality_ci_text():
+    """Decision-identification accuracy as quoted on every page (with its interval), or None until measured."""
+    import re as _re
+    m = _re.search(r"latest: (\d+%) \((\d+)\u2013(\d+)%\), sample of (\S+?)\.$", fresh_materiality_line() or "")
+    return f"{m.group(1)} (95% CI {m.group(2)}\u2013{m.group(3)}%; {month_year(m.group(4))})" if m else None
+
+
+def methods_summary_lines():
+    """The four lines of the Methods summary box."""
+    acc, mat = accuracy_ci_text(), materiality_ci_text()
+    return [f"Classification accuracy: {acc}." if acc else "Classification accuracy: not yet measured.",
+            f"Decision-identification accuracy: {mat}." if mat else "Decision-identification accuracy: not yet measured.",
+            "Classification: rule-based; no language model.",
+            "Evidence appraisal: not performed."]
+
+
+def accuracy_facts(templates=None, rolling=None):
+    """Facts about the accuracy figure, from the review records only: {n, k, lo, hi, date, of_total, stratified}.
+    of_total / stratified come from the review templates that contributed verdicts (None when unknown)."""
+    import glob
+    try:
+        import run_precision as rp
+    except ImportError:
+        return None
+    here = Path(__file__).resolve().parent
+    if templates is None:
+        templates = glob.glob(str(here / "review_template*.json"))
+    if rolling is None:
+        rolling = rp._load(str(here / "classification_gold_rolling.json")) or []
+    rows, per = rp.human_verdicts(templates, rolling)
+    n, k = len(rows), sum(1 for _u, v in rows if v == "ok")
+    dates = sorted(d for x in per.values() for d in x["reviewed"])
+    if not n or not dates:
+        return None
+    lo, hi = rp.wilson(k, n)
+    of_total, strata = 0, []
+    for src in per:
+        try:
+            t = json.loads(Path(src).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        of_total += int(t.get("of_total") or 0)
+        strata += [str(r.get("why_sampled", "")) for r in t.get("items", []) if r.get("verdict")]
+    return {"n": n, "k": k, "lo": round(100 * lo), "hi": round(100 * hi), "date": dates[-1],
+            "of_total": of_total or None,
+            "stratified": bool(strata) and all(x.startswith(("stratum", "boundary")) for x in strata),
+            "boundary": sum(1 for x in strata if x.startswith("boundary"))}
+
+
+def accuracy_facts_html(f=None):
+    """Validation -> "About the accuracy figure": only what the review records show."""
+    f = accuracy_facts() if f is None else f
+    if not f:
+        return '<p class="abt">Not yet measured: no human-reviewed sample.</p>'
+    when = f"{int(f['date'][8:10])} {month_year(f['date'])}"
+    sample = (f"{f['n']} items" + (f" of the {f['of_total']} in the build" if f["of_total"] else "")
+              + (", drawn by stratum (domain \u00d7 source type)" if f["stratified"] else "")
+              + (f", plus {f['boundary']} boundary case" + ("s" if f["boundary"] != 1 else "") if f["boundary"] else "")
+              + f"; reviewed {when}.")
+    rows = (("What was classified", "Each sampled item\u2019s classification as a whole: domain, source type, region, "
+                                    "evidence type and evidence strength, and decision and payer type where they apply. "
+                                    "An item counts as correct only if every label was marked correct."),
+            ("Sample", sample),
+            ("Reviewer", "One human review per item; there is no second review, so inter-rater agreement is not "
+                         "measured."),
+            ("Measure", f"Overall classification accuracy: {f['k']} of {f['n']} items correct. Per-domain figures are "
+                        "not reported at this sample size."),
+            ("Interval", f"95% Wilson score interval: {f['lo']}\u2013{f['hi']}%."))
+    return ('<dl class="facts">' + "".join(f"<dt>{html.escape(a)}</dt><dd>{html.escape(b)}</dd>" for a, b in rows)
+            + '</dl><p class="abt"><b>A small sample: treat the figure as indicative, not precise.</b></p>')
+
+
 def fresh_accuracy(templates=None, rolling=None):
     """(percent, sample date) of the fresh-sample classification accuracy, or None (as fresh_accuracy_line)."""
     import re as _re
@@ -6867,12 +7051,8 @@ def fresh_accuracy(templates=None, rolling=None):
 
 def reliability_lines():
     """The Briefing's three Reliability lines (label, value), each linked to Methods."""
-    acc = fresh_accuracy()
-    mat = fresh_materiality_line()
-    import re as _re
-    mm = _re.search(r"latest: (\d+%) \([^)]*\), sample of (\S+?)\.$", mat or "")
-    return [("Classification accuracy", f"{acc[0]} (sample {acc[1]})" if acc else "not yet measured"),
-            ("Decision identification", f"{mm.group(1)} (sample {mm.group(2)})" if mm else "not yet measured"),
+    return [("Classification accuracy", accuracy_ci_text() or "not yet measured"),
+            ("Decision identification", materiality_ci_text() or "not yet measured"),
             ("Source coverage", "exploratory")]
 
 
@@ -6995,19 +7175,6 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         except (ValueError, TypeError):
             built_iso = ""
 
-    _st = fresh_accuracy_stats()
-    _acc_txt = (f"{_st['pct']}% (95% CI {_st['lo']}\u2013{_st['hi']}%), n = {_st['n']}, sample of {_st['date']}."
-                if _st else "Not yet measured.")
-    _perf_html = (
-        '<div class="grid g3 cards">'
-        f'<div class="card3"><h3>Classification accuracy</h3><p>{html.escape(_acc_txt)} Checked against '
-        f'human-reviewed samples. <a href="{PRECISION_REPORT_URL}">Precision report \u2192</a></p></div>'
-        f'<div class="card3"><h3>Decision identification (materiality)</h3><p>{html.escape(fresh_materiality_line())}</p></div>'
-        '<div class="card3"><h3>Source coverage</h3><p><a href="coverage.html">See coverage</a>; recall measurement is '
-        'exploratory.</p></div></div>'
-        f'<p class="perf">{html.escape(PERFORMANCE_NOTE)}</p>'
-        + (f'<p class="abt"><b>Full-build audit.</b> {html.escape(_audit)}</p>' if (_audit := audit_line()) else ''))
-
     # fresh, stateless build-status object baked into the page each run
     undated = sum(1 for i in items if not i.get("date"))
     # 2026-12-08: daily sources against daily sources. Weekly/monthly feeds and searches are quiet by design, so
@@ -7022,8 +7189,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     # 2026-12-09: counts only; source names stay in the private build history
     status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
                    f"{undated} undated this run")
-    build_health = (
-        '<div class="grid g2 bhg"><div class="panel"><figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
+    _m1_html = (
+        '<figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
         f'Figure {FIG_NUM}.</span> Build health, {html.escape(built)}</figcaption>'
         '<div class="bh">'
         f'<div class="bh-m"><div class="bh-v">{sh["daily_updated"]}/{sh["daily_expected"]}</div>'
@@ -7038,14 +7205,13 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         '<p class="fig-note"><b>Data note.</b> Daily sources are native feeds and APIs with a daily cadence; they are expected to '
         'update every build. Weekly and monthly feeds and news searches are often quiet for days; that is normal, '
         'not a failure. Failed sources returned an error this '
-        'build; a fallback source was read from its backup endpoint.</p></figure></div>'
-        + (f'<div class="panel">{source_status_html((health or {})["source_status"])}</div>'
-           if (health or {}).get("source_status") else "") + '</div>' +
-        '<div class="abt"><b>Publication safeguards.</b> Every build must pass automated '
+        'build; a fallback source was read from its backup endpoint.</p></figure>')
+    _m2_html = source_status_html((health or {})["source_status"]) if (health or {}).get("source_status") else ""
+    _safeguards = (
+        '<p class="abt"><b>Publication safeguards.</b> Every build must pass automated '
         'data-quality and source-coverage checks — required fields and a primary-source link on every item, '
         'sane dates, and minimum source coverage. A build that fails these thresholds is withheld and the '
-        'previous validated build stays live, so only checked builds are published.</div>'
-    )
+        'previous validated build stays live, so only checked builds are published.</p>')
 
     # attach a transparent importance score + reasons + jurisdiction, so the feed can
     # sort by importance/geography and show each item WHY it ranks where it does
@@ -7134,7 +7300,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     cite_as = CITE_AS.format(date=_bd.isoformat(), version=TAXONOMY_VERSION)
     header_counts = HEADER_COUNTS.format(e=(o or {}).get("events_total", len(items)), n=len(items))
     analysis_page = analysis_extra          # the five Analysis sections (overview_html); trend_html is not used
-    analysis_toc = toc_html([(a, l, sh) for a, l, _t, _q, sh in ANALYSIS_SECTIONS if f'id="{a}"' in analysis_page])
+    analysis_toc = toc_html([(a, l, sh) for a, l, _t, _q, sh in ANALYSIS_SECTIONS if f'id="{a}"' in analysis_page],
+                            cls="toc antabs", label="Analysis sections")
     units_line = f'<p class="units">{html.escape(UNITS_LEGEND)}</p>'
     DOCS.mkdir(parents=True, exist_ok=True)
     # 2026-12-16: five static pages (Briefing = index.html, Evidence, Analysis, Methods, About) with one shared
@@ -7182,15 +7349,14 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                      f'<div class="tocmain">{units_line}'
                      f'<p class="caveat">{html.escape(CAVEAT_LINE)} Shows where attention is moving, '
                      f'not the whole market.</p>{first_build_note}{analysis_page}</div></div></div>')
-    _MS = {k: (l, t) for k, l, t in METHODS_SECTIONS}
     _steps = (("Collect", "Curated primary sources \u2014 regulators, HTA bodies, journals and trial registries \u2014 supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by transparent keyword rules."),
               ("Group", "Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one; reports of one development are grouped and counted once."),
               ("Classify", "Assign an evidence stage, what each item reports (materiality) and its facets using transparent rules."),
               ("Rank", "Prioritise by explicit signals \u2014 authorisations, economic-endpoint trials, major-regulator actions, recency."),
               ("Validate", "Every build must pass automated data-quality and source-coverage checks before it is published; a build that fails is withheld and the previous validated build stays live. Rebuilt automatically every morning as a static site."))
-    _pipeline = ('<ol class="steps5">' + "".join(f'<li><b>{html.escape(t)}.</b> {html.escape(d)}</li>' for t, d in _steps)
-                 + '</ol>'
-                 + f"""<h3 class="m-h">What we monitor</h3>
+    _m_sources = ('<h3 class="m-h">How it works</h3><ol class="steps5">'
+                  + "".join(f'<li><b>{html.escape(t)}.</b> {html.escape(d)}</li>' for t, d in _steps) + '</ol>'
+                  + f"""<h3 class="m-h">What we monitor</h3>
   <p class="abt">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
   <details class="faqi"><summary>HTA bodies &amp; payers</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
@@ -7203,18 +7369,26 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <h3 class="m-h">Privacy and technical details</h3>
   <p class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</p>
 """)
-    _classif = ('<h3 id="classification">Classification and materiality</h3>'
-                '<p class="abt">By transparent, deterministic rules based on source, terminology and evidence signals \u2014 no machine-learning model decides an item\u2019s stage, region or body. ' + html.escape(CLASSIFICATION_NOTE) + '</p>'
-                '<ul class="principles">' + "".join(f'<li><b>{html.escape(FIG_LAYER_LABEL[k])}.</b> {html.escape(LAYER_NAV[k][1])}</li>' for k in LAYERS) + '</ul>'
-                '<p class="abt"><b>Materiality: what an item reports.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>')
-    methods_main = (section_html("trust-how", _MS["trust-how"][0], _MS["trust-how"][1], _perf_html)
-                    + section_html("pipeline", _MS["pipeline"][0], _MS["pipeline"][1], _pipeline)
-                    + section_html("rules", _MS["rules"][0], _MS["rules"][1],
-                                   f'<div class="grid g2"><div>{_classif}</div><div>{RANKING_RULES_HTML}</div></div>')
-                    + section_html("build-health", _MS["build-health"][0], _MS["build-health"][1], build_health)
-                    + section_html("trust", _MS["trust"][0], _MS["trust"][1],
-                                   f"""<div class="grid g2"><div><h3 class="m-h">Limitations</h3>
-  <ul class="principles">
+    _m_classification = ('<p class="abt">By transparent, deterministic rules based on source, terminology and evidence signals \u2014 no machine-learning model decides an item\u2019s stage, region or body. ' + html.escape(CLASSIFICATION_NOTE) + '</p>'
+                         '<h3 class="m-h">Grouping</h3>'
+                         f'<p class="abt">{html.escape(DEVELOPMENTS_DEF)}</p><p class="abt">{html.escape(UNITS_LEGEND)}</p>'
+                         f'<h3 class="m-h">Domains</h3><details class="faqi"><summary>The {len(LAYERS)} domains</summary>'
+                         '<ul class="principles">' + "".join(f'<li><b>{html.escape(FIG_LAYER_LABEL[k])}.</b> {html.escape(LAYER_NAV[k][1])}</li>' for k in LAYERS) + '</ul></details>'
+                         '<h3 class="m-h">Materiality</h3>'
+                         '<p class="abt"><b>Materiality: what an item reports.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>'
+                         f'<h3 class="m-h">Study design not stated</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>')
+    _m_ranking = (f'<p class="abt">{html.escape(RANKING_SUMMARY)}</p>'
+                  f'<details class="faqi"><summary>Full ranking rules</summary>{RANKING_RULES_HTML}</details>')
+    _audit = audit_line()
+    _m_validation = (_safeguards
+                     + '<h3 class="m-h" id="accuracy-figure">About the accuracy figure</h3>' + accuracy_facts_html()
+                     + '<ul class="principles">'
+                     f'<li><b>Decision identification (materiality).</b> {html.escape(fresh_materiality_line())}</li>'
+                     '<li><b>Source coverage.</b> <a href="coverage.html">See coverage</a>; recall measurement is exploratory.</li>'
+                     f'<li>{html.escape(PERFORMANCE_NOTE)} <a href="{PRECISION_REPORT_URL}">Precision report \u2192</a></li>'
+                     + (f'<li><b>Full-build audit.</b> {html.escape(_audit)}</li>' if _audit else '') + '</ul>'
+                     + '<h3 class="m-h">Build health</h3>' + _m1_html + _m2_html)
+    _m_limitations = """<ul class="principles">
     <li><b>No language model.</b> Classification, ranking and dating are rule-based and reproducible.</li>
     <li><b>No invented dates.</b> Dates are read from the source; when none exists the item reads “date unknown” and is excluded from date-based figures.</li>
     <li><b>No causal claims.</b> We report what changed and how unusual it is — never why, beyond what the counts support.</li>
@@ -7225,38 +7399,73 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <li><b>Verify against the source.</b> An automated monitor can miss, misclassify or fail to date an item, and sources may change or retract. Nothing here is medical, regulatory, reimbursement, legal or investment advice, and inclusion of an item implies no endorsement.</li>
     <li><b>Headlines, linked to their origin.</b> We surface titles, links and short factual metadata with attribution — never full articles. All content remains © its original publisher; open the linked source to read and cite it.</li>
   </ul>
-</div><div><h3 class="m-h">Frequently asked</h3>
-  <div class="faq">
+  <h3 class="m-h">Known biases</h3>
+  <ul class="principles">
+    <li><b>English-language bias.</b> Titles are matched against English terms, so items published only in other languages are under-represented.</li>
+    <li><b>Reliance on news search.</b> Where no direct feed exists, coverage depends on news search, which can miss or delay official items.</li>
+    <li><b>Titles and metadata only.</b> Classification reads titles and metadata, not full text.</li>
+    <li><b>Uneven depth by jurisdiction.</b> Monitoring depth differs between jurisdictions: see <a href="coverage.html">source coverage</a>.</li>
+  </ul>"""
+    _m_questions = """<div class="faq">
     <details class="faqi"><summary>How often does it update?</summary>Once each morning, rebuilt automatically. Most updates are a day or two old; FDA device authorisations reflect the agency’s ~30-day publishing lag.</details>
     <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</details>
     <details class="faqi"><summary>How is each item classified?</summary>By transparent, deterministic rules based on source, terminology and evidence signals — no machine-learning model decides an item’s stage, region or body. Every ranking exposes its own “Why ranked” breakdown.</details>
     <details class="faqi"><summary>Why does an item show “date unknown”?</summary>Dates are read from the source. When a source exposes no usable date, the item is shown as “date unknown” rather than guessed, and it is excluded from any date-based figure.</details>
     <details class="faqi"><summary>Does it use AI to write or interpret the feed?</summary>No. No language model writes summaries, scores impact, or interprets any item. Classification, ranking, dating and every count come from transparent rules with no model, so the same inputs reproduce the same output.</details>
     <details class="faqi"><summary>A source I expected is missing — why?</summary>Coverage is deliberately curated for regulatory, clinical and reimbursement relevance, not volume, and medtech and pharma vendor press releases are excluded. Suggestions are welcome via the repository.</details>
-  </div>
-</div>
-</div></div>"""))
-    methods_body = ('<div class="pg"><h1 class="ptitle">Methods</h1><div class="withtoc">'
-                    + toc_html([(a, l, l) for a, l, _t in METHODS_SECTIONS]) + f'<div class="tocmain">{methods_main}</div></div></div>')
+  </div>"""
+    _mbody = {"sources": _m_sources, "classification": _m_classification, "ranking": _m_ranking,
+              "validation": _m_validation, "limitations": _m_limitations, "questions": _m_questions}
+    _msum = ('<section class="msum" aria-labelledby="msum-h"><p class="sec-l" id="msum-h">Methodological summary</p><ul>'
+             + "".join(f"<li>{html.escape(x)}</li>" for x in methods_summary_lines()) + '</ul></section>')
+    methods_body = ('<div class="pg mcol"><h1 class="ptitle">Methods</h1>' + _msum
+                    + '<div class="accs">'
+                    + "".join(f'<details class="acc" id="{k}" open><summary><h2 class="acc-h">{html.escape(t)}</h2>'
+                              f'<span class="acc-d">{html.escape(d)}</span><span class="acc-i" aria-hidden="true"></span>'
+                              f'</summary><div class="acc-b">{_mbody[k]}</div></details>'
+                              for k, t, d in METHODS_SECTIONS)
+                    + '</div></div>')
     _AB = {k: (l, t) for k, l, t in ABOUT_SECTIONS}
+    _ab = lambda k, body: section_html(k, _AB[k][0], _AB[k][1], body)
+    _card = lambda t, body: f'<div class="card3"><h3>{html.escape(t)}</h3><p>{body}</p></div>'
     about_body = ('<div class="pg"><h1 class="ptitle">About</h1>'
-                  + section_html("purpose", _AB["purpose"][0], _AB["purpose"][1], f"""<div class="grid g2"><div>
-  <p class="abt">{W1_WHAT}</p>
-  <p class="abt">{ROLES_NOTE}</p>
-  <p class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</p></div>
-  <div><h3>Scope</h3><p class="abt"><b>It is:</b> healthcare AI evidence, regulation, reimbursement and market signals.</p>
-  <p class="abt"><b>It is not:</b> a general AI news feed, investment advice or predictive analytics.</p></div></div>""")
-                  + section_html("audience", _AB["audience"][0], _AB["audience"][1], """<p class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</p>
-  <div class="grid g3 cards"><div class="card3"><h3>HTA and HEOR</h3><p>Clinical studies, economic endpoints and HTA recommendations detected in monitored sources.</p></div>
-  <div class="card3"><h3>Regulatory science</h3><p>Authorisations, guidance and consultations from regulators.</p></div>
-  <div class="card3"><h3>Market access</h3><p>Coverage, payment and procurement developments from payers and health systems.</p></div></div>""")
-                  + section_html("principles", _AB["principles"][0], _AB["principles"][1], """<div class="grid g2">
-  <p class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as \u201cdate unknown.\u201d</p>
-  <p class="abt">No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <a class="lnk" href="methods.html">Full methodology \u2192</a></p></div>""")
-                  + section_html("maintained", _AB["maintained"][0], _AB["maintained"][1], f"""<div class="grid g2"><div><h3>Contact</h3>
-  <p class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. Representative examples are shown; the full source list and query strings are maintained privately. See <a href="coverage.html">source coverage</a> for depth per jurisdiction.</p>
-</div>
-  <div><h3>How to cite</h3><p class="abt">Use the cite-as line at the foot of this page: it names the daily build and the taxonomy version. <a href="#cite">Go to the citation</a></p></div></div>""")
+                  f'<p class="lead">{html.escape(ABOUT_LEAD)}</p>'
+                  + _ab("purpose", '<div class="grid g3 cards">'
+                        + _card("What it covers", "Healthcare AI evidence, regulation, reimbursement and market signals. "
+                                "It combines public signals from regulators, HTA bodies, payer organisations, trial "
+                                "registries, journals and industry sources into one daily briefing, rebuilt every morning.")
+                        + _card("What it is not", "A general AI news feed, investment advice or predictive analytics. "
+                                "The monitor supports automated evidence discovery; it does not appraise evidence quality.")
+                        + _card("How it is built", "Classification and ranking are deterministic and rule-based. Dates come "
+                                "from the source or are shown as \u201cdate unknown.\u201d "
+                                '<a class="lnk" href="methods.html">Full methodology \u2192</a>')
+                        + '</div>')
+                  + _ab("distinction", f'<div class="kbox"><p>{ROLES_NOTE}</p><p>These can apply alone or together, '
+                        'and not every technology needs all of them.</p></div>')
+                  + _ab("audience", '<div class="grid g3 cards">'
+                        + _card("HTA and HEOR", "Clinical studies, economic endpoints and HTA recommendations detected in "
+                                "monitored sources.")
+                        + _card("Regulatory science", "Authorisations, guidance and consultations from regulators.")
+                        + _card("Market access", "Coverage, payment and procurement developments from payers and health "
+                                "systems.") + '</div>')
+                  + _ab("principles", '<div class="grid g2x2 cards">'
+                        + _card("Reproducible", "Classification, ranking, dating and every count come from transparent "
+                                "rules with no model, so the same inputs reproduce the same output.")
+                        + _card("No invented dates", "Dates are read from the source; when none exists the item reads "
+                                "\u201cdate unknown\u201d and is excluded from date-based figures.")
+                        + _card("No causal claims", "We report what changed and how unusual it is \u2014 never why, beyond "
+                                "what the counts support.")
+                        + _card("Open and private by design", "The engine is open source. No accounts, tracking cookies "
+                                "or personal-data storage \u2014 your read/unread state stays in your browser only.")
+                        + '</div>')
+                  + _ab("maintained", '<div class="grid g2 cards">'
+                        + _card("Contact", 'The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. '
+                                'Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. '
+                                'Representative examples are shown; the full source list and query strings are maintained '
+                                'privately. See <a href="coverage.html">source coverage</a> for depth per jurisdiction.')
+                        + _card("How to cite", 'Use the cite-as line at the foot of this page: it names the daily build '
+                                'and the taxonomy version. <a href="#cite">Go to the citation</a>')
+                        + '</div>')
                   + '</div>')
     bodies = {"overview": overview or '<div class="dnote">The Briefing populates on the next build.</div>',
               "feed": evidence_body, "analysis": analysis_body, "sources": methods_body, "about": about_body}
@@ -7271,9 +7480,16 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         old_anchors.update({a: fn for a in (tab, "view-" + tab)})
     old_anchors.update({"evidence": "evidence.html", "methods": "methods.html", "coverage": "coverage.html"})
     old_anchors.update({a: (t if ".html" in t else f"analysis.html#{t}") for a, t in ANCHOR_ALIASES.items()})
-    alias_js = ("(function(){var A=" + json.dumps(ANCHOR_ALIASES, sort_keys=True) + ";"
-                "var h=decodeURIComponent(location.hash.slice(1));"
-                "if(h&&A[h])location.replace(A[h].indexOf('.html')>0?A[h]:'#'+A[h]);})();")
+    old_anchors.update({a: f"methods.html#{t}" for a, t in METHODS_ALIASES.items() if a not in ANCHOR_ALIASES})
+    old_anchors.pop("overview", None)                      # the Briefing's own tab name, not an Analysis panel
+
+    def _alias_js(amap):                                   # an old anchor opens the panel / section that holds it
+        return ("(function(){var A=" + json.dumps(amap, sort_keys=True) + ";"
+                "function f(){var h=decodeURIComponent(location.hash.slice(1));"
+                "if(h&&A[h]){if(A[h].indexOf('.html')>0)location.replace(A[h]);"
+                "else history.replaceState(null,'','#'+A[h]);}}"
+                "f();window.addEventListener('hashchange',f);})();")
+    alias_js = _alias_js(ANCHOR_ALIASES)
     redirect_js = ("(function(){var M=" + json.dumps(old_anchors, sort_keys=True) + ";var s=location.search,"
                    "h=decodeURIComponent(location.hash.slice(1));"
                    "if(/[?&](topic|q|layer)=/.test(s)){location.replace('evidence.html'+s);return;}"
@@ -7296,7 +7512,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         title = _title if tab == "overview" else f"{lbl} \u2014 AI in Health Evidence Monitor"
         url = _base + ("" if tab == "overview" else fn)
         head_js = (f"<script>{redirect_js}</script>\n" if tab == "overview" else
-                   f"<script>{alias_js}</script>\n" if tab == "analysis" else "")
+                   f"<script>{alias_js}</script>\n" if tab == "analysis" else
+                   f"<script>{_alias_js(METHODS_ALIASES)}</script>\n" if tab == "sources" else "")
         page_js = (data_js + JS if tab == "feed" else "") + COMMON_JS + FRESHNESS_JS
         (DOCS / fn).write_text(f"""<!DOCTYPE html>
 <html lang="en"><head>
@@ -7337,7 +7554,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <footer class="pagefoot">
   <p class="cite" id="cite">{html.escape(cite_as)}</p>
   <nav class="footnav" aria-label="Pages">{footnav}</nav>
-  <p><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
+  <p><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#limitations">Disclaimer</a></p>
   <details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details>
 </footer>
 </div>
