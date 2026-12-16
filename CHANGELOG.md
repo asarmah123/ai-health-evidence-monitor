@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-16 (section panels, Methods and About)
+
+Display only: no data, count, rule or ranking changes.
+
+- Analysis: the side contents are now tabs (Overview · Evidence generation · Institutional assessment · Routes to
+  adoption · Over time) that show one section at a time, with arrow-key support. Each section has its own address
+  (`#overview`, `#evidence-generation`, `#institutional-assessment`, `#routes-to-adoption`, `#over-time`), the back
+  button works, and earlier anchors open the matching section. Each section ends with a link to the next one. On
+  narrow screens the tabs form a row under the title. Without JavaScript all sections show in order.
+- Methods: a summary box (classification accuracy with its 95% interval, decision-identification accuracy,
+  classification method, evidence appraisal) above six sections, one open at a time: Sources, Classification,
+  Ranking, Validation, Limitations, Questions. The address opens a section (`#validation`, …), and earlier anchors
+  (`#trust-how`, `#build-health`, `#trust`, …) open the section that now holds that content. Without JavaScript
+  all sections are open.
+- Validation states what the accuracy figure measures, how the sample was drawn, how it was reviewed, the measure
+  and the interval, from the review records. Limitations lists known biases.
+- Accuracy is shown with its 95% interval wherever it is quoted. Reliability and build-status links go to
+  Methods → Validation.
+- About: a lead sentence, then three blocks on what it covers, what it is not and how it is built; the key
+  distinction between authorisation, HTA and payer decisions; audience and principle cards; maintainer and how to
+  cite.
+
 ## 2026-12-16 (page restructure)
 
 Display only: no data, count, rule or ranking changes.
