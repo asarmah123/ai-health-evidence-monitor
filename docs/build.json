@@ -1,10 +1,10 @@
 {
-  "build_id": "49705877006",
-  "generated_at": "2026-12-16T02:59:57Z",
+  "build_id": "49758550764",
+  "generated_at": "2026-12-16T09:00:22Z",
   "taxonomy_version": "2.73",
-  "git_commit": "2b8f9f73e491e246df421fd31d47c6d2be9c0644",
-  "items_published": 123,
-  "sources_contributing": 44,
+  "git_commit": "9b6c42ae8a4d9826f923aad6b1645ff7ca467edf",
+  "items_published": 118,
+  "sources_contributing": 47,
   "sources_expected": 109,
   "silent_sources": 0,
   "errored_sources": 0,
@@ -12,18 +12,122 @@
   "daily_sources_updated": 6,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 38,
+  "weekly_monthly_search_sources_updated": 41,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 38,
+  "weekly_monthly_sources_updated": 41,
   "failed_sources": 0,
   "undated_items": 0,
+  "source_status": {
+    "totals": {
+      "updated": 47,
+      "no new items": 62,
+      "failed": 0,
+      "fallback": 0,
+      "validation failure": 0
+    },
+    "by_type": {
+      "Database or API": {
+        "updated": 15,
+        "no new items": 11,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Official feed or page": {
+        "updated": 4,
+        "no new items": 15,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Other feed or page": {
+        "updated": 10,
+        "no new items": 8,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "News search": {
+        "updated": 18,
+        "no new items": 28,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      }
+    },
+    "by_jurisdiction_group": {
+      "United States": {
+        "updated": 2,
+        "no new items": 12,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "United Kingdom": {
+        "updated": 4,
+        "no new items": 6,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Europe": {
+        "updated": 2,
+        "no new items": 13,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Asia-Pacific": {
+        "updated": 3,
+        "no new items": 6,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Americas (other)": {
+        "updated": 2,
+        "no new items": 2,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Middle East & Africa": {
+        "updated": 1,
+        "no new items": 0,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Global bodies (WHO, OECD, IMDRF, HTA networks)": {
+        "updated": 0,
+        "no new items": 4,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Several regions": {
+        "updated": 3,
+        "no new items": 0,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Not jurisdiction-specific (journals, preprints, research, news)": {
+        "updated": 30,
+        "no new items": 19,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      }
+    }
+  },
   "geography_placed": 36,
-  "geography_completeness_pct": 29.3,
-  "native_url_pct": 75.6,
-  "gnews_redirect_items": 30,
+  "geography_completeness_pct": 30.5,
+  "native_url_pct": 72.9,
+  "gnews_redirect_items": 32,
   "qa": {
-    "input": 123,
-    "published": 123,
+    "input": 118,
+    "published": 118,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -32,7 +136,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 39,
-    "new_backfill": 1
+    "new": 12,
+    "new_backfill": 3
   }
 }
