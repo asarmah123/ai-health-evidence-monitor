@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.73**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.74**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -70,13 +70,15 @@ How much weight the item's content carries.
 |---|---|
 | **Healthcare relevance** (`healthcare_relevance`) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
-| **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence` (stored values; displayed wording below) |
+| **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74) (stored labels; displayed wording below) |
 | **Materiality** (`materiality`, 2.63; rule 2.64; 2.67) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `proposed_decision` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
 
-Evidence maturity is displayed with two wording changes; the stored values (and CSV / JSON exports) are unchanged:
-`Discovery` is shown as "Preprint / early research", and the default `Retrospective` of a study whose title and
-abstract name no design is shown as "Design not stated". The Evidence filter, the item label and the study-design
-breakdown use the same displayed label.
+Since 2.74 a study whose title and summary name no design is stored as `Not stated` (value `not_stated`), no longer
+as the default `Retrospective`; a study that says retrospective keeps `Retrospective`. The CSV / JSON column
+`evidence_maturity` holds the level (0 to 4) and `not_stated` for these studies; the classification history and the
+build history (clinical evidence by design) use the same value. Two labels are displayed in other words: `Discovery`
+is shown as "Preprint / early research" and `Not stated` as "Design not stated". The Evidence filter, the item label
+and the study-design breakdown use the same displayed label.
 
 Facets are automated triage signals, not authoritative determinations, and may contain errors.
 

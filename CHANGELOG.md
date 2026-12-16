@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-16 (later)
+
+- Separate pages: Briefing (`index.html`), Evidence, Analysis, Methods and About are now five static pages with one
+  shared header and footer; the tabs are links. Each page carries only its own content. Figure numbers restart on
+  each page and the cite-as line appears once per page, in the footer. Old links (`index.html#trust`, `#view-feed`,
+  `?topic=…`) move to the page that now holds them. RSS and the CSV / JSON exports are unchanged; on narrow screens the coverage table scrolls sideways inside its
+  own box (display only).
+- Taxonomy 2.74: a study whose title and summary name no design is stored as `Not stated` (`not_stated` in the
+  `evidence_maturity` column of the CSV / JSON exports and in the classification history), no longer as the default
+  `Retrospective`. The Design filter, the study-design breakdown and the build history use it. A study that says
+  retrospective keeps `Retrospective`. No classification gold row changes (gold does not grade this facet).
+- Formal decisions and Key points count what was detected in monitored sources; a zero is shown as a count, never as
+  an absence. Each formal-decision figure on Analysis adds how many jurisdictions monitor that kind of decision by
+  official feed or database, from the coverage table, out of the same jurisdiction count that Methods and the
+  coverage page use (US and UK sub-rows once, the global row left out).
+- Briefing: a key-figure strip above the Key points (developments with items, clinical studies, coverage or payment
+  changes, formal regulatory decisions and formal HTA recommendations detected), a definition of developments, and
+  a build status line in the side column (validated, failed, fallback and source counts, as in `build.json`).
+- Evidence: active filters appear as removable chips above the results with a live "X of N items" count and a
+  Reset button; when nothing matches, the message names the filters in force and offers a reset. The Clinical
+  evidence chip no longer applies a hidden "Primary evidence" filter.
+- Analysis spacing after "Compared with recent builds"; layout fixes at 375 px (filters in two columns, key
+  figures in two columns, Figure 1 notes wrap).
+
 ## 2026-12-16
 
 - Visual refresh (display only; no classification, count, ranking or data changes):

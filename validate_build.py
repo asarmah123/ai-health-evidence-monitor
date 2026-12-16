@@ -151,7 +151,7 @@ _RELEVANCE_VOCAB = {"Direct clinical", "Healthcare operations", "Biomedical rese
 _MODALITY_VOCAB = {"", "Imaging AI", "Generative AI / LLM", "Clinical decision support", "Digital therapeutic",
                    "Predictive ML", "Remote monitoring", "Robotics", "Drug discovery AI"}
 _MATURITY_VOCAB = {"", "Discovery", "Retrospective", "Prospective", "Randomised", "Real-world", "Synthesis",
-                   "Economic model", "HTA", "Value", "Value evidence", "Methodology"}
+                   "Economic model", "HTA", "Value", "Value evidence", "Methodology", "Not stated"}
 
 
 class Issue:
@@ -444,6 +444,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         if docs:
             import os
             need = ["feed.xml", "feed.xsl", "data/feed-latest.json", "data/feed-latest.csv"]
+            need += [fn for _t, fn, _l in getattr(B, "SITE_PAGES", ())]      # 2026-12-16: the five pages
             need += [f"feed-{t['slug']}.xml" for t in B.TOPICS]
             for rel in need:
                 if not os.path.exists(os.path.join(docs, rel)):
@@ -873,6 +874,49 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 if m and int(m.group(1)) != expect:
                     R.err("Render", "R05_key_point", f"Key point '{what}' ≠ recomputed",
                           f"rendered={m.group(1)} vs expected={expect}")
+
+        # R05 — the key-figure strip above the Key points equals the recomputed numbers (2026-12-16)
+        from collections import Counter as _C
+        _mat = _C(i.get("materiality") or B.materiality(i) for i in items)
+        _kf_expect = {"developments": _ev_all, "clinical": _events("clinical"),
+                      **{k: _mat.get(k, 0) for k in B.FORMAL_DECISIONS}} if hasattr(B, "KEY_FIGURES") else {}
+        for k, expect in _kf_expect.items():
+            m = re.search(r'data-kf="' + k + r'"[^>]*><span class="kf-v">(\d+)</span>', home)
+            if not m:
+                R.warn("Render", "R00_parse", f"could not read the key figure '{k}'")
+            elif int(m.group(1)) != expect:
+                R.err("Render", "R05_key_figure", f"Rendered key figure '{k}' ≠ recomputed",
+                      f"rendered={m.group(1)} vs expected={expect}")
+        # R06 — the Briefing's build status line equals the build's source counts (as build.json records them)
+        if hasattr(B, "build_status_counts") and health:
+            m = re.search(r"Build validated \u00b7 (\d+) failed \u00b7 (\d+) fallback \u00b7 (\d+) sources", norm)
+            want = B.build_status_counts(health)
+            if not m:
+                R.warn("Render", "R00_parse", "could not read the build status line")
+            elif (int(m.group(1)), int(m.group(2)), int(m.group(3))) != (want["failed"], want["fallback"], want["sources"]):
+                R.err("Render", "R06_status_line", "Build status line ≠ the build's source counts",
+                      f"rendered={m.groups()} vs failed={want['failed']} fallback={want['fallback']} "
+                      f"sources={want['sources']}")
+        # P01 — five separate pages (2026-12-16): each carries only its own view (a text-only reader sees no
+        # other page's content), the shared navigation with itself marked current, and one cite-as line (footer);
+        # only the Evidence page embeds the items
+        if getattr(B, "SITE_PAGES", None) and "<!DOCTYPE html>" in h:
+            pages = [x for x in h.split("<!DOCTYPE html>") if x.strip()]
+            if len(pages) != len(B.SITE_PAGES):
+                R.err("Render", "P01_pages", f"Expected {len(B.SITE_PAGES)} pages", f"found {len(pages)}")
+            for (tab, fn, _l), pg in zip(B.SITE_PAGES, pages):
+                views = re.findall(r'id="view-(\w+)" class="view', pg)
+                if views != [tab]:
+                    R.err("Render", "P01_page_views", f"{fn} must carry only its own view", f"views={views}")
+                if pg.count("Cite as:") != 1:
+                    R.err("Render", "P01_cite_once", f"{fn} must show the cite-as line once (footer)",
+                          f"found {pg.count('Cite as:')}")
+                if pg.count('aria-current="page"') != 1 or f'href="{fn}" data-tab="{tab}" aria-current="page"' not in pg:
+                    R.err("Render", "P01_nav_current", f"{fn} does not mark itself current in the navigation", fn)
+                if ("const ITEMS=" in pg) != (tab == "feed"):
+                    R.err("Render", "P01_items_payload", "Only the Evidence page embeds the items", fn)
+                if "data-goto=" in pg:
+                    R.err("Render", "P01_in_page_route", f"{fn} still routes to another tab inside the page", fn)
 
     # ================= LAYER Z — empty-state invariants =================
     def check_empty_states():

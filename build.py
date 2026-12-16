@@ -292,7 +292,11 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       functions as payer / health system, and an HTA recommendation counts a body with both functions as an HTA
 #       body. BfArM's main function is regulator (its own channel is typed Regulator). The source type "HTA / payer"
 #       (materiality rules, gold) and the ranking are unchanged.
-TAXONOMY_VERSION = "2.73"
+# 2.74: (2026-12-16) study design: an evidence item whose title and summary name no design is stored as
+#       not_stated (label "Not stated"; was the default Retrospective, level 1), in the item data, the classification
+#       history and the CSV / JSON exports. A study that says retrospective keeps Retrospective. No gold row changes
+#       (gold does not grade the maturity facet).
+TAXONOMY_VERSION = "2.74"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -2378,6 +2382,8 @@ def log_history(items, terms, token=None, health=None, o=None):
         "total": len(items),
         # 2026-12-16: developments (events) in this build, for the Key points "typical" comparison
         "events_total": event_count(items),
+        # 2.74: clinical evidence events by stored study-design label (no stated design: "Not stated")
+        "clinical_designs": clinical_design_counts(items),
         "layers": {l: sum(1 for i in items if i["layer"] == l) for l in LAYERS},
         # Leading word boundary (\bterm): counts the term and its natural suffixes
         # (agent→agents/agentic) but NOT embedded substrings (reagent), so ambiguous short
@@ -3598,27 +3604,24 @@ _MATURITY_LEVELS = {0: "Discovery", 1: "Retrospective validation", 2: "Prospecti
 
 # The stored study-design / maturity labels (the facet's vocabulary; exports keep these values).
 DESIGN_ORDER = ["Discovery", "Retrospective", "Prospective", "Randomised", "Real-world", "Synthesis",
-                "Economic model", "HTA", "Value", "Value evidence", "Methodology"]
-# Display only (2026-12-16): the stored "Discovery" reads "Preprint / early research" on every page; the stored default
-# "Retrospective" of a study that names no design reads "Design not stated" (below). One display label per item, used
-# by the item facet, the Evidence Maturity filter and the study-design breakdown alike.
-DESIGN_DISPLAY = {"Discovery": "Preprint / early research"}
+                "Economic model", "HTA", "Value", "Value evidence", "Methodology", "Not stated"]
+DESIGN_NOT_STATED_VALUE, DESIGN_NOT_STATED_LABEL = "not_stated", "Not stated"   # 2.74: stored value and label
+# Display only (2026-12-16): the stored "Discovery" reads "Preprint / early research" on every page; the stored
+# "Not stated" (2.74) reads "Design not stated". One display label per item, used by the item facet, the Evidence
+# Design filter and the study-design breakdown alike.
+DESIGN_DISPLAY = {"Discovery": "Preprint / early research", "Not stated": "Design not stated"}
 DESIGN_CAPTION = "From titles and metadata; not an appraisal of evidence quality."
-# Display only (2026-12-16): the maturity facet labels a journal study that names no design "Retrospective" (its
-# default); the breakdown shows that default as "Design not stated". The stored value is unchanged.
-DESIGN_NOT_STATED = "Design not stated"
+# 2.74: a study that names no design is stored as not_stated ("Not stated"), shown as "Design not stated".
+DESIGN_NOT_STATED = DESIGN_DISPLAY["Not stated"]
 DESIGN_NOT_STATED_NOTE = ("\u201cDesign not stated\u201d: a study whose title and abstract name no design "
-                          "(stored as the facet\u2019s default, Retrospective).")
-_RETRO_RE = re.compile(r"\bretrospective", re.I)
-DESIGN_DISPLAY_ORDER = [DESIGN_DISPLAY.get(l, l) for l in DESIGN_ORDER] + [DESIGN_NOT_STATED]
+                          "(stored as not_stated).")
+DESIGN_DISPLAY_ORDER = [DESIGN_DISPLAY.get(l, l) for l in DESIGN_ORDER]
 
 
 def design_display(i):
-    """The study-design label shown for an item (the maturity facet in display wording, its default made explicit);
-    "Unknown" when the item has no maturity label. The stored value is unchanged."""
+    """The study-design label shown for an item (the maturity facet in display wording); "Unknown" when the item has
+    no maturity label."""
     lab = (i.get("maturity_lab") if "maturity_lab" in i else evidence_maturity(i)[1]) or "Unknown"
-    if lab == "Retrospective" and not _RETRO_RE.search((i.get("title") or "") + " " + (i.get("summary") or "")):
-        return DESIGN_NOT_STATED
     return DESIGN_DISPLAY.get(lab, lab)
 
 
@@ -3642,6 +3645,20 @@ def assign_designs(items):
     return items
 
 
+def clinical_design_counts(items):
+    """{stored study-design label: events} for the Clinical evidence stage (the private history row, 2.74)."""
+    from collections import Counter
+    rep = {}
+    for i in items:
+        if i.get("layer") != "clinical":
+            continue
+        k = i.get("cluster_id") or ("ev-" + str(i.get("id", "")))
+        if k not in rep or (i.get("is_primary", True) and not rep[k].get("is_primary", True)):
+            rep[k] = i
+    return dict(Counter((i.get("maturity_lab") if "maturity_lab" in i else evidence_maturity(i)[1]) or "Unknown"
+                        for i in rep.values()))
+
+
 def clinical_design_breakdown(items):
     """[(design label, events)] for the Clinical evidence stage, from the existing maturity facet (2026-12-16). One count
     per event (as the Clinical evidence count), read from its primary report; no design label reads "Unknown"."""
@@ -3652,7 +3669,8 @@ def clinical_design_breakdown(items):
 
 
 def evidence_maturity(i):
-    """Return (level 0–4, short label) for evidence items; (None, '') for policy/market items."""
+    """Return (level 0–4, short label) for evidence items; (None, '') for policy/market items. 2.74: a study whose
+    title and summary name no design returns ("not_stated", "Not stated") (was the default (1, "Retrospective"))."""
     if i.get("layer", "") not in ("research", "clinical", "heor"):
         return None, ""
     et = i.get("etype") or classify_evidence(i)[0]
@@ -3663,7 +3681,9 @@ def evidence_maturity(i):
     t = (i.get("title", "") + " " + i.get("summary", "")).lower()
     if "prospective" in t:
         return 2, "Prospective"
-    return 1, "Retrospective"   # default for journal studies
+    if re.search(r"\bretrospective", t):
+        return 1, "Retrospective"
+    return DESIGN_NOT_STATED_VALUE, DESIGN_NOT_STATED_LABEL   # 2.74: no stated design (was Retrospective)
 
 
 # ClinicalTrials.gov country names → the canonical labels used in MACRO / the checks below.
@@ -4531,18 +4551,17 @@ BRIEFING_TITLE = "How AI in healthcare moved from evidence to decisions today"
 # Key points: fixed count templates only, each shown only when its condition holds (no interpretation, no causal or
 # evaluative words). (singular, plural) where the count decides the verb.
 KEY_POINT_TEMPLATES = {
-    "developments": ("{e} development was detected across monitored sources{typical}.",
-                     "{e} developments were detected across monitored sources{typical}."),
+    "developments": ("{e} development was detected in monitored sources{typical}.",
+                     "{e} developments were detected in monitored sources{typical}."),
     "typical": " (typical: about {t})",
     "clinical": ("{c} was a clinical study.", "{c} were clinical studies."),
     "clinical_design": ("{c} was a clinical study; {d} of these did not state a study design.",
                         "{c} were clinical studies; {d} of these did not state a study design."),
-    "payment": ("{p} item was a formal coverage or payment change", "{p} items were formal coverage or payment changes"),
-    "payment_none": "no formal coverage or payment changes were detected",
-    "formal": "{parts} {were} detected",
-    "formal_none": "no {parts} were detected",
+    # 2026-12-16: one count line; a zero reads as a count detected in monitored sources, never as absence
+    "formal": "Detected in monitored sources: {parts}.",
+    "payment": ("{p} coverage or payment change", "{p} coverage or payment changes"),
     "regulatory": ("{r} formal regulatory decision", "{r} formal regulatory decisions"),
-    "hta": ("{h} HTA recommendation", "{h} HTA recommendations"),
+    "hta": ("{h} formal HTA recommendation", "{h} formal HTA recommendations"),
     "cluster": "One {body}{kind} accounted for {k} of the day\u2019s regulatory reports.",
 }
 KEY_POINT_CLUSTER_MIN = 3
@@ -4588,16 +4607,8 @@ def key_points(items, o, history=None):
     mc = o.get("materiality") or {}
     p, r, h = (mc.get("coverage_or_payment_change", 0), mc.get("formal_regulatory_decision", 0),
                mc.get("formal_hta_recommendation", 0))
-    first = _pl(p, T["payment"]).format(p=p) if p else T["payment_none"]
-    det = [_pl(r, T["regulatory"]).format(r=r)] if r else []
-    det += [_pl(h, T["hta"]).format(h=h)] if h else []
-    none = ([] if r else ["formal regulatory decisions"]) + ([] if h else ["HTA recommendations"])
-    second = []
-    if det:
-        second.append(T["formal"].format(parts=" and ".join(det), were="was" if (len(det) == 1 and (r or h) == 1) else "were"))
-    if none:
-        second.append(T["formal_none"].format(parts=" or ".join(none)))
-    out.append(_cap1(first + "; " + "; ".join(second) + "."))
+    parts = [_pl(p, T["payment"]).format(p=p), _pl(r, T["regulatory"]).format(r=r), _pl(h, T["hta"]).format(h=h)]
+    out.append(T["formal"].format(parts=", ".join(parts[:2]) + " and " + parts[2]))
     reg = [i for i in items if i.get("layer") == "regulation"]
     groups = {}
     for i in reg:
@@ -4610,6 +4621,89 @@ def key_points(items, o, history=None):
             kind = _CLUSTER_KIND.get(_materiality_of(lead), "development")
             out.append(T["cluster"].format(body=(body + " ") if body else "", kind=kind, k=len(big)))
     return out[:4]
+
+
+# 2026-12-16: the Briefing's key-figure strip (counts only), above the Key points
+KEY_FIGURES = (("developments", "developments"), ("clinical", "clinical studies"),
+               ("coverage_or_payment_change", "coverage or payment changes detected"),
+               ("formal_regulatory_decision", "formal regulatory decisions detected"),
+               ("formal_hta_recommendation", "formal HTA recommendations detected"))
+DEVELOPMENTS_DEF = ("Developments: reports of the same development are grouped and counted once; the item count is "
+                    "in small text.")
+
+
+def key_figures(items, o):
+    """[(key, label, value, small text)] for the key-figure strip: the same numbers as the Key points."""
+    mc = o.get("materiality") or {}
+    n, e = len(items), o.get("events_total", len(items))
+    c = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
+    out = []
+    for k, lbl in KEY_FIGURES:
+        if k == "developments":
+            out.append((k, lbl, e, f"{n} items"))
+        elif k == "clinical":
+            out.append((k, lbl, c, ""))
+        else:
+            out.append((k, lbl, mc.get(k, 0), ""))
+    return out
+
+
+def key_figures_html(items, o):
+    cells = "".join(
+        f'<li class="kf-c" data-kf="{k}"' + (f' title="{html.escape(DEVELOPMENTS_DEF)}"' if k == "developments" else "")
+        + f'><span class="kf-v">{v}</span><span class="kf-l">{html.escape(lbl)}'
+        + ('<sup class="kf-m"><a href="#kf-def" aria-label="Definition of developments">*</a></sup>'
+           if k == "developments" else "") + '</span>'
+        + (f'<span class="kf-s">{html.escape(sm)}</span>' if sm else "") + '</li>'
+        for k, lbl, v, sm in key_figures(items, o))
+    return (f'<ul class="kf" aria-label="Key figures">{cells}</ul>'
+            f'<p class="kf-note" id="kf-def">* {html.escape(DEVELOPMENTS_DEF)}</p>')
+
+
+# Coverage context for each formal-decision tile, from the coverage table: in how many of the jurisdictions the site
+# counts everywhere (coverage_jurisdiction_count: the US and UK sub-rows count once, the global / multilateral row is
+# left out, a jurisdiction needs at least one source) that kind of decision is monitored by an official feed or
+# database in at least one of its rows. One denominator on every page.
+FORMAL_COVERAGE = {"formal_regulatory_decision": (("authorisations", "Authorisations"),
+                                                  ("guidance", "guidance and policy")),
+                   "formal_hta_recommendation": (("hta", "HTA decisions"),),
+                   "coverage_or_payment_change": (("payer", "Payer and coverage decisions"),)}
+_COV_OFFICIAL_DEPTH = ("database", "official feed")
+
+
+def coverage_unit(key):
+    """The jurisdiction a coverage-table row belongs to (us-fda, us-cms, us-other -> us; uk-mhra, uk-nice -> uk)."""
+    return key.split("-")[0] if key.startswith(("us-", "uk-")) else key
+
+
+def coverage_official_count(summary, cat):
+    """Jurisdictions (as coverage_jurisdiction_count counts them) with an official feed or database for `cat`."""
+    return len({coverage_unit(r["key"]) for r in summary
+                if r.get("sources") and r["key"] != "global" and r.get(cat) in _COV_OFFICIAL_DEPTH})
+
+
+def coverage_context(summary, key):
+    """'HTA decisions monitored by official feed or database in N of M jurisdictions' (M = the jurisdiction count
+    used on every page), or '' without a coverage summary."""
+    if not summary or key not in FORMAL_COVERAGE:
+        return ""
+    m = coverage_jurisdiction_count(summary)
+    parts = []
+    for n_, (cat, lbl) in enumerate(FORMAL_COVERAGE[key]):
+        k = coverage_official_count(summary, cat)
+        parts.append(f"{lbl} monitored by official feed or database in {k} of {m} jurisdictions" if n_ == 0
+                     else f"{lbl} in {k} of {m}")
+    return "; ".join(parts)
+
+
+BUILD_STATUS = "Build validated \u00b7 {failed} failed \u00b7 {fallback} fallback \u00b7 {sources} sources"
+
+
+def build_status_counts(health):
+    """The build's source counts as build.json records them: errored_sources, fallback_sources, sources_expected."""
+    h = health or {}
+    return {"failed": len(h.get("failed", []) or []), "fallback": len(h.get("fallback", []) or []),
+            "sources": h.get("expected") or 0}
 
 
 def figure_html(title, body, note="", sub="", fid="", num=None):
@@ -4644,12 +4738,11 @@ def domain_bars_html(o, show_items=False, extra=None):
             small = f'<small>{n} items</small>' if (show_items and e != n) else ""
             if (extra or {}).get(k):
                 small += f'<small class="hb-d">{extra[k]}</small>'
-            out += (f'<button class="hb" type="button" data-goto="feed" data-layer="{k}" '
-                    f'data-label="{html.escape(LAYER_NAV[k][0])}" data-desc="{html.escape(LAYER_NAV[k][1])}">'
+            out += (f'<a class="hb" href="evidence.html?layer={k}" data-layer="{k}">'
                     f'<span class="hb-l">{html.escape(FIG_LAYER_LABEL[k])}</span>'
                     f'<span class="hb-t"><span class="hb-f{" dec" if k in DECISION_LAYERS else ""}" '
                     f'style="width:{e / peak * 100:.1f}%"></span></span>'
-                    f'<span class="hb-v" data-events="{e}">{e}{small}</span></button>')
+                    f'<span class="hb-v" data-events="{e}">{e}{small}</span></a>')
     return f'<div class="hbars" role="group" aria-label="Developments by domain">{out}</div>'
 
 
@@ -4677,20 +4770,27 @@ def entry_html(e, lead=False, why=None):
     also = e.get("also") or []
     also_t = (f' \u00b7 <span class="also-n" title="{html.escape(", ".join(also))}">also reported by {len(also)}</span>'
               if also else "")
-    href = safe_url(e["url"]) if e["group"] else safe_url(link_url(i))
-    term = f' class="tbgroup" data-term="{html.escape(e["term"])}"' if e["group"] else ""
+    href = safe_url(link_url(i))
+    term = ' target="_blank" rel="noopener"'
+    src_link = ""
+    if e["group"]:      # 2026-12-16: the title opens the group in Evidence; the source document is linked
+        from urllib.parse import quote
+        href = "evidence.html?q=" + quote(e["term"])
+        term = f' class="tbgroup" data-term="{html.escape(e["term"])}"'
+        src_link = (f' \u00b7 <a class="srcdoc" href="{safe_url(e["url"])}" target="_blank" rel="noopener">source '
+                    'document</a>')
     why_html = ""
     if why:
         _lbl = "Why featured" if why in FEATURED_RULES else "Why it matters"
         why_html = f'<p class="art-why"><b>{_lbl}:</b> {html.escape(WHY_TEXT.get(why, why))}</p>'
     return (f'<article class="art{" lead" if lead else ""}"><div class="art-k">{badge_html(i)}'
             + ('<span class="art-flag">Featured</span>' if lead else "") + '</div>'
-            f'<h3 class="art-t"><a href="{href}"{term} target="_blank" rel="noopener">{html.escape(e["title"])}</a></h3>'
-            f'<div class="art-m">{_DOT.join(meta)}{_via_gnews_html(i) if not e["group"] else ""}{also_t}</div>'
+            f'<h3 class="art-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
+            f'<div class="art-m">{_DOT.join(meta)}{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src_link}</div>'
             f'<p class="art-w">{html.escape(what_this_is(i))}</p>{why_html}</article>')
 
 
-def overview_html(items, cov_pub, o, history=None, take=""):
+def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, health=None):
     # ---- pipeline pulse: one cell per category, mirrors the Feed tabs
     prior = (history or [])[:-1]
     SHORT = {"research": "Research", "clinical": "Clinical", "heor": "HEOR",
@@ -4768,11 +4868,13 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     # ---- formal decisions (authorisation, coverage), then leading indicators
     def render_tiles(rows):
         out = ""
-        for r in rows:                      # (title, value, note[, subtitle])
+        for r in rows:                      # (title, value, note[, subtitle[, coverage context]])
             t, v, sub = r[0], r[1], r[2]
-            st = f'<div class="tsub">{html.escape(r[3])}</div>' if len(r) > 3 else ""
+            st = f'<div class="tsub">{html.escape(r[3])}</div>' if len(r) > 3 and r[3] else ""
+            cv = (f'<div class="tcov">{html.escape(r[4])}; <a href="coverage.html">see coverage</a></div>'
+                  if len(r) > 4 and r[4] else "")
             out += (f'<div class="tile"><div class="tl">{t}</div><div class="tv">{v}</div>{st}'
-                    f'<div class="ts">{sub if "&" in sub else html.escape(sub)}</div></div>')
+                    f'<div class="ts">{sub if "&" in sub else html.escape(sub)}</div>{cv}</div>')
         return out
     _mc = o.get("materiality") or {}
     _GATE_SUB = {"formal_regulatory_decision": "Authorisations and other formal determinations published by a "
@@ -4780,7 +4882,8 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                  "formal_hta_recommendation": "Recommendations published by an HTA body.",
                  "coverage_or_payment_change": "Coverage, coding or payment changes published by a payer or "
                                                "health system."}
-    gate_tiles = [(lbl, _mc.get(k, 0), _GATE_SUB[k]) for k, lbl in DECISION_COUNTS if k in FORMAL_DECISIONS]
+    gate_tiles = [(lbl, _mc.get(k, 0), _GATE_SUB[k], "detected in monitored sources",
+                   coverage_context(cov_summary, k)) for k, lbl in DECISION_COUNTS if k in FORMAL_DECISIONS]
     _da = o.get("decision_activity") or {}
     def _act(k):            # events, with the item count as small secondary text where it differs
         n, e = o["layers"].get(k, 0), (o.get("layer_events") or {}).get(k, o["layers"].get(k, 0))
@@ -4798,18 +4901,11 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                   + "".join(_dcell(k, mk) for mk, _l in DECISION_COUNTS) + '</tr>'
                   for k in DECISION_STAGES if k in _da)
         + '</tbody></table></div>')
-    if not o["trials"]:
-        _trial_sub = "No AI trials in this build."
-    elif not o["econ"]:
-        _trial_sub = f"None of the {len(o['trials'])} AI trials in this build included an economic endpoint."
-    else:
-        _trial_sub = f"{len(o['econ'])} of {len(o['trials'])} AI trials in this build included an economic endpoint."
     ind_tiles = [
         ("Economic-endpoint trials", len(o["econ"]), "A registered endpoint is not a published economic evaluation.",
          f"{len(o['econ'])} of {len(o['trials'])} registered AI trials in this build"),
         ("HTA &amp; value evidence", len(o["papers"]),
-         "HTA, health-economic and value-assessment items in this build." if o["papers"]
-         else "No HTA or value evidence in this build."),
+         "HTA, health-economic and value-assessment items detected in monitored sources in this build."),
     ]
     gate_html = render_tiles(gate_tiles)
     ind_html = render_tiles(ind_tiles)
@@ -4870,7 +4966,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     GEO_C = "#5f6b7a"
     def geo_rows(rows):
         if not rows:
-            return '<div class="psub" style="margin-bottom:2px">none today</div>'
+            return '<div class="psub" style="margin-bottom:2px">0 detected in monitored sources</div>'
         peak = rows[0][1] or 1
         return "".join(
             f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
@@ -4882,16 +4978,16 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         "Geography", f'<div class="subh">By region</div>{geo_rows(o.get("macro", []))}'
                      f'<div class="subh">{_clabel}</div>{geo_rows(o.get("countries", []))}',
         note="Detected activity in monitored sources, not the level of AI development or adoption.") + '</div>')
-    regulators_panel = bar_panel("Regulators", "", _ev_rows("regulator"), "No regulator activity today.",
+    regulators_panel = bar_panel("Regulators", "", _ev_rows("regulator"), "0 regulator events detected in monitored sources.",
                                  items_of=dict(bodies.get("regulator", [])), note=BODY_PANEL_NOTE)
-    hta_panel = bar_panel("HTA bodies", "", _ev_rows("hta"), "No HTA body activity today.",
+    hta_panel = bar_panel("HTA bodies", "", _ev_rows("hta"), "0 HTA body events detected in monitored sources.",
                           items_of=dict(bodies.get("hta", [])), note=BODY_PANEL_NOTE)
     payers_panel = bar_panel("Payers &amp; health systems", "", _ev_rows("payer"),
-                             "No payer or health-system activity today.",
+                             "0 payer or health-system events detected in monitored sources.",
                              items_of=dict(bodies.get("payer", [])), note=BODY_PANEL_NOTE)
-    clinfocus = bar_panel("Clinical areas", "", o.get("focus", []), "No specialty clearly identified today.",
+    clinfocus = bar_panel("Clinical areas", "", o.get("focus", []), "0 items matched a specialty.",
                           note="Items by specialty matched in titles and metadata; an item can match more than one.")
-    pathway = bar_panel("Coverage &amp; payment pathways", "", o.get("pathways", []), "None mentioned today.",
+    pathway = bar_panel("Coverage &amp; payment pathways", "", o.get("pathways", []), "0 items matched a pathway.",
                         note="Items by coverage or payment pathway matched in titles and metadata.")
 
     # compact coverage summary (full detail lives on the Coverage tab)
@@ -5061,6 +5157,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     # ---- 2026-12-16 visual refresh: the Briefing (Home) and the numbered Analysis figures ----
     _now = datetime.now(timezone.utc)
     _date_long = f"{_now.day} {_now:%B %Y}"
+    kf_html = key_figures_html(items, o)
     kp_html = ('<section class="kp" aria-label="Key points"><div class="kp-h">Key points</div><ul>'
                + "".join(f"<li>{html.escape(t)}</li>" for t in key_points(items, o, history)) + '</ul></section>')
     fig1 = figure_html(f"Developments by domain, {_date_long}", domain_bars_html(o), note=EVENTS_NOTE, num=1)
@@ -5073,20 +5170,23 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         _fkey = doc_key(_hi)
     else:
         _ents.append('<article class="art lead"><div class="art-k"><span class="art-flag">Featured</span></div>'
-                     '<p class="quietday">A quiet day</p><p class="art-w">No new device authorisations, '
-                     'economic-endpoint trials, or major-regulator actions in this build.</p></article>')
+                     '<p class="quietday">A quiet day</p><p class="art-w">0 items met a featured-story rule in this '
+                     'build (device authorisations, economic-endpoint trials and major-regulator actions detected '
+                     'in monitored sources).</p></article>')
     for e in select_top_updates(items):
         if _fkey is None or doc_key(e["lead"]) != _fkey:
             _ents.append(entry_html(e))
     latest = ('<h2 class="sec">Latest developments</h2>'
-              '<p class="ld-cap">Ranked automatically by transparent rule. <span class="lnk" data-goto="sources" '
-              'data-anchor="ranking">How ranking works</span></p>' + "".join(_ents))
+              '<p class="ld-cap">Ranked automatically by transparent rule. <a class="lnk" href="methods.html#ranking">'
+              'How ranking works</a></p>' + "".join(_ents))
     _acc = fresh_accuracy_line() or "Not yet measured."
     side = ('<aside class="side" aria-label="About this briefing">'
             f'<section><h2 class="side-h">About this briefing</h2><p>{html.escape(W5_SHORT)}</p></section>'
             f'<section><h2 class="side-h">Reliability</h2><p>{html.escape(_acc)} '
-            '<span class="lnk" data-goto="sources" data-anchor="trust-how">Methods \u2192</span></p></section>'
-            f'<section><h2 class="side-h">Maintained by</h2><p>{html.escape(MAINTAINER)}</p></section>'
+            '<a class="lnk" href="methods.html#trust-how">Methods \u2192</a></p></section>'
+            + (f'<section><h2 class="side-h">Build status</h2><p class="bstat">'
+               f'{html.escape(BUILD_STATUS.format(**build_status_counts(health)))}</p></section>' if health else "")
+            + f'<section><h2 class="side-h">Maintained by</h2><p>{html.escape(MAINTAINER)}</p></section>'
             '<section><h2 class="side-h">Data</h2><p><a href="data/feed-latest.csv" download>CSV</a> \u00b7 '
             '<a href="data/feed-latest.json" download>JSON</a> \u00b7 <a href="feed.xml">RSS</a> \u00b7 '
             '<a href="coverage.html">Source coverage</a></p></section></aside>')
@@ -5094,7 +5194,7 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long))}</p>'
             f'<h2 class="btitle">{html.escape(BRIEFING_TITLE)}</h2>'
             f'<p class="caveat">{html.escape(CAVEAT_LINE)}</p>'
-            f'{kp_html}{fig1}{latest}</div>{side}</div>')
+            f'{kf_html}{kp_html}{fig1}{latest}</div>{side}</div>')
 
     # Analysis: every panel a numbered figure with a data note
     _dsg = clinical_design_breakdown(items)
@@ -5242,7 +5342,7 @@ def trends_html(items, history):
                 bl = f"~{avg:.0f}" if avg >= 1 else "under 1"
                 bars += (f'<div class="trow"><div class="tn dim">'
                          f'<span class="tnm">{html.escape(TERM_DISPLAY.get(term, term))}</span>{cls_html}</div>'
-                         f'<div class="tzero">no mentions this build (typical {bl}/build)</div></div>')
+                         f'<div class="tzero">0 mentions in this build (typical {bl}/build)</div></div>')
                 continue
             up = pct >= 0
             bars += (f'<div class="trow"><div class="tn{"" if up else " dim"}">'
@@ -5343,6 +5443,22 @@ a:hover{text-decoration-thickness:2px}
 .tab.on{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
 .tabcount{color:var(--faint);font-weight:400}
 .view{display:none}.view.on{display:block}
+a.tab{text-decoration:none}
+a.hb{color:inherit;text-decoration:none}
+.mh-word a{color:inherit;text-decoration:none}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip{position:absolute;left:-9999px;top:0}
+.skip:focus{left:16px;top:8px;z-index:20;background:var(--bg);padding:6px 10px;outline:2px solid var(--focus)}
+.fstate{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:4px 0 16px;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.activef{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.af-h{font-size:13px;color:var(--mute);margin-right:2px}
+.afchip{display:inline-flex;align-items:center;gap:6px;font:13.5px var(--sans);color:var(--ink);background:var(--bg-soft);border:1px solid var(--line-2);border-radius:999px;padding:3px 10px;cursor:pointer;max-width:100%;text-align:left}
+.afchip:hover{border-color:var(--ink-2)}
+.afchip span{color:var(--mute)}
+.fcount{display:flex;align-items:center;gap:12px;margin-left:auto;font-size:14px;color:var(--ink-2);white-space:nowrap}
+.fcount b{color:var(--ink)}
+.dnote.empty p{margin:0 0 8px;color:var(--ink-2)}
+.srcdoc{color:var(--mute)}
 .col{max-width:760px}
 /* type */
 h2,h3,.serif{font-family:var(--serif)}
@@ -5361,6 +5477,18 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .dateline{font:600 13px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
 .btitle{font:600 34px/1.18 var(--serif);letter-spacing:-.012em;color:var(--ink);margin:0 0 16px;max-width:24ch}
 .caveat{font-size:14px;color:var(--mute);margin:0 0 24px}
+.kf{list-style:none;margin:0 0 24px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--ink);border-bottom:1px solid var(--line)}
+.kf-c{padding:12px 12px 12px 0;border-right:1px solid var(--line);margin-right:12px}
+.kf-c:last-child{border-right:0;margin-right:0}
+.kf-v{display:block;font:600 30px/1.1 var(--serif);color:var(--ink);font-variant-numeric:lining-nums tabular-nums}
+.kf-l{display:block;font-size:13.5px;line-height:1.35;color:var(--ink-2);margin-top:4px}
+.kf-s{display:block;font-size:12.5px;color:var(--mute)}
+.kf-m{font-size:11px;line-height:0}
+.kf-m a{color:var(--accent-ink);text-decoration:none}
+.kf-note{font-size:13px;color:var(--mute);margin:-16px 0 24px}
+.tcov{font-size:13px;color:var(--mute);line-height:1.45;margin-top:6px}
+.bstat{font-variant-numeric:tabular-nums}
+.principles.cmp{margin-bottom:40px}
 .kp{background:var(--bg-soft);border-left:3px solid var(--accent);padding:16px 24px 16px 20px;margin:0 0 40px}
 .kp-h{font:600 13px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);margin:0 0 8px}
 .kp ul{margin:0;padding-left:18px}
@@ -5385,6 +5513,7 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .hb-f.dec{background:var(--bar-dec)}
 .hb-v{font-size:15px;text-align:right;white-space:nowrap;color:var(--ink)}
 .hb-v small{display:block;font-size:12px;color:var(--mute);line-height:1.2}
+.hb-v small.hb-d{white-space:normal}
 .hb-d .pd,.hb-d .jnote{font-size:12px;color:var(--mute);margin:0 0 0 4px}
 .lgd{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mute);margin:8px 0 0}
 .lgd i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
@@ -5575,6 +5704,8 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 /* mobile */
 @media(max-width:900px){.bgrid{grid-template-columns:minmax(0,1fr);gap:40px}.side{max-width:760px}}
 @media(max-width:640px){
+.kf{grid-template-columns:repeat(2,minmax(0,1fr))}.kf-c{border-right:0;margin-right:0;padding:10px 0;border-bottom:1px solid var(--line)}.kf-c:first-child{grid-column:1/-1}.kf-c:last-child{border-bottom:0}.kf-v{font-size:26px}.kf-note{margin-top:-12px}
+.fstate{align-items:flex-start}.fcount{margin-left:0}
  body{padding:16px 16px 48px}
  .mh{margin-bottom:24px}
  .tabs{margin:0 -16px;padding:0 16px;-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 40px),transparent)}
@@ -5591,6 +5722,13 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
  .trow{grid-template-columns:112px minmax(0,1fr) auto}
  .tpc-lib{grid-template-columns:1fr}
  .sortsel{max-width:150px}
+ .fbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .fbar .sortl{flex-direction:column;align-items:stretch;gap:0;border-radius:6px;padding:4px 8px;font-size:12px;min-width:0}
+ .fbar .sortsel{max-width:none;width:100%;padding:2px 0;font-size:14px}
+ .moref .fbar button.f{justify-content:center}
+ .chiprow{gap:6px}
+ .dchip{padding:3px 10px;font-size:13.5px}
+ .afchip{font-size:13px}
 }
 """
 
@@ -5616,12 +5754,32 @@ FRESHNESS_JS = FRESHNESS_FN + (
     "const b=document.createElement('b');b.textContent=t.head;s.appendChild(b);"
     "s.appendChild(document.createTextNode(t.rest));el.insertAdjacentElement('afterend',s);})();")
 
-JS = """
+COMMON_JS = r"""
+(function(){
+  const tb=document.querySelector('.tabs');
+  if(tb){const f=()=>tb.classList.toggle('end',tb.scrollLeft+tb.clientWidth>=tb.scrollWidth-4);
+    tb.addEventListener('scroll',f,{passive:true}); window.addEventListener('resize',f); f();
+    const on=tb.querySelector('.tab.on'); if(on&&on.offsetLeft+on.offsetWidth>tb.clientWidth-24){tb.scrollLeft=on.offsetLeft+on.offsetWidth-tb.clientWidth+40;f();}}
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'&&e.key!==' ') return;
+    const t=e.target.closest('[role=button]'); if(t&&t.tagName!=='BUTTON'){e.preventDefault();t.click();}
+  });
+})();
+"""
+
+JS = r"""
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let tier='all', layer='all', hideRead=false, q='', sort='importance';
-let region='all', stype='all', dwin='all', topic='all', strength='all', relevance='all', modality='all', mat='all', matl='all';
+const DEF={layer:'all',topic:'all',q:'',tier:'all',region:'all',stype:'all',mat:'all',matl:'all',dwin:'all',
+           strength:'all',relevance:'all',modality:'all',hideRead:false};
+const F=Object.assign({},DEF);
+let sort='importance';
+// the control behind each filter (a select), and the order and names of the active-filter chips
+const SEL={region:'#fregion',stype:'#fstype',mat:'#fmat',matl:'#fmateriality',dwin:'#fdate',
+           strength:'#fstrength',relevance:'#frel',modality:'#fmod'};
+const FNAME={layer:'Domain',topic:'Topic',q:'Search',region:'Region',stype:'Source type',mat:'Design',
+             matl:'Materiality',dwin:'Date',tier:'Cadence',strength:'Evidence',relevance:'Relevance',
+             modality:'Modality',hideRead:'Read items'};
 function withinDays(d,n){ if(!d) return false; const t=Date.parse(d); if(isNaN(t)) return false; return (Date.now()-t) <= (n+1)*864e5; }
-function updateClear(){ const b=document.getElementById('fclear'); if(b) b.style.display=(region!=='all'||stype!=='all'||strength!=='all'||relevance!=='all'||modality!=='all'||mat!=='all'||matl!=='all'||dwin!=='all'||topic!=='all')?'':'none'; }
 const FKEY='aiheor_follow_v1';
 function followed(){ try{return JSON.parse(localStorage.getItem(FKEY)||'[]')}catch(e){return[]} }
 function toggleFollow(slug){ let a=followed(); a=a.includes(slug)?a.filter(x=>x!==slug):a.concat([slug]); try{localStorage.setItem(FKEY,JSON.stringify(a))}catch(e){} renderFollowState(); }
@@ -5631,76 +5789,59 @@ function renderFollowState(){ const f=followed();
     ? ('<div class="tpc-your-h">Your topics</div><div class="tpc-your">'+f.map(s=>`<span class="tpc-chip" data-topic="${s}" role="button" tabindex="0">${esc((TOPIC_LABELS&&TOPIC_LABELS[s])||s)}</span>`).join('')+'</div>')
     : ''; } }
 const KEY='aiheor_read_v1';
-const read=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'));
-const save=()=>localStorage.setItem(KEY,JSON.stringify([...read]));
+let read; try{ read=new Set(JSON.parse(localStorage.getItem(KEY)||'[]')); }catch(e){ read=new Set(); }
+const save=()=>{ try{localStorage.setItem(KEY,JSON.stringify([...read]));}catch(e){} };
 const LABEL={daily:'Daily',weekly:'Weekly',monthly:'Monthly'};
-const SC={research:'#6a4c93',clinical:'#9c2c44',regulation:'#2f6f9f',heor:'#1f8a70',access:'#b0842b',industry:'#64748b'};
 const EVC={'Primary evidence':'ev-prim','Secondary evidence':'ev-sec','Policy signal':'ev-pol','Market signal':'ev-mkt','Commentary':'ev-com'};
-const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const safeUrl=u=>(/^https?:\/\//i.test(u||'')?u:'#');
 // href decision, mirroring build.link_url: resolved article URL if decoded, else the item's own url
 // (a Google-News redirect for gnews items). NEVER publisher_url (the homepage), which is not the article.
 const hrefOf=i=>(i.resolved_url||i.url||'');
+const chipOf=v=>document.querySelector('.dchip[data-layer="'+v+'"]');
 
-// tab switching
-function goto(name){
-  $$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
-  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='view-'+name));
-  if(name==='feed'){ showDir(); }   // 2026-12-16: Evidence lands on the full list
-  window.scrollTo(0,0);
+function valueText(k){ const v=F[k];
+  if(k==='layer'){ const c=chipOf(v); return c?c.dataset.label:v; }
+  if(k==='topic') return (TOPIC_LABELS&&TOPIC_LABELS[v])||v;
+  if(k==='q') return '“'+v+'”';
+  if(k==='tier') return LABEL[v]||v;
+  if(k==='hideRead') return 'hidden';
+  const s=SEL[k]&&$(SEL[k]);
+  if(s){ const o=[...s.options].find(o=>o.value===v); if(o) return o.text; }
+  return v; }
+function activeKeys(){ return Object.keys(FNAME).filter(k=>F[k]!==DEF[k]); }
+function syncControls(){
+  Object.entries(SEL).forEach(([k,s])=>{ const el=$(s); if(el) el.value=F[k]; });
+  const qq=$('#q'); if(qq && qq.value.trim()!==F.q) qq.value=F.q;
+  $$('[data-tier]').forEach(b=>b.classList.toggle('on',b.dataset.tier===F.tier));
+  const h=$('#hide'); if(h) h.classList.toggle('on',F.hideRead);
+  $$('.dchip').forEach(c=>{ const on=(c.dataset.layer||'all')===F.layer; c.classList.toggle('on',on); c.setAttribute('aria-pressed',on?'true':'false'); });
 }
-function showDir(){ const qq=$('#q'); if(qq) qq.value=''; q=''; topic='all'; layer='all';
-  const h=$('#cat-head'),l=$('#cat-lead'); if(h)h.textContent='All updates'; if(l)l.textContent='';
-  updateClear(); render(); }
-function showList(){ $('#feed-list').style.display='block'; }
-function goToTopic(slug){ topic=slug; layer='all'; q=''; const qq=$('#q'); if(qq)qq.value='';
-  $$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab==='feed'));
-  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='view-feed'));
-  const T=(TOPIC_LABELS&&TOPIC_LABELS[slug])||slug;
-  const h=$('#cat-head'),l=$('#cat-lead');
-  if(h)h.textContent=T; if(l)l.textContent='Following “'+T+'” — items in this build tagged to this topic.';
-  updateClear(); showList(); render(); window.scrollTo(0,0);
-  try{history.replaceState(null,'','?topic='+encodeURIComponent(slug));}catch(e){}
-}
-$$('.tab').forEach(t=>t.onclick=()=>goto(t.dataset.tab));
-document.addEventListener('click',e=>{
-  const g=e.target.closest('[data-goto]'); if(g){e.preventDefault();goto(g.dataset.goto);
-    if(g.dataset.layer){layer=g.dataset.layer;
-      const h=$('#cat-head'),l=$('#cat-lead');
-      if(h)h.textContent=g.dataset.label||'Updates';
-      if(l)l.textContent=g.dataset.desc||'';
-      showList();render();}
-    if(g.dataset.anchor){ const a=$('#'+g.dataset.anchor); if(a) a.scrollIntoView({block:'start'}); }
-  }
-});
-document.addEventListener('click',e=>{
-  const c=e.target.closest('.topstory[data-open]');
-  if(c && !e.target.closest('a')){ const u=c.dataset.open; if(u && u!=='#') window.open(u,'_blank','noopener'); }
-});
-document.addEventListener('click',e=>{
-  const st=e.target.closest('.tpc-star'); if(st){ e.preventDefault(); toggleFollow(st.dataset.follow); return; }
-  const tp=e.target.closest('[data-topic]'); if(tp){ e.preventDefault(); goToTopic(tp.dataset.topic); }
-});
-document.addEventListener('keydown',e=>{
-  if(e.key!=='Enter'&&e.key!==' ') return;
-  const t=e.target.closest('.jstep,.cat,.tpc-l,.tpc-chip'); if(t){e.preventDefault();t.click();}
-});
+function syncUrl(){ try{ const p=new URLSearchParams();
+  if(F.topic!=='all') p.set('topic',F.topic); if(F.layer!=='all') p.set('layer',F.layer); if(F.q) p.set('q',F.q);
+  const s=p.toString(); history.replaceState(null,'',s?('?'+s):location.pathname); }catch(e){} }
+function clearKey(k){ F[k]=DEF[k]; }
+function resetAll(){ Object.assign(F,DEF); }
+function update(){ syncControls(); syncUrl(); render(); }
 
-// feed
+function matches(i){
+  const ql=F.q.toLowerCase();
+  return (F.tier==='all'||i.tier===F.tier)
+    && (F.layer==='all'||i.layer===F.layer)
+    && (F.topic==='all'||(i.topics||[]).includes(F.topic))
+    && (F.region==='all'||i.region===F.region)
+    && (F.stype==='all'||i.stype===F.stype)
+    && (F.strength==='all'||i.strength===F.strength)
+    && (F.relevance==='all'||i.relevance===F.relevance)
+    && (F.modality==='all'||i.modality===F.modality)
+    && (F.mat==='all'||i.design===F.mat)
+    && (F.matl==='all'||i.materiality===F.matl)
+    && (F.dwin==='all'||withinDays(i.date,+F.dwin))
+    && !(F.hideRead&&read.has(i.id))
+    && (!ql||((i.title+' '+i.source+' '+(i.summary||'')).toLowerCase().includes(ql)));
+}
 function render(){
-  const list=ITEMS.filter(i=>tier==='all'||i.tier===tier)
-                  .filter(i=>layer==='all'||i.layer===layer)
-                  .filter(i=>topic==='all'||(i.topics||[]).includes(topic))
-                  .filter(i=>region==='all'||i.region===region)
-                  .filter(i=>stype==='all'||i.stype===stype)
-                  .filter(i=>strength==='all'||i.strength===strength)
-                  .filter(i=>relevance==='all'||i.relevance===relevance)
-                  .filter(i=>modality==='all'||i.modality===modality)
-                  .filter(i=>mat==='all'||i.design===mat)
-                  .filter(i=>matl==='all'||i.materiality===matl)
-                  .filter(i=>dwin==='all'||withinDays(i.date,+dwin))
-                  .filter(i=>!(hideRead&&read.has(i.id)))
-                  .filter(i=>!q||((i.title+' '+i.source+' '+(i.summary||'')).toLowerCase().includes(q)));
+  const list=ITEMS.filter(matches);
   const byDateDesc=(a,b)=>(b.date||'').localeCompare(a.date||'');
   const cmp={
     importance:(a,b)=>((b.score||0)-(a.score||0))||byDateDesc(a,b),
@@ -5713,17 +5854,23 @@ function render(){
   const listed=new Set(list.map(i=>i.id)), nested={};
   const isNested=i=>i.cluster_id&&i.is_primary===false&&listed.has(i.cluster_id.slice(3));
   list.forEach(i=>{ if(isNested(i)) (nested[i.cluster_id]=nested[i.cluster_id]||[]).push(i); });
-  const allN=list.length;
   const shown=list.filter(i=>!isNested(i));
   const alsoHtml=i=>{ const s=(i.is_primary&&nested[i.cluster_id])||[]; if(!s.length) return '';
     const pubs=[...new Set(s.map(x=>x.publisher||x.source))].join(', ');
     return `<details class="also"><summary>Also reported by ${s.length}: ${esc(pubs)}</summary><ul>${s.map(x=>`<li><a href="${esc(safeUrl(hrefOf(x)))}" target="_blank" rel="noopener">${esc(x.title)}</a> <span class="src">${esc(x.publisher||x.source)} · ${x.date||'date unknown'}</span></li>`).join('')}</ul></details>`; };
-  const layerHas = ITEMS.filter(i=>(tier==='all'||i.tier===tier)&&(layer==='all'||i.layer===layer)).length;
-  const emptyMsg = layerHas>0 ? 'Nothing matches — try another filter.'
-    : layer==='access' ? 'No new coverage or reimbursement signals in this build’s window — AI-specific payment and HTA decisions are infrequent, and translate into this stage only when a payer or HTA body acts.'
-    : layer==='all' ? 'No updates in the latest build.'
-    : 'No updates in this category in the latest build’s window.';
-  $$('.dchip').forEach(c=>c.classList.toggle('on',(c.dataset.layer||'all')===layer));
+  // heading of the list: the topic, the search, the domain, else all updates
+  const h=$('#cat-head'), l=$('#cat-lead');
+  if(F.topic!=='all'){ const T=valueText('topic'); h.textContent=T; l.textContent='Following “'+T+'”: items in this build tagged to this topic.'; }
+  else if(F.q){ h.textContent='Search results'; l.textContent='Items matching '+valueText('q')+' in the latest build.'; }
+  else if(F.layer!=='all'){ const c=chipOf(F.layer); h.textContent=c?c.dataset.label:'Updates'; l.textContent=c?c.dataset.desc:''; }
+  else { h.textContent='All updates'; l.textContent=''; }
+  // active filters: one removable chip each, then the live count and Reset
+  const act=activeKeys();
+  const named=act.map(k=>`${FNAME[k]}: ${esc(valueText(k))}`);
+  $('#activef').innerHTML = act.length
+    ? '<span class="af-h">Active filters</span>'+act.map((k,n)=>`<button type="button" class="afchip" data-clear="${k}" aria-label="Remove filter ${esc(FNAME[k])}: ${esc(valueText(k))}">${named[n]} <span aria-hidden="true">×</span></button>`).join('')
+    : '';
+  $('#count').innerHTML = `<b>${list.length}</b> of ${ITEMS.length} items`+(read.size?` · ${read.size} read`:'');
   $('#feed').innerHTML = shown.map(i=>`
     <article class="card ${read.has(i.id)?'read':''}">
       <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}</div>
@@ -5735,99 +5882,40 @@ function render(){
         ${i.design?`<span class="mat" title="Study design (from title and metadata): ${esc(i.design)}">${esc(i.design)}</span>`:''}
         ${i.modality?`<span class="mod">${esc(i.modality)}</span>`:''}
         ${i.relevance&&i.relevance!=='Direct clinical'?`<span class="rel">${esc(i.relevance)}</span>`:''}</div>
-      ${i.summary?`<div class="summ">${esc(i.summary.length>200?i.summary.slice(0,200).replace(/\\s+\\S*$/,'')+'…':i.summary)}</div>`:''}
+      ${i.summary?`<div class="summ">${esc(i.summary.length>200?i.summary.slice(0,200).replace(/\s+\S*$/,'')+'…':i.summary)}</div>`:''}
       ${alsoHtml(i)}
       <div class="acts">
-        <button data-i="${i.id}">${read.has(i.id)?'Mark unread':'Mark read'}</button>
+        <button type="button" data-i="${esc(i.id)}">${read.has(i.id)?'Mark unread':'Mark read'}</button>
         ${(i.why&&i.why.length)?`<details class="whyrank"><summary>Why ranked · ${i.score}</summary><ul>${i.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>`:''}
       </div>
-    </article>`).join('') || `<div class="dnote">${emptyMsg}</div>`;
-  $$('.acts button').forEach(b=>b.onclick=()=>{const id=b.dataset.i;read.has(id)?read.delete(id):read.add(id);save();render();});
-  const baseN=ITEMS.filter(i=>tier==='all'||i.tier===tier)
-                   .filter(i=>layer==='all'||i.layer===layer)
-                   .filter(i=>!(hideRead&&read.has(i.id))).length;
-  const fp=[];
-  if(region!=='all')fp.push(esc(region));
-  if(stype!=='all')fp.push(esc(stype));
-  if(strength!=='all')fp.push(esc(strength));
-  if(relevance!=='all')fp.push(esc(relevance));
-  if(modality!=='all')fp.push(esc(modality));
-  if(mat!=='all')fp.push(esc(mat));
-  if(matl!=='all')fp.push(esc(MATL[matl]||matl));
-  if(dwin!=='all')fp.push('last '+dwin+' days');
-  if(q)fp.push('“'+esc(q)+'”');
-  $('#count').innerHTML = fp.length
-    ? `<b>Showing ${list.length} of ${baseN}</b> · ${fp.join(' · ')} · ${read.size} read`
-    : `${shown.length!==allN?`${shown.length} events (${allN} items)`:`${allN} update${allN===1?'':'s'}`} · ${read.size} read`;
+    </article>`).join('') || (act.length
+      ? `<div class="dnote empty"><p>0 of ${ITEMS.length} items match ${named.join(' · ')}.</p><button type="button" class="f" data-reset>Reset all filters</button></div>`
+      : `<div class="dnote empty"><p>0 items in this build.</p></div>`);
+  $$('.acts button[data-i]').forEach(b=>b.onclick=()=>{const id=b.dataset.i;read.has(id)?read.delete(id):read.add(id);save();render();});
 }
-$$('[data-tier]').forEach(b=>b.onclick=()=>{tier=b.dataset.tier;
-  $$('[data-tier]').forEach(x=>x.classList.toggle('on',x===b));render();});
-$$('.cat').forEach(c=>c.onclick=()=>{
-  layer=c.dataset.layer;
-  $('#cat-head').textContent=c.dataset.label;
-  $('#cat-lead').textContent=c.dataset.desc+(c.dataset.layer==='clinical'
-    ?' Showing primary evidence by default — set the Evidence filter to “All evidence” for commentary and opinion.':'');
-  // Clinical opens on primary evidence — commentary/opinion is opt-in via the Evidence filter;
-  // every other category shows all evidence strengths.
-  strength=(layer==='clinical')?'Primary evidence':'all';
-  {const fs=$('#fstrength'); if(fs)fs.value=strength;}
-  updateClear();
-  showList(); render();
+document.addEventListener('click',e=>{
+  const st=e.target.closest('.tpc-star'); if(st){ e.preventDefault(); toggleFollow(st.dataset.follow); return; }
+  const tp=e.target.closest('[data-topic]'); if(tp){ e.preventDefault(); goToTopic(tp.dataset.topic); return; }
+  const cl=e.target.closest('[data-clear]'); if(cl){ clearKey(cl.dataset.clear); update();
+    const nx=$('.afchip')||$('#q'); if(nx) nx.focus(); return; }
+  if(e.target.closest('[data-reset]')){ resetAll(); update(); const qq=$('#q'); if(qq) qq.focus(); }
 });
-const showall=$('[data-showall]');
-if(showall) showall.onclick=()=>{layer='all';
-  $('#cat-head').textContent='All updates';
-  $('#cat-lead').textContent='Every source across all six categories, unfiltered.';
-  strength='all'; {const fs=$('#fstrength'); if(fs)fs.value='all';} updateClear();
-  showList(); render();};
-const back=$('[data-back]');
-if(back) back.onclick=()=>showDir();
-$('#hide').onclick=e=>{hideRead=!hideRead;e.target.classList.toggle('on',hideRead);render();};
-const sortSel=$('#sort');
-if(sortSel) sortSel.onchange=()=>{sort=sortSel.value;render();};
-function applyFilter(){ updateClear();
-  if($('#feed-list').style.display==='none'){ layer='all';
-    const h=$('#cat-head'),l=$('#cat-lead');
-    if(h) h.textContent='Filtered updates';
-    if(l) l.textContent='Matching items across every category, in the latest build.';
-    showList(); }
-  render(); }
-const fRegion=$('#fregion'); if(fRegion) fRegion.onchange=()=>{region=fRegion.value;applyFilter();};
-const fStype=$('#fstype'); if(fStype) fStype.onchange=()=>{stype=fStype.value;applyFilter();};
-const fStrength=$('#fstrength'); if(fStrength) fStrength.onchange=()=>{strength=fStrength.value;applyFilter();};
-const fRel=$('#frel'); if(fRel) fRel.onchange=()=>{relevance=fRel.value;applyFilter();};
-const fMod=$('#fmod'); if(fMod) fMod.onchange=()=>{modality=fMod.value;applyFilter();};
-const fMatl=$('#fmateriality'); if(fMatl) fMatl.onchange=()=>{matl=fMatl.value;applyFilter();};
-const fMat=$('#fmat'); if(fMat) fMat.onchange=()=>{mat=fMat.value;applyFilter();};
-const fDate=$('#fdate'); if(fDate) fDate.onchange=()=>{dwin=fDate.value;applyFilter();};
-const fClear=$('#fclear'); if(fClear) fClear.onclick=()=>{region='all';stype='all';strength='all';relevance='all';modality='all';mat='all';matl='all';dwin='all';
-  if(fRegion)fRegion.value='all'; if(fStype)fStype.value='all'; if(fStrength)fStrength.value='all'; if(fRel)fRel.value='all'; if(fMod)fMod.value='all'; if(fMat)fMat.value='all'; if(fMatl)fMatl.value='all'; if(fDate)fDate.value='all';
-  updateClear(); render();};
-const qi=$('#q');
-if(qi) qi.oninput=()=>{q=qi.value.trim().toLowerCase();
-  if(q){ layer='all';
-    $('#cat-head').textContent='Search results';
-    $('#cat-lead').textContent='Matching items across every category, in the latest build.';
-    render();
-  } else { showDir(); }
-};
-// 2026-12-16: the tab bar fades at the right edge on narrow screens until it is scrolled to the end
-{const tb=$('.tabs'); if(tb){const f=()=>tb.classList.toggle('end',tb.scrollLeft+tb.clientWidth>=tb.scrollWidth-4);
-  tb.addEventListener('scroll',f,{passive:true}); window.addEventListener('resize',f); f();}}
-$$('.tchip,.tbgroup').forEach(c=>c.onclick=(ev)=>{
-  if(ev) ev.preventDefault();
-  const raw=c.dataset.term||''; q=raw.toLowerCase();
-  $$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab==='feed'));
-  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='view-feed'));
-  const qq=$('#q'); if(qq) qq.value=raw;
-  layer='all'; const h=$('#cat-head'),l=$('#cat-lead');
-  if(h) h.textContent='Search: '+raw;
-  if(l) l.textContent='Matching items across every category, in the latest build.';
-  showList(); render(); window.scrollTo(0,0);
-});
-render();
-renderFollowState();
-(function(){ try{ const p=new URLSearchParams(location.search).get('topic'); if(p && TOPIC_LABELS && TOPIC_LABELS[p]) goToTopic(p); }catch(e){} })();
+function goToTopic(slug){ resetAll(); F.topic=slug; update(); window.scrollTo(0,0); }
+$$('.dchip').forEach(c=>c.onclick=()=>{ F.layer=c.dataset.layer||'all'; update(); });
+$$('[data-tier]').forEach(b=>b.onclick=()=>{ F.tier=b.dataset.tier; update(); });
+const hb=$('#hide'); if(hb) hb.onclick=()=>{ F.hideRead=!F.hideRead; update(); };
+const sortSel=$('#sort'); if(sortSel) sortSel.onchange=()=>{ sort=sortSel.value; render(); };
+Object.entries(SEL).forEach(([k,s])=>{ const el=$(s); if(el) el.onchange=()=>{ F[k]=el.value; update(); }; });
+const fr=$('#freset'); if(fr) fr.onclick=()=>{ resetAll(); update(); };
+const qi=$('#q'); if(qi) qi.oninput=()=>{ F.q=qi.value.trim(); syncUrl(); render(); };
+// links from the other pages: evidence.html?layer=…, ?q=…, ?topic=…
+(function(){ try{ const p=new URLSearchParams(location.search);
+  const t=p.get('topic'), ly=p.get('layer'), qv=p.get('q');
+  if(t && TOPIC_LABELS && TOPIC_LABELS[t]) F.topic=t;
+  if(ly && chipOf(ly)) F.layer=ly;
+  if(qv) F.q=qv.trim();
+}catch(e){} })();
+syncControls(); render(); renderFollowState();
 """
 
 LAYER_LABEL = {"research": "AI research & models", "clinical": "Clinical evidence & trials",
@@ -6060,8 +6148,9 @@ def write_manifest(items, health, feed_log=None):
         "sources_contributing": health.get("contributing"),
         "sources_expected": health.get("expected"),
         "silent_sources": len(health.get("zero_steady", [])),
-        "errored_sources": len(health.get("failed", [])),
-        "fallback_sources": len(health.get("fallback", [])),       # count only; the detail stays in history
+        # the Briefing's status line reads these three (build_status_counts)
+        "errored_sources": build_status_counts(health)["failed"],
+        "fallback_sources": build_status_counts(health)["fallback"],       # count only; the detail stays in history
         # 2026-12-08: the headline health line (native daily sources against native daily sources; weekly and
         # monthly feeds and news searches, quiet is normal)
         **{k: (health.get("source_health") or {}).get(f) for k, f in _MANIFEST_SOURCE_HEALTH},
@@ -6278,7 +6367,9 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 <title>Source coverage — AI in Health</title>
 <meta name="description" content="How deeply the AI in Health monitor covers regulators, HTA bodies and payers in each jurisdiction, and what it does not cover.">
 <style>{CSS}
-.cov{{border-collapse:collapse;width:100%;font-size:12.5px;margin:8px 0 22px}}
+.covscroll{{overflow-x:auto;max-width:100%;margin:8px 0 22px}}
+.covscroll:focus{{outline:2px solid var(--focus);outline-offset:2px}}
+.cov{{border-collapse:collapse;width:100%;min-width:640px;font-size:12.5px;margin:0}}
 .cov th,.cov td{{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}}
 .cov thead th{{font-size:12.5px;color:var(--mute);font-weight:600;background:var(--bg-soft)}}
 .cov .d3{{color:var(--ink);font-weight:600}} .cov .d2{{color:var(--ink-2)}} .cov .d1{{color:var(--mute)}} .cov .d0{{color:var(--faint)}}
@@ -6298,8 +6389,8 @@ news search. <b>not monitored</b>: no source covers it, a real gap.
 <b>n/a</b>: the body in that row makes no decision of that kind (for example, CMS does not authorise devices).
 Representative examples are shown; the full source list and query strings are maintained privately.</div>
 <div class="sec">By jurisdiction</div>
-<table class="cov"><thead><tr><th>Jurisdiction</th>{"".join(f"<th>{esc(l)}</th>" for _, l in COV_CATS)}<th>Sources</th><th>Notably not monitored</th></tr></thead>
-<tbody>{srows}</tbody></table>
+<div class="covscroll" role="region" aria-label="Coverage by jurisdiction (scrolls sideways on narrow screens)" tabindex="0"><table class="cov"><thead><tr><th>Jurisdiction</th>{"".join(f"<th>{esc(l)}</th>" for _, l in COV_CATS)}<th>Sources</th><th>Notably not monitored</th></tr></thead>
+<tbody>{srows}</tbody></table></div>
 <div class="sec">Limits</div>
 <ul class="principles">{limits}</ul>
 </div></body></html>"""
@@ -6607,6 +6698,21 @@ def fresh_materiality_line(templates=None):
             f"sample of {max(d for _v, d in rows)}.")
 
 
+# 2026-12-16: the published pages, in tab order: (view key, file, tab label)
+SITE_PAGES = (("overview", "index.html", "Briefing"), ("feed", "evidence.html", "Evidence"),
+              ("analysis", "analysis.html", "Analysis"), ("sources", "methods.html", "Methods"),
+              ("about", "about.html", "About"))
+
+
+def read_rendered_pages(docs=None):
+    """The five pages joined in tab order (what the validator's render checks read), or None when index.html is
+    missing. A page that is missing is skipped (the validator reports it)."""
+    d = Path(docs) if docs else DOCS
+    if not (d / "index.html").exists():
+        return None
+    return "\n".join((d / fn).read_text(encoding="utf-8") for _t, fn, _l in SITE_PAGES if (d / fn).exists())
+
+
 def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", health=None, o=None, history=None, show_coverage=True, analysis_extra="", n_jurisdictions=None, built_iso=None):
     order = {t: n for n, t in enumerate(TIERS)}
     # dated items first (newest first); undated ("") sort naturally to the bottom
@@ -6649,8 +6755,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     first_build_note = ('<div class="firstrun">First build: historical comparisons will appear after future runs.</div>'
                         if (not history or len(history) < 2) else '')
     topic_library = topic_library_html(items)
-    coverage_tab = '  <div class="tab" data-tab="coverage">Coverage</div>\n' if show_coverage else ''
-    coverage_view = f'<div id="view-coverage" class="view">{cov_html}</div>' if show_coverage else ''
+    # (show_coverage / cov_html are kept for the call signature; the coverage page is docs/coverage.html)
 
     # 2026-12-08: the reach claim is computed from the coverage page's own jurisdiction count (no "25+ markets")
     reach = ("regulators, HTA and payer bodies across "
@@ -6790,7 +6895,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     _matl = [v for v in MATERIALITY_VALUES if any(i.get("materiality") == v for i in items)]
     materiality_opts = ('<option value="all">All materiality</option>'
                         + "".join(f'<option value="{v}">{MATERIALITY_LABEL[v]}</option>' for v in _matl))
-    maturity_opts = ('<option value="all">All maturity</option>'
+    maturity_opts = ('<option value="all">All designs</option>'
                      + "".join(f'<option value="{html.escape(s)}">{html.escape(s)}</option>' for s in _mats))
     date_opts = ('<option value="all">Any date</option>'
                  '<option value="7">Last 7 days</option>'
@@ -6821,56 +6926,21 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     header_counts = HEADER_COUNTS.format(e=(o or {}).get("events_total", len(items)), n=len(items))
     analysis_page = number_figures(f"{analysis_extra}{trend_html}{_overtime}{build_health}")
     DOCS.mkdir(parents=True, exist_ok=True)
-    (DOCS / "index.html").write_text(f"""<!DOCTYPE html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'">
-<title>AI in Health — Clinical, Regulatory &amp; Market Access Evidence Monitor</title>
-<meta name="description" content="{html.escape(meta_desc)}">
-<meta property="og:type" content="website">
-<meta property="og:title" content="AI in Health — Clinical, Regulatory &amp; Market Access Evidence Monitor">
-<meta property="og:description" content="{html.escape(meta_desc)}">
-<meta property="og:url" content="https://asarmah123.github.io/ai-health-evidence-monitor/">
-<meta property="og:image" content="https://asarmah123.github.io/ai-health-evidence-monitor/preview.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="AI in Health — Clinical, Regulatory &amp; Market Access Evidence Monitor">
-<meta name="twitter:image" content="https://asarmah123.github.io/ai-health-evidence-monitor/preview.png">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="alternate" type="application/rss+xml" title="AI in Health" href="feed.xml">
-<style>{CSS}</style>
-</head><body><div class="wrap">
-<header class="mh">
-<div class="mh-top">
-<h1 class="mh-word">AI in Health<span class="mh-dot" aria-hidden="true">\u00b7</span>Evidence Monitor</h1>
-<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}" data-shown="{html.escape(built)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {header_counts}</div>
-</div>
-<div class="mh-rule"></div>
-<nav class="tabs" aria-label="Sections">
-  <button type="button" class="tab on" data-tab="overview">Briefing</button>
-  <button type="button" class="tab" data-tab="feed">Evidence <span class="tabcount">({len(items)})</span></button>
-  <button type="button" class="tab" data-tab="analysis">Analysis</button>
-{coverage_tab}  <button type="button" class="tab" data-tab="sources">Methods</button>
-  <button type="button" class="tab" data-tab="about">About</button>
-</nav>
-</header>
-
-<main>
-<div id="view-overview" class="view on">{overview or '<div class="dnote">Overview populates on the next build.</div>'}</div>
-
-<div id="view-feed" class="view"><div class="col">
+    # 2026-12-16: five static pages (Briefing = index.html, Evidence, Analysis, Methods, About) with one shared
+    # header and footer. Each page carries only its own view; figure numbers restart on each page; the cite-as line is
+    # in the footer only. Only the Evidence page embeds the items (its filters run in the browser).
+    evidence_body = f"""<div class="col">
   <h2 class="sec nomt">Evidence</h2>
   <p class="caveat">{html.escape(CAVEAT_LINE)}</p>
   <div class="searchbar"><input id="q" class="search" type="search" autocomplete="off" aria-label="Search the latest build"
-    placeholder="Search the latest build — title, source, regulator, country, HTA body…"></div>
+    placeholder="Search the latest build: title, source, regulator, country, HTA body"></div>
   <div class="chiprow" role="group" aria-label="Domain">{domain_chips}</div>
   <div class="fbar">
       <label class="sortl">Region <select id="fregion" class="sortsel">{region_opts}</select></label>
       <label class="sortl">Source type <select id="fstype" class="sortsel">{stype_opts}</select></label>
       <label class="sortl">Design <select id="fmat" class="sortsel">{maturity_opts}</select></label>
       <label class="sortl">Materiality <select id="fmateriality" class="sortsel">{materiality_opts}</select></label>
-      <label class="sortl">Date <select id="fdate" class="sortsel">{date_opts}</select></label>
-      <button class="f" id="fclear" style="display:none">Clear filters</button></div>
+      <label class="sortl">Date <select id="fdate" class="sortsel">{date_opts}</select></label></div>
   <details class="moref"><summary>More filters</summary><div class="fbar">{tier_btns}
       <label class="sortl">Evidence <select id="fstrength" class="sortsel">{strength_opts}</select></label>
       <label class="sortl">Relevance <select id="frel" class="sortsel">{relevance_opts}</select></label>
@@ -6882,28 +6952,22 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
           <option value="geography">Geography</option>
           <option value="source">Source</option>
         </select></label>
-      <button class="f" id="hide">Hide read</button></div></details>
-  <div id="feed-dir" style="display:none"></div>
+      <button type="button" class="f" id="hide">Hide read</button></div></details>
+  <div class="fstate"><div id="activef" class="activef"></div>
+    <div class="fcount"><span id="count" class="count" role="status" aria-live="polite">{len(items)} of {len(items)} items</span>
+      <button type="button" class="f" id="freset">Reset</button></div></div>
   <div id="feed-list">
     <div class="cat-head" id="cat-head">All updates</div>
     <div class="cat-lead" id="cat-lead"></div>
-    <div class="count" id="count"></div>
     <div id="feed"></div>
   </div>
   <p class="dl-line">Download this build: <a href="data/feed-latest.csv" download>CSV</a> · <a href="data/feed-latest.json" download>JSON</a>.
       {len(items)} rule-classified items; every row links to its source.</p>
   <details class="followsec"><summary><span class="lnk">Topic library</span></summary>{active_strip}{topic_library}</details>
-</div></div>
-
-{coverage_view}
-
-<div id="view-analysis" class="view"><div class="col">
-  <p class="caveat">{html.escape(CAVEAT_LINE)} Shows where attention is moving, not the whole market.</p>
-  {first_build_note}
-  {analysis_page}
-</div></div>
-
-<div id="view-sources" class="view"><div class="col">
+</div>"""
+    analysis_body = (f'<div class="col"><p class="caveat">{html.escape(CAVEAT_LINE)} Shows where attention is moving, '
+                     f'not the whole market.</p>{first_build_note}{analysis_page}</div>')
+    methods_body = f"""<div class="col">
   {_perf_html}
   <h2 class="sec">How the monitor is built</h2>
   <ol class="steps">
@@ -6947,9 +7011,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <details class="faqi"><summary>Does it use AI to write or interpret the feed?</summary>No. No language model writes summaries, scores impact, or interprets any item. Classification, ranking, dating and every count come from transparent rules with no model, so the same inputs reproduce the same output.</details>
     <details class="faqi"><summary>A source I expected is missing — why?</summary>Coverage is deliberately curated for regulatory, clinical and reimbursement relevance, not volume, and medtech and pharma vendor press releases are excluded. Suggestions are welcome via the repository.</details>
   </div>
-</div></div>
-
-<div id="view-about" class="view"><div class="col">
+</div>"""
+    about_body = f"""<div class="col">
   <h2 class="sec nomt">What this is</h2>
   <p class="abt">{W1_WHAT}</p>
   <p class="abt">{ROLES_NOTE}</p>
@@ -6958,21 +7021,87 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <h2 class="sec">Who it’s for</h2>
   <p class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</p>
   <h2 class="sec">How it stays credible</h2>
-  <p class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <span class="lnk" data-goto="sources">Full methodology →</span></p>
+  <p class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <a class="lnk" href="methods.html">Full methodology →</a></p>
   <h2 class="sec">Contact &amp; source</h2>
   <p class="abt">Maintained by {html.escape(MAINTAINER)}.</p>
   <p class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. Representative examples are shown; the full source list and query strings are maintained privately. See <a href="coverage.html">source coverage</a> for depth per jurisdiction.</p>
-  <p class="cite">{html.escape(cite_as)}</p>
-</div></div>
+</div>"""
+    bodies = {"overview": overview or '<div class="dnote">The Briefing populates on the next build.</div>',
+              "feed": evidence_body, "analysis": analysis_body, "sources": methods_body, "about": about_body}
+    bodies = {k: number_figures(v) for k, v in bodies.items()}
+    # old single-page anchors (index.html#trust, #view-feed, ?topic=...) move to the page that now holds them
+    _index_ids = set(re.findall(r'\bid="([^"]+)"', bodies["overview"]))
+    old_anchors = {}
+    for tab, fn, _l in SITE_PAGES[1:]:
+        old_anchors.update({x: f"{fn}#{x}" for x in re.findall(r'\bid="([^"]+)"', bodies[tab])
+                            if x not in _index_ids})
+    for tab, fn, _l in SITE_PAGES[1:]:                     # a tab name opens the top of its page
+        old_anchors.update({a: fn for a in (tab, "view-" + tab)})
+    old_anchors.update({"evidence": "evidence.html", "methods": "methods.html", "coverage": "coverage.html"})
+    redirect_js = ("(function(){var M=" + json.dumps(old_anchors, sort_keys=True) + ";var s=location.search,"
+                   "h=decodeURIComponent(location.hash.slice(1));"
+                   "if(/[?&](topic|q|layer)=/.test(s)){location.replace('evidence.html'+s);return;}"
+                   "if(h&&M[h])location.replace(M[h]);})();")
+    _base = "https://asarmah123.github.io/ai-health-evidence-monitor/"
+    _title = "AI in Health \u2014 Clinical, Regulatory &amp; Market Access Evidence Monitor"
+    nav = lambda cur: "\n".join(
+        f'  <a class="tab{" on" if tab == cur else ""}" href="{fn}" data-tab="{tab}"'
+        + (' aria-current="page"' if tab == cur else "") + f'>{lbl}'
+        + (f' <span class="tabcount">({len(items)})</span>' if tab == "feed" else "") + '</a>'
+        for tab, fn, lbl in SITE_PAGES)
+    data_js = (f"const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};"
+               f"const BADGE={json.dumps(BADGE_LABEL)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
+               f"const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};"
+               "const whatOf=i=>{const m=i.materiality||'other';return (m==='other'&&OFFICIAL_ST.includes(i.stype))"
+               "?WHAT.other_official:(WHAT[m]||WHAT.other);};")
+    for tab, fn, lbl in SITE_PAGES:
+        title = _title if tab == "overview" else f"{lbl} \u2014 AI in Health Evidence Monitor"
+        url = _base + ("" if tab == "overview" else fn)
+        head_js = f"<script>{redirect_js}</script>\n" if tab == "overview" else ""
+        page_js = (data_js + JS if tab == "feed" else "") + COMMON_JS + FRESHNESS_JS
+        (DOCS / fn).write_text(f"""<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'">
+{head_js}<title>{title}</title>
+<meta name="description" content="{html.escape(meta_desc)}">
+<link rel="canonical" href="{url}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{html.escape(meta_desc)}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{_base}preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{_title}">
+<meta name="twitter:image" content="{_base}preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="AI in Health" href="feed.xml">
+<style>{CSS}</style>
+</head><body><div class="wrap">
+<a class="skip" href="#main">Skip to content</a>
+<header class="mh">
+<div class="mh-top">
+<h1 class="mh-word"><a href="index.html">AI in Health<span class="mh-dot" aria-hidden="true">\u00b7</span>Evidence Monitor</a></h1>
+<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}" data-shown="{html.escape(built)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {header_counts}</div>
+</div>
+<div class="mh-rule"></div>
+<nav class="tabs" aria-label="Sections">
+{nav(tab)}
+</nav>
+</header>
+
+<main id="main">
+<div id="view-{tab}" class="view on">{bodies[tab]}</div>
 </main>
 
 <footer class="pagefoot">
   <p class="cite">{html.escape(cite_as)}</p>
-  <p><span class="lnk" data-goto="sources">Methods</span><span class="fdot">&#160;·&#160;</span><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><span class="lnk" data-goto="sources" data-anchor="trust">Disclaimer</span></p>
-  <p><details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details></p>
+  <p><a href="methods.html">Methods</a><span class="fdot">&#160;·&#160;</span><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><a href="methods.html#trust">Disclaimer</a></p>
+  <details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details>
 </footer>
 </div>
-<script>const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};const BADGE={json.dumps(BADGE_LABEL)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};const whatOf=i=>{{const m=i.materiality||'other';return (m==='other'&&OFFICIAL_ST.includes(i.stype))?WHAT.other_official:(WHAT[m]||WHAT.other);}};{JS}{FRESHNESS_JS}</script>
+<script>{page_js}</script>
 </body></html>""", encoding="utf-8")
 
 
@@ -7784,7 +7913,7 @@ def main():
 
     _cov_rows, _cov_summary = write_coverage(cfg, health, history, now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                              now.strftime("%d %b %Y %H:%M UTC"))
-    home_html, analysis_extra = overview_html(items, cov_pub, o, history, take)
+    home_html, analysis_extra = overview_html(items, cov_pub, o, history, take, cov_summary=_cov_summary, health=health)
     render(items, cfg["hubs"], dead, now.strftime("%d %b %Y %H:%M UTC"),
            home_html, coverage_public_html(cov_pub), trends_html(items, history),
            health=health, o=o, history=history, show_coverage=have_cov,
@@ -7802,7 +7931,7 @@ def main():
     # It NEVER blocks publication — it writes a report + status the workflow emails on when issues show.
     try:
         import validate_build
-        _rendered = (DOCS / "index.html").read_text(encoding="utf-8") if (DOCS / "index.html").exists() else None
+        _rendered = read_rendered_pages()          # 2026-12-16: all five pages, in tab order
         _vmeta = {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "taxonomy_version": TAXONOMY_VERSION, "n_items": len(items),
                   "build_ts": now, "docs_dir": str(DOCS), "feed_log": _s, "coverage_rows": _cov_rows,
