@@ -2,6 +2,24 @@
 
 ## 2026-12-16
 
+- Visual refresh (display only; no classification, count, ranking or data changes):
+  - Self-hosted Source Serif 4 and Source Sans 3 (SIL Open Font License, licence files in `docs/fonts`); no
+    external requests. One burgundy accent, neutral greys, amber only for warnings. Light and dark mode (follows the
+    system setting); all text meets 4.5:1 contrast (tested).
+  - Tabs read Briefing · Evidence · Analysis · Methods · About (anchors unchanged). The header counts developments
+    and items, as the Key points do.
+  - Briefing: dateline and title, Key points from fixed count templates (each shown only when its condition holds),
+    Figure 1 (developments by domain, events), Latest developments, a side column and one caveat line. The footer
+    gives a cite-as line.
+  - Featured story: the highest-ranked item of the last 72 hours, else the latest formal or official-body item of
+    the last 7 days, else the highest-ranked of the last 7 days; older only when nothing else qualifies. Within each
+    step a primary or official-source item comes before a secondary report.
+  - Evidence: search, domain chips and filters (region, source type, design, materiality, date; more under "More
+    filters"); article-style entries with a neutral outlined label.
+  - Analysis: every panel is a numbered figure with a data note; build health and source status move here. Methods
+    opens with "How far to trust it" and lists the pipeline as numbered steps.
+  - The build history records the number of developments per build; Key points add "typical: about N" once seven
+    builds of that history exist.
 - Maturity labels (display only; stored values and CSV / JSON exports unchanged): the stored `Discovery` is shown
   as "Preprint / early research"; the stored default `Retrospective` of a study that names no design is shown as
   "Design not stated", and the Evidence Maturity filter offers it separately from studies that say retrospective.

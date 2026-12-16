@@ -2376,6 +2376,8 @@ def log_history(items, terms, token=None, health=None, o=None):
         "date": today,
         "taxonomy_version": TAXONOMY_VERSION,   # stamp the rules used, so a reset/filter is data-driven
         "total": len(items),
+        # 2026-12-16: developments (events) in this build, for the Key points "typical" comparison
+        "events_total": event_count(items),
         "layers": {l: sum(1 for i in items if i["layer"] == l) for l in LAYERS},
         # Leading word boundary (\bterm): counts the term and its natural suffixes
         # (agent→agents/agentic) but NOT embedded substrings (reagent), so ambiguous short
@@ -3191,11 +3193,7 @@ BADGE_OF_MATERIALITY = {"formal_regulatory_decision": "formal", "formal_hta_reco
                         "coverage_or_payment_change": "coverage", "proposed_decision": "proposal",
                         "adoption_procurement": "adoption", "new_evidence": "evidence",
                         "news_commentary": "news", "other": "other"}
-# (text, background, border): distinct hues, text contrast >= 4.5:1 on its background (tested); the label is always
-# written out, so colour is never the only cue
-BADGE_COLOURS = {"formal": ("#0b4a8b", "#e3effd", "#b9d3f3"), "proposal": ("#7a4b00", "#fdf3dc", "#efd59a"),
-                 "coverage": ("#11643a", "#e2f4ea", "#b5e0c7"), "adoption": ("#0d5961", "#dff3f4", "#a9d9dd"), "evidence": ("#4b2a8f", "#efe9fb", "#d6c9f2"),
-                 "news": ("#3d4550", "#eef0f3", "#d5dae1"), "other": ("#4f5661", "#ffffff", "#c9cfd6")}
+# 2026-12-16: badges are a neutral outline with the label written out (no colour coding; contrast tested via THEME)
 WHAT_THIS_IS = {
     "formal_regulatory_decision": "Formal determination published by the regulator. Check scope and intended use at "
                                   "the source.",
@@ -3234,11 +3232,6 @@ def what_this_is(i):
 def badge_html(i):
     k = badge_of(i)
     return f'<span class="bdg bdg-{k}">{html.escape(BADGE_LABEL[k])}</span>'
-
-
-def badge_css():
-    return ".bdg{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:10px;border:1px solid}" + "".join(
-        f".bdg-{k}{{color:{fg};background:{bg};border-color:{bd}}}" for k, (fg, bg, bd) in BADGE_COLOURS.items())
 
 
 _MAT_OPINION_ET = {"Commentary", "HTA perspective"}
@@ -4061,6 +4054,7 @@ def overview_stats(items):
         "countries": countries.most_common(), "macro": macro.most_common(),
         "bodies": bodies,
         "body_events": _body_role_counts(items, events=True),    # 2.73: what the body panels and lines count
+        "featured_pool": [i for i in items if i.get("is_primary", True)],   # 2026-12-16: featured candidates
     }
 
 
@@ -4107,7 +4101,90 @@ def _digest(o):
     return picks[:8]
 
 
-def select_featured(o):
+# 2026-12-16: the featured story prefers the highest-ranked item dated in the last 72 hours (today and the two days
+# before); else the most recent formal decision or official-body item of the last 7 days; else the highest-ranked
+# item of the last 7 days; only when nothing is that recent, the most recent formal / official item, else the
+# highest-ranked. Within every tier a primary or official-source item comes before a secondary report (news or
+# commentary, or a Google-News link); a secondary report is featured only when no primary item qualifies. Never
+# paywalled,
+# litigation, a reference guide, a roundup, a vendor horizon item, a news report of an official item or a drug
+# approval. The candidates are every primary report (o["featured_pool"]); without it, the digest picks.
+FEATURED_RECENT_DAYS, FEATURED_MAX_DAYS = 2, 7
+FEATURED_RULES = ("Top ranked, last 72 hours", "Latest formal or official-body update", "Top ranked, last 7 days",
+                  "Latest available")
+
+
+def _featurable(it):
+    t = it.get("title", "") or ""
+    blob = t + " " + (it.get("summary") or "")
+    if is_ai_vendor(it) or it.get("native_ref"):
+        return False
+    if _PAYWALL_RE.search(t) or _REFERENCE_GUIDE_RE.search(t) or _ROUNDUP_RE.search(t):
+        return False
+    if _LITIGATION_RE.search(blob.lower()):
+        return False
+    if _DRUG_APPROVAL_RE.search(blob) and not _AI_DEVICE_SCOPE_RE.search(blob):
+        return False
+    return True
+
+
+PRIMARY_SOURCE_TYPES = ("Regulator", "HTA / payer", "Journal / evidence", "Trial registry", "Preprint / research")
+
+
+def is_primary_source(it):
+    """A primary or official-source item: published by the body, journal, registry or preprint server itself (source
+    type), not trade press, news or other secondary reports, and not reached through Google News."""
+    return ((it.get("stype") or source_type(it)) in PRIMARY_SOURCE_TYPES
+            and "news.google.com" not in link_url(it))
+
+
+def featured_tiers(o, today=None):
+    """[(rule, [candidates in pick order])] in tier order, and {id(item): digest category}."""
+    hp = _digest(o)
+    pool = o.get("featured_pool")
+    cands = [it for it in (list(pool) if pool is not None else [it for _w, it in hp]) if _featurable(it)]
+    today = today or datetime.now(timezone.utc).date()
+
+    def age(it):
+        d = _pdate(it.get("date", ""))
+        return (today - d).days if d else None
+
+    def primary(it):        # 2: primary / official source; 1: secondary with an open link; 0: a Google-News redirect
+        return 2 if is_primary_source(it) else (0 if "news.google.com" in link_url(it) else 1)
+
+    def official(it):
+        return (_materiality_of(it) in FORMAL_DECISIONS
+                or (it.get("stype") or source_type(it)) in _MAT_OFFICIAL_ST)
+
+    def rank(it):           # the published ranking score (an item without a link or summary scores as such)
+        return rank_score({"url": "", "title": "", "summary": "", "source": "", **it})[0]
+
+    def by_rank(xs):
+        return sorted(xs, key=lambda it: (-primary(it), -rank(it)))
+
+    def by_recent(xs):
+        return sorted(xs, key=lambda it: (-primary(it), -(_pdate(it.get("date", "")) or datetime.min.date()).toordinal(),
+                                          -rank(it)))
+    recent = [it for it in cands if age(it) is not None and age(it) <= FEATURED_RECENT_DAYS]
+    week = [it for it in cands if age(it) is not None and age(it) <= FEATURED_MAX_DAYS]
+    tiers = [(FEATURED_RULES[0], by_rank(recent)),
+             (FEATURED_RULES[1], by_recent([it for it in week if official(it)])),
+             (FEATURED_RULES[2], by_rank(week)),
+             (FEATURED_RULES[3], by_recent([it for it in cands if official(it)]) + by_rank(cands))]
+    return tiers, {id(it): w for w, it in hp}
+
+
+def select_featured(o, today=None):
+    """Pick the featured story by rule (2026-12-16). Returns (why, item) or None; `why` is the item's digest category
+    where it has one, else the rule that picked it. Shared by the Home render and the build validator."""
+    tiers, cat = featured_tiers(o, today)
+    for rule, cands in tiers:
+        if cands:
+            return cat.get(id(cands[0]), rule), cands[0]
+    return None
+
+
+def _select_featured_digest(o):
     """Pick the single featured 'top story' by rule. Returns (why, item) or None.
     G3 (2026-12-08): an OPEN primary-source (non-Google-News link) candidate first; else an OPEN Google-News
     candidate; a paywalled item is never featured (None: the page shows its quiet-day state). Within each pool
@@ -4152,6 +4229,16 @@ WHY_TEXT = {
                          "reaches routine clinical use.",
     "Legal / litigation": "A legal or court case bearing on how AI is regulated, covered or used — an "
                           "emerging signal to watch, not a settled decision.",
+    # 2026-12-16: the featured-story rules (FEATURED_RULES); shown as "Why featured"
+    "Top ranked, last 72 hours": "The highest-ranked primary or official-source update dated in the last 72 "
+                                 "hours, by the published ranking rules; a secondary report only when none "
+                                 "qualifies.",
+    "Latest formal or official-body update": "The most recent formal decision or official-body update of the last "
+                                             "7 days, from a primary source where one qualifies.",
+    "Top ranked, last 7 days": "The highest-ranked primary or official-source update dated in the last 7 days; a "
+                               "secondary report only when none qualifies.",
+    "Latest available": "Nothing in the last 7 days qualified: the most recent formal or official-body item, else "
+                        "the highest-ranked, primary sources first.",
 }
 
 # Short, factual significance line per digest group — explains why the CATEGORY matters
@@ -4420,6 +4507,189 @@ _KIND = {"research": "Research", "clinical": "Clinical", "regulation": "Regulato
          "heor": "Health economics", "access": "Reimbursement", "industry": "Industry"}
 
 
+# ---- 2026-12-16 visual refresh: numbered figures, key points, article-style entries -------------------------------
+DESIGN_CAPTION_SHORT = "Study design as stated in the title and metadata."
+FIG_NUM = "\u00a7"          # placeholder, numbered per page view by number_figures()
+DECISION_LAYERS = ("regulation", "heor", "access")      # decision-related domains: burgundy bars
+# Figure 5 column headers (short, so the table fits the main column)
+DECISION_COUNT_SHORT = {"formal_regulatory_decision": "Regulatory decisions", "formal_hta_recommendation":
+                        "HTA recommend\u00adations", "coverage_or_payment_change": "Coverage / payment changes",
+                        "proposed_decision": "Proposals / consult\u00adations",
+                        "adoption_procurement": "Adoption / procure\u00adment"}
+FIG_LAYER_LABEL = {"research": "Research", "clinical": "Clinical evidence", "regulation": "Regulatory",
+                   "heor": "HEOR & HTA", "access": "Market access", "industry": "Industry & investment"}
+HEADER_COUNTS = "{e} developments ({n} items)"     # masthead; the same counts as the first Key point
+CAVEAT_LINE = "Automated, rule-based classification from titles and metadata \u2014 not an appraisal of evidence quality."
+EVENTS_NOTE = ("Events: reports of the same development are grouped and counted once. Rule-based classification "
+               "from titles and metadata; not an appraisal of evidence quality.")
+BODY_PANEL_NOTE = ("Events, with the number of items in small text where several reports describe one development. "
+                   "A body is attributed by rule from the source and the title.")
+CITE_AS = "Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build {date}, taxonomy {version}."
+MAINTAINER = "Archita Sarmah, PhD"
+DATELINE = "Daily briefing \u00b7 {weekday} {date}"
+BRIEFING_TITLE = "How AI in healthcare moved from evidence to decisions today"
+# Key points: fixed count templates only, each shown only when its condition holds (no interpretation, no causal or
+# evaluative words). (singular, plural) where the count decides the verb.
+KEY_POINT_TEMPLATES = {
+    "developments": ("{e} development was detected across monitored sources{typical}.",
+                     "{e} developments were detected across monitored sources{typical}."),
+    "typical": " (typical: about {t})",
+    "clinical": ("{c} was a clinical study.", "{c} were clinical studies."),
+    "clinical_design": ("{c} was a clinical study; {d} of these did not state a study design.",
+                        "{c} were clinical studies; {d} of these did not state a study design."),
+    "payment": ("{p} item was a formal coverage or payment change", "{p} items were formal coverage or payment changes"),
+    "payment_none": "no formal coverage or payment changes were detected",
+    "formal": "{parts} {were} detected",
+    "formal_none": "no {parts} were detected",
+    "regulatory": ("{r} formal regulatory decision", "{r} formal regulatory decisions"),
+    "hta": ("{h} HTA recommendation", "{h} HTA recommendations"),
+    "cluster": "One {body}{kind} accounted for {k} of the day\u2019s regulatory reports.",
+}
+KEY_POINT_CLUSTER_MIN = 3
+KEY_POINT_TYPICAL_MIN, KEY_POINT_TYPICAL_WINDOW = 7, 28   # "typical" needs 7+ earlier builds with an events total
+_CLUSTER_KIND = {"proposed_decision": "consultation", "formal_regulatory_decision": "decision",
+                 "formal_hta_recommendation": "recommendation", "coverage_or_payment_change": "coverage or payment change"}
+
+
+def _pl(n, pair):
+    return pair[0] if n == 1 else pair[1]
+
+
+def _cap1(t):
+    return t[:1].upper() + t[1:]
+
+
+def _item_body(i):
+    """The first monitored body named by an item's source or title (the body-panel attribution rule), or ''."""
+    src = i.get("source", "")
+    text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
+    for b in BODY_ROLE:
+        if (b in src) or (b in SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text)):
+            return b
+    return ""
+
+
+def key_points(items, o, history=None):
+    """3-4 Key points from the fixed templates (KEY_POINT_TEMPLATES); plain text, each only when its condition holds."""
+    T = KEY_POINT_TEMPLATES
+    out = []
+    n, e = len(items), o.get("events_total", len(items))
+    # "typical" compares events with events: shown only once the history carries an events total per build
+    prior = [h["events_total"] for h in (history or [])[:-1]
+             if isinstance(h.get("events_total"), int) and not isinstance(h.get("events_total"), bool)]
+    prior = prior[-KEY_POINT_TYPICAL_WINDOW:]
+    typical = (T["typical"].format(t=f"{sum(prior) / len(prior):.0f}") if len(prior) >= KEY_POINT_TYPICAL_MIN
+               else "")
+    out.append(_pl(e, T["developments"]).format(e=e, typical=typical))
+    c = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
+    if c:
+        d = dict(clinical_design_breakdown(items)).get(DESIGN_NOT_STATED, 0)
+        out.append(_pl(c, T["clinical_design"] if d else T["clinical"]).format(c=c, d=d))
+    mc = o.get("materiality") or {}
+    p, r, h = (mc.get("coverage_or_payment_change", 0), mc.get("formal_regulatory_decision", 0),
+               mc.get("formal_hta_recommendation", 0))
+    first = _pl(p, T["payment"]).format(p=p) if p else T["payment_none"]
+    det = [_pl(r, T["regulatory"]).format(r=r)] if r else []
+    det += [_pl(h, T["hta"]).format(h=h)] if h else []
+    none = ([] if r else ["formal regulatory decisions"]) + ([] if h else ["HTA recommendations"])
+    second = []
+    if det:
+        second.append(T["formal"].format(parts=" and ".join(det), were="was" if (len(det) == 1 and (r or h) == 1) else "were"))
+    if none:
+        second.append(T["formal_none"].format(parts=" or ".join(none)))
+    out.append(_cap1(first + "; " + "; ".join(second) + "."))
+    reg = [i for i in items if i.get("layer") == "regulation"]
+    groups = {}
+    for i in reg:
+        groups.setdefault(i.get("cluster_id") or ("ev-" + str(i.get("id", ""))), []).append(i)
+    if groups:
+        big = max(groups.values(), key=len)
+        if len(big) >= KEY_POINT_CLUSTER_MIN:
+            lead = next((i for i in big if i.get("is_primary", True)), big[0])
+            body = _item_body(lead)
+            kind = _CLUSTER_KIND.get(_materiality_of(lead), "development")
+            out.append(T["cluster"].format(body=(body + " ") if body else "", kind=kind, k=len(big)))
+    return out[:4]
+
+
+def figure_html(title, body, note="", sub="", fid="", num=None):
+    """A numbered figure: 'Figure n. Title', an optional subtitle, the body, and a 'Data note.' line."""
+    n = FIG_NUM if num is None else str(num)
+    return (f'<figure class="fig"{f" id={chr(34)}{fid}{chr(34)}" if fid else ""}>'
+            f'<figcaption class="fig-t"><span class="fig-n">Figure {n}.</span> {title}</figcaption>'
+            + (f'<div class="fig-s">{sub}</div>' if sub else "") + body
+            + (f'<p class="fig-note"><b>Data note.</b> {note}</p>' if note else "") + '</figure>')
+
+
+def number_figures(fragment, start=1):
+    """Number the figure placeholders of one page view in order: Figure 1, Figure 2, ..."""
+    k = [start - 1]
+
+    def _n(_m):
+        k[0] += 1
+        return f"Figure {k[0]}."
+    return re.sub("Figure " + FIG_NUM + r"\.", _n, fragment)
+
+
+def domain_bars_html(o, show_items=False, extra=None):
+    """Developments by domain, grouped by the three dimensions plus market context; events, not items."""
+    ev, it = o.get("layer_events") or {}, o["layers"]
+    vals = {k: ev.get(k, it.get(k, 0)) for k in LAYERS}
+    peak = max(vals.values() or [1]) or 1
+    out = ""
+    for name, _hint, ks in DIMENSIONS:
+        out += f'<div class="fig-grp">{html.escape(name)}</div>'
+        for k in ks:
+            e, n = vals[k], it.get(k, 0)
+            small = f'<small>{n} items</small>' if (show_items and e != n) else ""
+            if (extra or {}).get(k):
+                small += f'<small class="hb-d">{extra[k]}</small>'
+            out += (f'<button class="hb" type="button" data-goto="feed" data-layer="{k}" '
+                    f'data-label="{html.escape(LAYER_NAV[k][0])}" data-desc="{html.escape(LAYER_NAV[k][1])}">'
+                    f'<span class="hb-l">{html.escape(FIG_LAYER_LABEL[k])}</span>'
+                    f'<span class="hb-t"><span class="hb-f{" dec" if k in DECISION_LAYERS else ""}" '
+                    f'style="width:{e / peak * 100:.1f}%"></span></span>'
+                    f'<span class="hb-v" data-events="{e}">{e}{small}</span></button>')
+    return f'<div class="hbars" role="group" aria-label="Developments by domain">{out}</div>'
+
+
+DESIGN_SHADES = ("var(--ds-0)", "var(--ds-1)", "var(--ds-2)", "var(--ds-3)", "var(--ds-4)")
+
+
+def design_colour(label, idx):
+    if label == DESIGN_NOT_STATED:
+        return "var(--ds-ns)"
+    if label == "Unknown":
+        return "var(--ds-unk)"
+    return DESIGN_SHADES[idx % len(DESIGN_SHADES)]
+
+
+_DOT = " \u00b7 "
+
+
+def entry_html(e, lead=False, why=None):
+    """One article-style entry: outlined label, serif title, source · jurisdiction · date, the 'what this is' line."""
+    i = e["lead"]
+    jur = country_of(i) or ""
+    meta = [html.escape(e["publisher"])] + ([html.escape(jur)] if jur else []) + [html.escape(e["date"] or "date unknown")]
+    if e["group"]:
+        meta.append(f'{len(e["items"])} items')
+    also = e.get("also") or []
+    also_t = (f' \u00b7 <span class="also-n" title="{html.escape(", ".join(also))}">also reported by {len(also)}</span>'
+              if also else "")
+    href = safe_url(e["url"]) if e["group"] else safe_url(link_url(i))
+    term = f' class="tbgroup" data-term="{html.escape(e["term"])}"' if e["group"] else ""
+    why_html = ""
+    if why:
+        _lbl = "Why featured" if why in FEATURED_RULES else "Why it matters"
+        why_html = f'<p class="art-why"><b>{_lbl}:</b> {html.escape(WHY_TEXT.get(why, why))}</p>'
+    return (f'<article class="art{" lead" if lead else ""}"><div class="art-k">{badge_html(i)}'
+            + ('<span class="art-flag">Featured</span>' if lead else "") + '</div>'
+            f'<h3 class="art-t"><a href="{href}"{term} target="_blank" rel="noopener">{html.escape(e["title"])}</a></h3>'
+            f'<div class="art-m">{_DOT.join(meta)}{_via_gnews_html(i) if not e["group"] else ""}{also_t}</div>'
+            f'<p class="art-w">{html.escape(what_this_is(i))}</p>{why_html}</article>')
+
+
 def overview_html(items, cov_pub, o, history=None, take=""):
     # ---- pipeline pulse: one cell per category, mirrors the Feed tabs
     prior = (history or [])[:-1]
@@ -4461,9 +4731,9 @@ def overview_html(items, cov_pub, o, history=None, take=""):
             if cur < v: run_lo += 1
             else: break
         if run_hi >= 5:
-            return f'<div class="jnote">highest in {run_hi + 1} builds</div>'
+            return f'<span class="jnote">highest in {run_hi + 1} builds</span>'
         if run_lo >= 5:
-            return f'<div class="jnote">lowest in {run_lo + 1} builds</div>'
+            return f'<span class="jnote">lowest in {run_lo + 1} builds</span>'
         return ""
     def _evn(k):
         """2.72: '12 events (17 items)' where several items report one development, else the item count."""
@@ -4497,9 +4767,13 @@ def overview_html(items, cov_pub, o, history=None, take=""):
 
     # ---- formal decisions (authorisation, coverage), then leading indicators
     def render_tiles(rows):
-        return "".join(
-            f'<div class="tile"><div class="tl">{t}</div><div class="tv">{v}</div>'
-            f'<div class="ts">{sub if "&" in sub else html.escape(sub)}</div></div>' for t, v, sub in rows)
+        out = ""
+        for r in rows:                      # (title, value, note[, subtitle])
+            t, v, sub = r[0], r[1], r[2]
+            st = f'<div class="tsub">{html.escape(r[3])}</div>' if len(r) > 3 else ""
+            out += (f'<div class="tile"><div class="tl">{t}</div><div class="tv">{v}</div>{st}'
+                    f'<div class="ts">{sub if "&" in sub else html.escape(sub)}</div></div>')
+        return out
     _mc = o.get("materiality") or {}
     _GATE_SUB = {"formal_regulatory_decision": "Authorisations and other formal determinations published by a "
                                                "regulator. FDA device lists publish with a lag.",
@@ -4508,11 +4782,20 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                                                "health system."}
     gate_tiles = [(lbl, _mc.get(k, 0), _GATE_SUB[k]) for k, lbl in DECISION_COUNTS if k in FORMAL_DECISIONS]
     _da = o.get("decision_activity") or {}
+    def _act(k):            # events, with the item count as small secondary text where it differs
+        n, e = o["layers"].get(k, 0), (o.get("layer_events") or {}).get(k, o["layers"].get(k, 0))
+        return f'{e}<span class="tpi">{n} items</span>' if e != n else f"{n}"
+
+    def _dcell(k, mk):      # 2026-12-16: only a non-zero formal-decision count is highlighted
+        v = _da[k][1].get(mk, 0)
+        return f'<td class="fd">{v}</td>' if (mk in FORMAL_DECISIONS and v) else f"<td>{v}</td>"
     decision_table = (
-        '<div class="dtabw"><table class="dtab"><thead><tr><th></th><th>Activity</th>'
-        + "".join(f'<th>{html.escape(lbl)}</th>' for _k, lbl in DECISION_COUNTS) + '</tr></thead><tbody>'
-        + "".join(f'<tr><th>{html.escape(LAYER_NAV[k][0])}</th><td>{_evn(k)}</td>'
-                  + "".join(f'<td>{_da[k][1].get(mk, 0)}</td>' for mk, _l in DECISION_COUNTS) + '</tr>'
+        '<div class="dtabw"><table class="dtab dtab-fit"><thead><tr><th scope="col">Domain</th>'
+        '<th scope="col">Activity</th>'
+        + "".join(f'<th scope="col">{html.escape(DECISION_COUNT_SHORT.get(_k, lbl))}</th>' for _k, lbl in DECISION_COUNTS)
+        + '</tr></thead><tbody>'
+        + "".join(f'<tr><th scope="row">{html.escape(FIG_LAYER_LABEL[k])}</th><td>{_act(k)}</td>'
+                  + "".join(_dcell(k, mk) for mk, _l in DECISION_COUNTS) + '</tr>'
                   for k in DECISION_STAGES if k in _da)
         + '</tbody></table></div>')
     if not o["trials"]:
@@ -4522,8 +4805,8 @@ def overview_html(items, cov_pub, o, history=None, take=""):
     else:
         _trial_sub = f"{len(o['econ'])} of {len(o['trials'])} AI trials in this build included an economic endpoint."
     ind_tiles = [
-        (f"Registered AI trials with an economic endpoint: {len(o['econ'])} of {len(o['trials'])} registered AI "
-         f"trials in this build", len(o["econ"]), "A registered endpoint is not a published economic evaluation."),
+        ("Economic-endpoint trials", len(o["econ"]), "A registered endpoint is not a published economic evaluation.",
+         f"{len(o['econ'])} of {len(o['trials'])} registered AI trials in this build"),
         ("HTA &amp; value evidence", len(o["papers"]),
          "HTA, health-economic and value-assessment items in this build." if o["papers"]
          else "No HTA or value evidence in this build."),
@@ -4563,21 +4846,21 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                   'regulatory actions today. A quiet day.</div></details>')
 
     # --- shared bar-panel builder ---
-    def bar_panel(title, sub, rows, empty, color="#9c2c2c", items_of=None):
-        subhtml = f'<div class="psub">{sub}</div>' if sub else ""
+    def bar_panel(title, sub, rows, empty, color="", items_of=None, dec=False, note=""):
+        # 2026-12-16: a numbered figure; events with "N items" as small secondary text (no wrapping)
         if rows:
             head = title + (f" (top 6 of {len(rows)})" if len(rows) > 6 else "")
             peak = rows[0][1] or 1
 
-            def _val(lbl, n):          # 2.73: events, with the item count in brackets where it differs
+            def _val(lbl, n):          # 2.73: events, with the item count where it differs
                 k = (items_of or {}).get(lbl, n)
-                return f'{n} <span class="tpi">({k} items)</span>' if k != n else f"{n}"
+                return f'{n}<span class="tpi">{k} items</span>' if k != n else f"{n}"
             bars = "".join(
                 f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
-                f'<div class="tb"><div class="tf" style="width:{n/peak*100:.0f}%;background:{color}"></div></div>'
-                f'<div class="tp" style="color:{color}">{_val(lbl, n)}</div></div>' for lbl, n in rows[:6])
-            return f'<div class="panel"><div class="ph">{head}</div>{subhtml}{bars}</div>'
-        return f'<div class="panel"><div class="ph">{title}</div><div class="psub">{empty}</div></div>'
+                f'<div class="tb"><div class="tf{" dec" if dec else ""}" style="width:{n/peak*100:.0f}%"></div></div>'
+                f'<div class="tp">{_val(lbl, n)}</div></div>' for lbl, n in rows[:6])
+            return f'<div class="panel">{figure_html(head, bars, note=note, sub=sub)}</div>'
+        return f'<div class="panel">{figure_html(title, f"<p class=psub>{empty}</p>", note=note, sub=sub)}</div>'
 
     bodies = o.get("bodies", {})
     body_ev = o.get("body_events") or bodies          # 2.73: panels count events (items in brackets)
@@ -4591,25 +4874,25 @@ def overview_html(items, cov_pub, o, history=None, take=""):
         peak = rows[0][1] or 1
         return "".join(
             f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
-            f'<div class="tb"><div class="tf" style="width:{n/peak*100:.0f}%;background:{GEO_C}"></div></div>'
-            f'<div class="tp" style="color:{GEO_C}">{n}</div></div>' for lbl, n in rows[:6])
+            f'<div class="tb"><div class="tf" style="width:{n/peak*100:.0f}%"></div></div>'
+            f'<div class="tp">{n}</div></div>' for lbl, n in rows[:6])
     _nc = len(o.get("countries", []))
     _clabel = f"By country (top 6 of {_nc})" if _nc > 6 else "By country"
-    geo_panel = (f'<div class="panel"><div class="ph">Geography</div>'
-                 '<div class="psub">Detected activity in monitored sources, not the level of AI development or adoption.</div>'
-                 f'<div class="subh">By region</div>{geo_rows(o.get("macro", []))}'
-                 f'<div class="subh" style="margin-top:9px">{_clabel}</div>{geo_rows(o.get("countries", []))}</div>')
+    geo_panel = ('<div class="panel">' + figure_html(
+        "Geography", f'<div class="subh">By region</div>{geo_rows(o.get("macro", []))}'
+                     f'<div class="subh">{_clabel}</div>{geo_rows(o.get("countries", []))}',
+        note="Detected activity in monitored sources, not the level of AI development or adoption.") + '</div>')
     regulators_panel = bar_panel("Regulators", "", _ev_rows("regulator"), "No regulator activity today.",
-                                 color="#2f6f9f", items_of=dict(bodies.get("regulator", [])))
+                                 items_of=dict(bodies.get("regulator", [])), note=BODY_PANEL_NOTE)
     hta_panel = bar_panel("HTA bodies", "", _ev_rows("hta"), "No HTA body activity today.",
-                          color="#1f8a70", items_of=dict(bodies.get("hta", [])))
+                          items_of=dict(bodies.get("hta", [])), note=BODY_PANEL_NOTE)
     payers_panel = bar_panel("Payers &amp; health systems", "", _ev_rows("payer"),
-                             "No payer or health-system activity today.", color="#6a5fa0",
-                             items_of=dict(bodies.get("payer", [])))
-    clinfocus = bar_panel("Clinical areas", "",
-                          o.get("focus", []), "No specialty clearly identified today.", color="#9c2c44")
-    pathway = bar_panel("Coverage &amp; payment pathways", "",
-                        o.get("pathways", []), "None mentioned today.", color="#b0842b")
+                             "No payer or health-system activity today.",
+                             items_of=dict(bodies.get("payer", [])), note=BODY_PANEL_NOTE)
+    clinfocus = bar_panel("Clinical areas", "", o.get("focus", []), "No specialty clearly identified today.",
+                          note="Items by specialty matched in titles and metadata; an item can match more than one.")
+    pathway = bar_panel("Coverage &amp; payment pathways", "", o.get("pathways", []), "None mentioned today.",
+                        note="Items by coverage or payment pathway matched in titles and metadata.")
 
     # compact coverage summary (full detail lives on the Coverage tab)
     cov_mini = coverage_mini_html(cov_pub)
@@ -4768,62 +5051,95 @@ def overview_html(items, cov_pub, o, history=None, take=""):
                 f'<button class="tchip" data-term="{html.escape(_t)}">'
                 f'{html.escape(TERM_DISPLAY.get(_t, _t))}<span class="tchip-n">{_trend_counts_txt(_now, _avg, _pct)}</span></button>'
                 for _pct, _t, _now, _avg in _mv[:6])
-            trending = ('<div class="sec">Trending topics</div>'
-                        f'<div class="seccap">Terms with the largest increase vs their 28-day baseline (ranked only with '
-                        f'{TREND_MIN_NOW}+ mentions in this build and a baseline of {TREND_MIN_BASE:.0f}+). Select one to see the updates behind it.</div>'
-                        + (f'<div class="tchips">{_chips}</div>' if _mv else "") + _low_counts_html(_low))
+            trending = figure_html(
+                "Trending topics", (f'<div class="tchips">{_chips}</div>' if _mv else "") + _low_counts_html(_low),
+                sub="mentions in this build vs the 28-day baseline: absolute, baseline, change",
+                note=f'Terms with the largest increase vs their 28-day baseline, ranked only with {TREND_MIN_NOW}+ '
+                     f'mentions in this build and a baseline of {TREND_MIN_BASE:.0f}+ per build. Select one to see '
+                     'the updates behind it.')
 
-    popular = popular_topics_html(items)
-    # 2026-12-16: Clinical evidence by study design (the existing maturity facet), counted by event
-    _dsg = clinical_design_breakdown(items)
-    if _dsg:
-        design_panel = ('<div class="subh" style="margin-top:12px">Clinical evidence by study design '
-                        f'<span class="subh-n">{sum(n for _l, n in _dsg)} clinical evidence events</span></div>'
-                        '<div class="dsg">' + "".join(
-                            f'<span class="dsg-c"><span class="dsg-l">{html.escape(l)}</span><span class="dsg-n">{n}</span></span>'
-                            for l, n in _dsg) + '</div>'
-                        f'<div class="seccap">{html.escape(DESIGN_CAPTION)}'
-                        + (f' {html.escape(DESIGN_NOT_STATED_NOTE)}' if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else "")
-                        + '</div>')
-        design_line = ('<div class="dnote cnote">Clinical evidence by study design: '
-                       + " · ".join(f"{n} {html.escape(l.lower())}" for l, n in _dsg)
-                       + f'. {html.escape(DESIGN_CAPTION)} <span class="lnk" data-goto="analysis">See Analysis →</span></div>')
+    # ---- 2026-12-16 visual refresh: the Briefing (Home) and the numbered Analysis figures ----
+    _now = datetime.now(timezone.utc)
+    _date_long = f"{_now.day} {_now:%B %Y}"
+    kp_html = ('<section class="kp" aria-label="Key points"><div class="kp-h">Key points</div><ul>'
+               + "".join(f"<li>{html.escape(t)}</li>" for t in key_points(items, o, history)) + '</ul></section>')
+    fig1 = figure_html(f"Developments by domain, {_date_long}", domain_bars_html(o), note=EVENTS_NOTE, num=1)
+    # latest developments: the featured story first, then the ranked top updates (one entry per source document)
+    _feat = select_featured(o)
+    _ents, _fkey = [], None
+    if _feat:
+        _why, _hi = _feat
+        _ents.append(entry_html(featured_entry(items, _hi), lead=True, why=_why))
+        _fkey = doc_key(_hi)
     else:
-        design_panel = design_line = ""
-    home = f'''<div class="sec nomt">Today’s Brief</div>
-<div class="homedisc">Automated aggregation from public sources using transparent rules. For research only. <span class="lnk" data-goto="sources">Methodology</span></div>
-{metrics}
-{design_line}
-<div class="briefing">
-{topstory}
-{hero}
-</div>
-<div class="jstrip-h">Today’s activity by domain <span class="jstrip-sep">·</span> <span class="lnk" data-goto="analysis">See Analysis →</span></div>
-{journey_strip}
-<div class="dnote cnote">{W3_JOURNEY} {W3_NOTE}</div>
-<div class="dnote cnote">{CLASSIFICATION_NOTE}</div>
-{top_updates}
-{trending}
-{popular}
-{cov_mini}
-<div class="homecta">{cta}</div>'''
-    analysis = f'''<div class="sec nomt">Current evidence landscape</div>
-<div class="seccap">Where activity concentrates in the current build — by evidence and decision domain, region, regulator, specialty and coverage route.</div>
-<div class="dnote cnote">{CLASSIFICATION_NOTE}</div>
-{journey_html}
-<div class="dnote cnote">{W3_JOURNEY} {W3_NOTE} {html.escape(HEOR_PLACEMENT_NOTE)}</div>
-<div class="panels" style="margin-top:10px">{geo_panel}{regulators_panel}</div>
-<div class="panels" style="margin-top:8px">{hta_panel}{payers_panel}</div>
-<div class="panels" style="margin-top:8px">{clinfocus}{pathway}</div>
-{design_panel}
-<div class="sec">Evidence to decisions</div>
-<div class="seccap">From evidence to adoption — early signals, then formal decisions where they apply.</div>
-<div class="subh">Early signals <span class="subh-n">Economic-endpoint trials and HTA studies</span></div>
-<div class="tiles g2">{ind_html}</div>
-<div class="subh" style="margin-top:12px">{W2_TITLE} <span class="subh-n">{W2_NOTE}</span></div>
-<div class="tiles g3">{gate_html}</div>
-<div class="subh" style="margin-top:12px">Decision-related activity <span class="subh-n">items by stage, then what they report</span></div>
-{decision_table}'''
+        _ents.append('<article class="art lead"><div class="art-k"><span class="art-flag">Featured</span></div>'
+                     '<p class="quietday">A quiet day</p><p class="art-w">No new device authorisations, '
+                     'economic-endpoint trials, or major-regulator actions in this build.</p></article>')
+    for e in select_top_updates(items):
+        if _fkey is None or doc_key(e["lead"]) != _fkey:
+            _ents.append(entry_html(e))
+    latest = ('<h2 class="sec">Latest developments</h2>'
+              '<p class="ld-cap">Ranked automatically by transparent rule. <span class="lnk" data-goto="sources" '
+              'data-anchor="ranking">How ranking works</span></p>' + "".join(_ents))
+    _acc = fresh_accuracy_line() or "Not yet measured."
+    side = ('<aside class="side" aria-label="About this briefing">'
+            f'<section><h2 class="side-h">About this briefing</h2><p>{html.escape(W5_SHORT)}</p></section>'
+            f'<section><h2 class="side-h">Reliability</h2><p>{html.escape(_acc)} '
+            '<span class="lnk" data-goto="sources" data-anchor="trust-how">Methods \u2192</span></p></section>'
+            f'<section><h2 class="side-h">Maintained by</h2><p>{html.escape(MAINTAINER)}</p></section>'
+            '<section><h2 class="side-h">Data</h2><p><a href="data/feed-latest.csv" download>CSV</a> \u00b7 '
+            '<a href="data/feed-latest.json" download>JSON</a> \u00b7 <a href="feed.xml">RSS</a> \u00b7 '
+            '<a href="coverage.html">Source coverage</a></p></section></aside>')
+    home = ('<div class="bgrid"><div class="bmain">'
+            f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long))}</p>'
+            f'<h2 class="btitle">{html.escape(BRIEFING_TITLE)}</h2>'
+            f'<p class="caveat">{html.escape(CAVEAT_LINE)}</p>'
+            f'{kp_html}{fig1}{latest}</div>{side}</div>')
+
+    # Analysis: every panel a numbered figure with a data note
+    _dsg = clinical_design_breakdown(items)
+    design_fig = ""
+    if _dsg:
+        _dt = sum(n for _l, n in _dsg) or 1
+        _seg = "".join(f'<span style="width:{n / _dt * 100:.2f}%;background:{design_colour(l, k)}" '
+                       f'title="{html.escape(l)}: {n}"></span>' for k, (l, n) in enumerate(_dsg))
+        _leg = "".join(f'<span class="dsg-c"><i style="background:{design_colour(l, k)}"></i>'
+                       f'<span class="dsg-l">{html.escape(l)}</span><span class="dsg-n">{n}</span></span>'
+                       for k, (l, n) in enumerate(_dsg))
+        design_fig = figure_html(
+            "Clinical evidence by study design",
+            f'<div class="dstack" role="img" aria-label="Clinical evidence events by study design">{_seg}</div>'
+            f'<div class="dsg">{_leg}</div>',
+            sub=f"{sum(n for _l, n in _dsg)} clinical evidence events",
+            note=html.escape(DESIGN_CAPTION_SHORT) + (f' {html.escape(DESIGN_NOT_STATED_NOTE)}'
+                                                if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else ""))
+    analysis = (
+        '<h2 class="sec nomt">Current evidence landscape</h2>'
+        f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current build — by evidence and '
+        'decision domain, region, regulator, specialty and coverage route.</p>'
+        + figure_html("Developments by domain, by dimension",
+                      domain_bars_html(o, show_items=True, extra={k: pdelta(k) + _rarity(k) for k in LAYERS}),
+                      note="Events: reports of the same development are grouped and counted once. "
+                           + html.escape(HEOR_PLACEMENT_NOTE))
+        + (f'<h2 class="sec">Compared with recent builds</h2><ul class="principles cmp">'
+           + "".join(f"<li>{x}</li>" for x in hero_lines) + '</ul>' if hero_lines else "")
+        + design_fig
+        + '<h2 class="sec">Evidence to decisions</h2>'
+          '<p class="seccap">From evidence to adoption — early signals, then formal decisions where they apply.</p>'
+        + figure_html("Early signals", f'<div class="tiles g2">{ind_html}</div>',
+                      sub="Economic-endpoint trials and HTA studies",
+                      note="Registered AI trials in the Clinical evidence domain, and HTA, health-economic and "
+                           "value-assessment items, in this build.")
+        + figure_html(W2_TITLE, f'<div class="tiles">{gate_html}</div>', sub=W2_NOTE,
+                      note="Items by what they report (materiality), read at the body\u2019s own channel.")
+        + figure_html("Decision-related activity", decision_table, sub="items by stage, then what they report",
+                      note="Activity counts events, with items in small text where they differ; the other columns "
+                           "count items by what they report. Non-zero formal-decision counts are highlighted.")
+        + '<h2 class="sec">Geography, bodies and specialties</h2>'
+        + f'<div class="panels">{geo_panel}{regulators_panel}</div>'
+        + f'<div class="panels">{hta_panel}{payers_panel}</div>'
+        + f'<div class="panels">{clinfocus}{pathway}</div>'
+        )
     return home, analysis
 
 
@@ -4934,11 +5250,13 @@ def trends_html(items, history):
                      f'<div class="tb"><div class="tf{"" if up else " down"}" style="width:{min(abs(pct) / peak * 100, 100):.0f}%"></div></div>'
                      f'<div class="tp{"" if up else " dim"}">{"+" if up else ""}{pct:.0f}%</div>'
                      f'<div class="tcount">{now} vs baseline {avg:.1f}</div></div>')
-        rest = f'<div class="panel" style="margin-top:10px">{bars}</div>' if bars else ""
-        trending = ('<div class="sec">Trending topics</div>'
-                    f'<div class="seccap">Terms with the largest increase vs their 28-day baseline, ranked only with '
-                    f'{TREND_MIN_NOW}+ mentions in this build and a baseline of {TREND_MIN_BASE:.0f}+ per build.</div>'
-                    f'{highlight}{rest}{_low_counts_html(low)}')
+        rest = f'<div class="panel">{bars}</div>' if bars else ""
+        trending = ('<h2 class="sec">Trends</h2>'
+                    + figure_html("Trending topics", f'{highlight}{rest}{_low_counts_html(low)}',
+                                  sub="mentions in this build vs the 28-day baseline: change, absolute, baseline",
+                                  note=f'Terms with the largest increase vs their 28-day baseline, ranked only with '
+                                       f'{TREND_MIN_NOW}+ mentions in this build and a baseline of '
+                                       f'{TREND_MIN_BASE:.0f}+ per build.'))
     elif len(prior) >= 3:
         trending = ('<div class="sec">Trending topics</div>'
                     '<div class="seccap">No term meets the ranking floor in this build '
@@ -4952,374 +5270,328 @@ def trends_html(items, history):
 
 
 # ------------------------------------------------------------------- render
-CSS = """
-:root{color-scheme:light;--line:#e8e8e8;--mute:#767676;--ink:#1a1a1a;--accent:#9c2c2c}
+# 2026-12-16 (visual refresh): self-hosted fonts (SIL Open Font License; licence files ship next to them in
+# docs/fonts). Source Serif 4 for headings, item and figure titles; Source Sans 3 for UI, body and tables. No external
+# requests: the files are copied from assets/fonts into docs/fonts by write_fonts().
+FONT_FILES = ("SourceSerif4-Regular.ttf.woff2", "SourceSerif4-Semibold.ttf.woff2", "SourceSans3VF-Upright.ttf.woff2")
+FONT_LICENCES = ("SourceSerif4-OFL.md", "SourceSans3-OFL.md")
+FONT_FACE_CSS = (
+    '@font-face{font-family:"Source Serif 4";src:url(fonts/SourceSerif4-Regular.ttf.woff2) format("woff2");'
+    'font-weight:400;font-style:normal;font-display:swap}'
+    '@font-face{font-family:"Source Serif 4";src:url(fonts/SourceSerif4-Semibold.ttf.woff2) format("woff2");'
+    'font-weight:600;font-style:normal;font-display:swap}'
+    '@font-face{font-family:"Source Sans 3";src:url(fonts/SourceSans3VF-Upright.ttf.woff2) format("woff2");'
+    'font-weight:200 900;font-style:normal;font-display:swap}')
+# The colour tokens (light, dark): one burgundy accent; amber only for warnings. validate / tests check contrast.
+THEME = {"light": {"bg": "#ffffff", "bg-soft": "#f6f5f2", "ink": "#1c1b1a", "ink-2": "#3a3836", "mute": "#5d5a56",
+                   "faint": "#6a6763", "accent": "#8E2A2A", "warn-ink": "#5e3c00", "warn-bg": "#fff4e2"},
+         "dark": {"bg": "#161514", "bg-soft": "#201f1d", "ink": "#ecebe7", "ink-2": "#d4d1cc", "mute": "#b3afa9",
+                  "faint": "#a7a39d", "accent": "#e7a3a0", "warn-ink": "#f3d08f", "warn-bg": "#2f2410"}}
+
+
+def write_fonts():
+    """Copy the self-hosted font files and their OFL licences into docs/fonts (no external font requests)."""
+    import shutil
+    src = Path(__file__).resolve().parent / "assets" / "fonts"
+    dst = DOCS / "fonts"
+    dst.mkdir(parents=True, exist_ok=True)
+    for n in FONT_FILES + FONT_LICENCES:
+        if (src / n).exists():
+            shutil.copyfile(src / n, dst / n)
+
+
+CSS = FONT_FACE_CSS + r"""
+:root{color-scheme:light dark;
+ --bg:#ffffff;--bg-soft:#f6f5f2;--ink:#1c1b1a;--ink-2:#3a3836;--mute:#5d5a56;--faint:#6a6763;--line:#e4e1dc;--line-2:#cdc9c2;
+ --accent:#8E2A2A;--accent-ink:#8E2A2A;--bar-dec:#8E2A2A;--bar-oth:#8f8b85;--bar-bg:#efede9;--focus:#8E2A2A;
+ --warn-bg:#fff4e2;--warn-line:#d9a441;--warn-ink:#5e3c00;
+ --st-regulation:#8E2A2A;--st-heor:#b4615b;--st-access:#d8a19b;--st-research:#4f4c48;--st-clinical:#85817b;--st-industry:#bbb7b0;
+ --ds-0:#3a3836;--ds-1:#6a6763;--ds-2:#8f8b85;--ds-3:#aeaaa3;--ds-4:#c8c4bd;--ds-ns:#e2dfd9;--ds-unk:#f0eeea;
+ --serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+ --sans:"Source Sans 3",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+@media(prefers-color-scheme:dark){:root{
+ --bg:#161514;--bg-soft:#201f1d;--ink:#ecebe7;--ink-2:#d4d1cc;--mute:#b3afa9;--faint:#a7a39d;--line:#33312e;--line-2:#4a4743;
+ --accent:#e7a3a0;--accent-ink:#e7a3a0;--bar-dec:#d98a86;--bar-oth:#8a8680;--bar-bg:#2b2926;--focus:#e7a3a0;
+ --warn-bg:#2f2410;--warn-line:#a27a2e;--warn-ink:#f3d08f;
+ --ds-0:#d4d1cc;--ds-1:#aeaaa4;--ds-2:#8a8680;--ds-3:#6c6964;--ds-4:#55524e;--ds-ns:#3d3b38;--ds-unk:#2c2a28;
+ --st-regulation:#d98a86;--st-heor:#b86e69;--st-access:#8f4f4b;--st-research:#d4d1cc;--st-clinical:#a29e98;--st-industry:#6f6b66}}
 *{box-sizing:border-box}
-body{margin:0;padding:26px 20px 60px;background:#fff;color:var(--ink);
- font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-.wrap{max-width:880px;margin:0 auto}
-h1{font-size:28px;margin:0 0 3px;letter-spacing:-.022em;font-weight:700}
-.tagline{font-size:17.5px;font-weight:500;color:#232323;margin:4px 0 10px;line-height:1.35;letter-spacing:-.008em}
-.forwhom{font-size:12.5px;color:#707070;margin:0 0 9px}
-.sub{color:#9a9a9a;font-size:12px;margin:0 0 16px;font-variant-numeric:tabular-nums}
-.sub.fresh{color:#4a4a4a;font-size:13px}
-.stalenote{background:#fff4e5;border:1px solid #f0c27b;color:#6b4300;border-radius:6px;padding:8px 12px;margin:-6px 0 16px;font-size:13px}
-/* tabs */
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:20px;
- position:sticky;top:0;background:#fff;z-index:10;padding-top:2px}
-.tab{font-size:14px;padding:9px 16px;color:#6a6a6a;cursor:pointer;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;
- white-space:nowrap}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;padding:24px 24px 64px;background:var(--bg);color:var(--ink);
+ font:16px/1.6 var(--sans);font-variant-numeric:tabular-nums}
+.wrap{max-width:1072px;margin:0 auto}
+a{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
+.lnk{color:var(--accent-ink);cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.lnk:hover{text-decoration-thickness:2px}
+/* masthead */
+.mh{margin:0 0 32px}
+.mh-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px;padding-bottom:8px}
+.mh-word{font:600 14px/1.2 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink);margin:0}
+.mh-dot{color:var(--accent);padding:0 .25em}
+.sub{color:var(--mute);font-size:13px;margin:0}
+.sub b{font-weight:600;color:var(--ink-2)}
+.mh-rule{height:2px;background:var(--accent);margin:0}
+.stalenote{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);padding:8px 12px;margin:12px 0 0;font-size:14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0;position:sticky;top:0;background:var(--bg);z-index:10;
+ overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;font-size:15px;padding:12px 12px 10px;color:var(--mute);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;background:none;border-top:0;border-left:0;border-right:0;font-family:var(--sans)}
+.tab:first-child{padding-left:0}
 .tab:hover{color:var(--ink)}
-.tab.on{color:var(--ink);font-weight:650;border-bottom:2px solid var(--accent);background:#fbf6f6}
+.tab.on{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+.tabcount{color:var(--faint);font-weight:400}
 .view{display:none}.view.on{display:block}
-.sec{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#2f2f2f;
- margin:40px 0 12px;display:flex;align-items:center;gap:10px}
-.sec:first-child{margin-top:6px}
-.seeall{font-size:10.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--accent);
- cursor:pointer;text-decoration:none}
-.seeall:hover{text-decoration:underline}
-/* tiles */
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.tiles.g2{grid-template-columns:repeat(2,1fr)}
-.tiles.g3{grid-template-columns:repeat(3,1fr)}
-@media(max-width:640px){.tiles.g3{grid-template-columns:1fr}}
-.dtabw{overflow-x:auto;margin:4px 0 6px}
-.dtab{border-collapse:collapse;font-size:12.5px;min-width:100%}
-.dtab th,.dtab td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:bottom}
-.dtab thead th{font-weight:600;color:#565656;font-size:11.5px}
-.dtab tbody th{text-align:left;font-weight:500;white-space:nowrap}
-.jgrp{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px}
-.jgrp-h{font-size:11px;color:#8a8a8a;margin:0 3px 0 2px}
-.jdim{margin:0 0 10px}
-.jdim-h{font-size:11.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:#8a8a8a;margin:12px 0 6px}
-.jdim-n{text-transform:none;letter-spacing:0;font-weight:400;color:#9a9a9a}
-.jdim .jstep+.jstep{margin-top:6px}
-.seccap{font-size:13.5px;color:#565656;margin:-2px 0 14px;line-height:1.6}
-.tile{border:1px solid var(--line);border-radius:9px;padding:11px 13px}
-.tl{font-size:11.5px;color:#565656;text-transform:uppercase;letter-spacing:.05em}
-.tv{font-size:24px;font-weight:700;margin-top:4px}
-.ts{font-size:11.5px;color:#666;margin-top:3px;line-height:1.4}
-/* digest */
-.digboxes{display:flex;flex-direction:column;gap:16px}
-.digbox{border:1px solid #d6d6d6;border-radius:12px;overflow:hidden;background:#fff}
-.digbox-h{display:flex;align-items:center;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#565656;background:#f2f2f0;padding:11px 16px;cursor:pointer;list-style:none}
-.digbox-h::-webkit-details-marker{display:none}
-.digbox-h::after{content:"▸";margin-left:auto;color:#a8a8a8;font-size:11px;font-weight:400}
-.digbox[open]>.digbox-h::after{content:"▾"}
-.digbox[open]>.digbox-h{border-bottom:1px solid #e6e6e6}
-.digbox-h:hover{background:#ecece9}
-.digbox-n{color:#9a9a9a;font-weight:600;margin-left:6px}
-.digwhy{font-size:12.5px;font-weight:400;font-style:italic;text-transform:none;letter-spacing:normal;color:#606060;padding:10px 16px 2px;line-height:1.5}.digwhy b{color:#3d3d3d;font-style:normal}
-.dig{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:baseline;
- padding:13px 16px;text-decoration:none;color:var(--ink);border-bottom:1px solid #eee}
-.dig:last-child{border-bottom:none}
-.dig:hover{background:#fafafa}
-.dttl{font-size:15.5px;font-weight:600;line-height:1.4;color:var(--ink)}
-.dsrc{font-size:11.5px;color:#767676;white-space:nowrap}
-.dnote{border:1px dashed var(--line);border-radius:9px;padding:16px;font-size:12.5px;color:#8a8a8a}
-.abt{font-size:14.5px;color:#333;line-height:1.68;max-width:70ch;margin:-2px 0 14px}
-.abt.scope{font-size:13px;color:#8a8a8a}
-.abt a,.lnk{color:#1f6feb;text-decoration:none;cursor:pointer;border-bottom:1px solid rgba(31,111,235,.35)}
-.abt a:hover,.lnk:hover{border-bottom-color:#1f6feb}
-.tbrief{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:-2px 0 20px}
-.tbrow{display:flex;gap:12px;align-items:baseline;padding:11px 14px;text-decoration:none;border-top:1px solid var(--line)}
-.tbrow:first-child{border-top:none}
-.tbrow:hover{background:#f7f8fa}
-.tbn{flex:none;font-size:12px;font-weight:700;color:#b3b3b3;width:16px;text-align:right}
-.tbc{display:flex;flex-direction:column;gap:2px;min-width:0}
-.tbt{font-size:14.5px;font-weight:600;color:#1a1a1a;line-height:1.4}
-.tbrow:hover .tbt{color:#1f6feb}
-.tbs{font-size:11.5px;color:#9a9a9a}
-.tchips{display:flex;flex-wrap:wrap;gap:8px;margin:-2px 0 20px}
-.tchip{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:13px;color:#333;background:#f4f6f8;border:1px solid var(--line);border-radius:16px;padding:6px 12px;cursor:pointer}
-.tchip:hover{background:#eaf1fb;border-color:#c7dbfa;color:#1f6feb}
-.tchip-n{font-size:11px;font-weight:700;color:#8a8a8a;background:#fff;border-radius:9px;padding:0 6px}
-.tchip:hover .tchip-n{color:#1f6feb}
-/* Follow topics */
-.tpc-strip{display:flex;flex-wrap:wrap;gap:8px;margin:-2px 0 20px}
-.tpc-strip .tpc{background:#f4f6f8;border:1px solid var(--line);border-radius:16px;padding:4px 6px 4px 10px}
-.tpc-lib{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 22px;margin:2px 0 8px}
-.tpc-grp{min-width:0}
-.tpc-h{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8a8a8a;margin:2px 0 6px}
-.tpc{display:inline-flex;align-items:center;gap:7px;max-width:100%}
-.tpc-lib .tpc{display:flex;padding:5px 2px;border-bottom:1px solid #f0f0f0}
-.tpc-star{font:inherit;font-size:14px;line-height:1;color:#c2b36a;background:none;border:none;cursor:pointer;padding:0 2px;flex:none}
-.tpc-star.on{color:#c99a2e}
-.tpc-l{font-size:13.5px;color:#333;cursor:pointer;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tpc-l:hover{color:#1f6feb}
-.tpc-n{font-size:11px;font-weight:700;color:#9a9a9a}
-.tpc-zero{opacity:.62}
-.tpc-rss{font-size:9.5px;font-weight:700;letter-spacing:.04em;color:#9a7a7a;background:#f6efef;border:1px solid #ecdede;border-radius:4px;padding:1px 5px;text-decoration:none;flex:none}
-.tpc-rss:hover{color:#9c2c2c;border-color:#e0c9c9}
-#your-topics{margin:0 0 4px}
-.tpc-your-h{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8a8a8a;margin:0 0 6px}
-.tpc-your{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
-.tpc-chip{font-size:12.5px;color:#333;background:#eef3fb;border:1px solid #d5e3f7;border-radius:14px;padding:4px 11px;cursor:pointer}
-.tpc-chip:hover{color:#1f6feb;border-color:#b9d2f2}
-@media(max-width:640px){.tpc-lib{grid-template-columns:1fr}}
-.homecta{text-align:center;margin:26px 0 4px}
-.tmcard{background:#faf6f6;border:1px solid #ecdede;border-left:3px solid #9c2c2c;border-radius:0 10px 10px 0;padding:12px 15px;margin:2px 0 0}
-.tmcard-l{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#9c2c2c;margin-bottom:4px}
-.tmcard-t{font-size:19px;font-weight:700;color:#1a1a1a;line-height:1.2;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.tmcard-s{font-size:13px;color:#5f5f5f;margin-top:5px}
-.tmcard-pct{color:#9c2c2c}
-.subh-n{font-weight:400;text-transform:none;letter-spacing:0;color:#9a9a9a;font-size:12px;margin-left:6px}
-.faq{margin:-2px 0 20px}
-.faqi{border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin-bottom:8px;font-size:13.5px;color:#3a3a3a;line-height:1.62}
-.faqi summary{font-weight:600;color:#1a1a1a;cursor:pointer;font-size:14px}
-.faqi[open] summary{margin-bottom:7px}
-.faqi a{color:#1f6feb;text-decoration:none;border-bottom:1px solid rgba(31,111,235,.35)}
-/* panels */
-.panels{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.panel,.spark{border:1px solid var(--line);border-radius:9px;padding:12px 14px}
-.ph{font-size:13.5px;font-weight:680}
-.psub{font-size:11.5px;color:#666;margin-bottom:10px}
-.spark svg{width:100%;height:52px;display:block;margin-top:6px}
-.sparl{font-size:10.5px;color:#a5a5a5;margin-top:6px}
-.split{height:9px;border-radius:5px;background:#dbe6d9;overflow:hidden;margin:4px 0 6px}
-.sfill{height:9px;background:#c9d8ee}
-.slab{display:flex;justify-content:space-between;font-size:11px;color:#666}
-.trow{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.tn{font-size:13px;width:150px;flex:none}.tn.dim,.tp.dim{color:#a0a0a0}
-.tb{flex:1;height:6px;background:#f2f2f2;border-radius:3px}
-.tf{height:6px;background:var(--accent);border-radius:3px;opacity:.75}.tf.down{background:#c4c4c4}
-.tp{font-size:11.5px;font-weight:600;color:var(--accent);width:40px;text-align:right}
-.tcount{font-size:10.5px;color:#9a9a9a;width:66px;text-align:right;white-space:nowrap;flex:none}
-.tzero{flex:1;text-align:right;font-size:12px;color:#a5a5a5;white-space:nowrap}
+.col{max-width:760px}
+/* type */
+h2,h3,.serif{font-family:var(--serif)}
+.sec{font:600 22px/1.3 var(--serif);color:var(--ink);margin:48px 0 8px;letter-spacing:-.005em}
+.sec:first-child,.sec.nomt{margin-top:0}
+.seccap{font-size:15px;color:var(--mute);margin:0 0 16px;line-height:1.6;max-width:70ch}
+.subh{font:600 13px/1.4 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin:24px 0 8px}
+.subh-n{font-weight:400;text-transform:none;letter-spacing:0;color:var(--mute);font-size:14px;margin-left:8px}
+.abt{font-size:16px;color:var(--ink-2);line-height:1.7;max-width:70ch;margin:0 0 16px}
+.abt.scope{font-size:15px;color:var(--mute)}
+.dnote{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;font-size:14px;color:var(--mute);margin:0 0 16px}
+.firstrun{font-size:14px;color:var(--mute);border-left:2px solid var(--line-2);padding:4px 12px;margin:0 0 16px}
+abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
+/* briefing */
+.bgrid{display:grid;grid-template-columns:minmax(0,760px) 232px;gap:56px;align-items:start}
+.dateline{font:600 13px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.btitle{font:600 34px/1.18 var(--serif);letter-spacing:-.012em;color:var(--ink);margin:0 0 16px;max-width:24ch}
+.caveat{font-size:14px;color:var(--mute);margin:0 0 24px}
+.kp{background:var(--bg-soft);border-left:3px solid var(--accent);padding:16px 24px 16px 20px;margin:0 0 40px}
+.kp-h{font:600 13px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);margin:0 0 8px}
+.kp ul{margin:0;padding-left:18px}
+.kp li{font-size:16px;line-height:1.6;color:var(--ink);margin:0 0 4px}
+.kp li:last-child{margin-bottom:0}
+/* figures */
+.fig{margin:0 0 40px;padding:0}
+.fig-t{font:600 17px/1.4 var(--serif);color:var(--ink);margin:0 0 4px}
+.fig-n{font-weight:600}
+.fig-s{font-size:14px;color:var(--mute);margin:0 0 12px}
+.fig-note{font-size:13.5px;color:var(--mute);margin:12px 0 0;padding-top:8px;border-top:1px solid var(--line);line-height:1.55}
+.fig-note b{color:var(--ink-2);font-weight:600}
+.fig-grp{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:16px 0 4px}
+.fig-grp:first-of-type{margin-top:8px}
+.hb{display:grid;grid-template-columns:160px minmax(0,1fr) 96px;align-items:center;gap:12px;padding:4px 0;cursor:pointer;
+ background:none;border:0;width:100%;text-align:left;font:inherit;color:inherit}
+.hb:hover .hb-l{color:var(--accent-ink)}
+.hb-l{font-size:15px;color:var(--ink)}
+.hb-t,.hb-f{display:block}
+.hb-t{height:12px;background:var(--bar-bg)}
+.hb-f{height:12px;background:var(--bar-oth)}
+.hb-f.dec{background:var(--bar-dec)}
+.hb-v{font-size:15px;text-align:right;white-space:nowrap;color:var(--ink)}
+.hb-v small{display:block;font-size:12px;color:var(--mute);line-height:1.2}
+.hb-d .pd,.hb-d .jnote{font-size:12px;color:var(--mute);margin:0 0 0 4px}
+.lgd{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mute);margin:8px 0 0}
+.lgd i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+/* latest developments */
+.ld-cap{font-size:14px;color:var(--mute);margin:0 0 8px}
+.art{border-top:1px solid var(--line);padding:16px 0 16px}
+.art:last-child{border-bottom:1px solid var(--line)}
+.art-k{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 6px}
+.art-t{font:600 19px/1.35 var(--serif);margin:0 0 6px;letter-spacing:-.003em}
+.art-t a{color:var(--ink);text-decoration:none}
+.art-t a:hover{text-decoration:underline;text-decoration-thickness:1px}
+.art.lead .art-t{font-size:26px;line-height:1.25}
+.art-m{font-size:14px;color:var(--mute);margin:0 0 6px}
+.art-w,.what{font-size:15px;color:var(--ink-2);margin:0 0 4px;line-height:1.55}
+.art-why{font-size:14px;color:var(--mute);margin:6px 0 0}
+.art-why b{color:var(--ink-2);font-weight:600}
+.art-flag{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--accent-ink)}
+.art.read{opacity:.55}
+.bdg{display:inline-block;font:600 12px/1.5 var(--sans);letter-spacing:.02em;color:var(--ink-2);background:transparent;
+ border:1px solid var(--line-2);padding:0 8px;border-radius:2px;white-space:nowrap}
+.quietday{font:600 19px/1.4 var(--serif);color:var(--mute)}
+/* side column */
+.side{font-size:14.5px;color:var(--ink-2);border-top:2px solid var(--ink);padding-top:8px}
+.side section{padding:12px 0;border-bottom:1px solid var(--line)}
+.side-h{font:600 12px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 4px}
+.side p{margin:0;line-height:1.55}
+/* tables */
+.dtabw{overflow-x:auto;margin:4px 0 8px}
+.dtab{border-collapse:collapse;font-size:14px;min-width:100%}
+.dtab th,.dtab td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:bottom;white-space:nowrap}
+.dtab thead th{font-weight:600;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line-2)}
+.dtab tbody th{text-align:left;font-weight:400;color:var(--ink)}
+.dtab td.fd{color:var(--accent-ink);font-weight:600}
+.dtab-fit{table-layout:fixed;width:100%;min-width:0}
+.dtab-fit th,.dtab-fit td{white-space:normal;overflow-wrap:break-word;hyphens:manual}
+.dtab-fit thead th{line-height:1.3;vertical-align:bottom}
+.dtab-fit th:first-child{width:22%;text-align:left}
+.sst.dtab-fit th:first-child{width:34%}
+.dtab-fit th,.dtab-fit td{padding:6px 4px}
+.dtab .tpi{display:block;font-size:12px;color:var(--mute);font-weight:400;line-height:1.2}
+.sst caption{caption-side:top;text-align:left;font:600 14px/1.4 var(--sans);color:var(--ink-2);padding:8px 0 4px}
+.sst tr.sst-tot th,.sst tr.sst-tot td{font-weight:600;border-bottom:1px solid var(--line-2)}
+/* stat blocks */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px;border-top:1px solid var(--line)}
+.tiles.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tile{padding:12px 0;border-bottom:1px solid var(--line)}
+.tl{font-size:14px;color:var(--ink-2);font-weight:600}
+.tsub{font-size:13.5px;color:var(--mute)}
+.tv{font:600 28px/1.2 var(--serif);margin:4px 0 2px;color:var(--ink)}
+.ts{font-size:13.5px;color:var(--mute);line-height:1.45}
+/* panels (bar lists) */
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}
+.panel{min-width:0}
+.ph{font:600 17px/1.4 var(--serif);margin:0 0 4px}
+.psub{font-size:13.5px;color:var(--mute);margin-bottom:8px}
+.trow{display:grid;grid-template-columns:132px minmax(0,1fr) auto;align-items:center;gap:10px;margin-bottom:6px}
+.tn{font-size:14px;min-width:0;overflow-wrap:anywhere}.tn.dim,.tp.dim{color:var(--faint)}
+.tb{height:8px;background:var(--bar-bg)}
+.tf{height:8px;background:var(--bar-oth)}.tf.dec{background:var(--bar-dec)}.tf.down{background:var(--line-2)}
+.tp{font-size:14px;color:var(--ink);text-align:right;white-space:nowrap;min-width:32px}
+.tpi{display:block;font-size:11.5px;color:var(--mute);line-height:1.15}
+.tcount{font-size:12.5px;color:var(--mute);text-align:right;white-space:nowrap;grid-column:3}
+.tzero{text-align:right;font-size:13px;color:var(--mute);white-space:nowrap;grid-column:2/4}
 .tnm{display:block}
-.tclass{display:block;font-size:9px;color:#adadad;text-transform:uppercase;letter-spacing:.02em;margin-top:1px}
-.tclass-lg{font-size:11px;color:#8a8a8a;text-transform:uppercase;letter-spacing:.04em;margin-top:5px}
-.newmini{font-size:8.5px;font-weight:650;text-transform:uppercase;color:#1f8a70;background:#eaf6f1;padding:1px 5px;border-radius:3px;margin-left:6px;vertical-align:middle}
-.volnow{font-size:14px;color:var(--ink);margin:3px 0 4px}.volnow b{font-weight:680}
-.pipeline{margin:2px 0 6px}
-.pstep{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.pstep-n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
-.pstep-t{font-size:13.5px;font-weight:680;color:var(--ink)}
-.pstep-d{font-size:12.5px;color:#5a5a5a;line-height:1.5;margin-top:3px}
-.parrow{text-align:center;color:#cbb6b6;font-size:14px;line-height:1;margin:3px 0}
-.principles{margin:0 0 6px;padding-left:20px}
-.principles li{font-size:13.5px;color:#3f3f3f;line-height:1.55;margin-bottom:7px}.principles b{color:var(--ink)}
-.tsep{border-top:1px solid #f0f0f0;margin:7px 0}
-/* coverage */
-.cov{border:1px solid #d3d3d3;border-radius:10px;padding:14px 16px}
-.cov-head{font-size:12px;color:#6a6a6a;margin-bottom:12px}
-.cov-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.cov-cell{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-.cov-mkt{font-size:10.5px;color:#8a8a8a;text-transform:uppercase;letter-spacing:.05em}
-.cov-num{font-size:21px;font-weight:650;margin-top:3px}.cov-num span{font-size:12px;font-weight:500;color:#8a8a8a}
-.cov-sub{font-size:10.5px;color:#a5a5a5;margin-top:1px}
-.cmini{border:1px solid var(--line);border-radius:8px;padding:9px 11px}
-.cm-l{font-size:10px;color:#8a8a8a;text-transform:uppercase;letter-spacing:.05em}
-.cm-v{font-size:19px;font-weight:650;margin-top:2px}.cm-v span{font-size:11px;color:#8a8a8a;font-weight:500}
-.cov-foot{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;padding-top:10px;border-top:1px solid #f0f0f0;font-size:12px;color:#555}
-.cov-note{font-size:11px;color:#a5a5a5;margin-top:9px;line-height:1.5}.cov-note a{color:#777}
-.cov-sample{background:#fff8e8;border:1px solid #eadfb8;color:#7a5f14;font-size:12px;
- border-radius:8px;padding:9px 12px;margin-bottom:10px}
-.cov-sample code{background:#f3ead0;padding:1px 4px;border-radius:3px}
-/* feed */
-.grp{margin-bottom:14px}
-.grp-h{font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#7a7a7a;margin-bottom:8px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-button.f{border:1px solid #dcdcdc;background:#fff;color:#3a3a3a;padding:5px 11px;border-radius:999px;
- font-size:12.5px;cursor:pointer}
-button.f:hover{background:#f5f5f5}
-button.f.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-button.f .n{opacity:.55;margin-left:4px;font-variant-numeric:tabular-nums}
-.fbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:14px 0 12px;
- padding-bottom:12px;border-bottom:1px solid var(--line)}
-.spacer{flex:1}.count{color:#9a9a9a;font-size:12px}
-.card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:10px}
-.card.read{opacity:.45}
-.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:7px}
-.tag{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:#f0f0f0;color:#555}
-.tag.daily{background:#fdeeee;color:#9c2c2c}.tag.weekly{background:#eaf2fd;color:#1f4f8f}.tag.monthly{background:#edf6ee;color:#2b6432}
-.src{font-size:12px;color:var(--mute)}
-.viagn{font-size:10px;font-weight:600;letter-spacing:.02em;color:#8a5a00;background:#fbf3e2;border:1px solid #ecdcb8;padding:1px 6px;border-radius:4px}
-h3{font-size:16px;margin:0 0 6px;font-weight:600;line-height:1.4}
+.tclass{display:block;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.03em}
+.tlow{font-size:14px;color:var(--mute);margin:8px 0 0}
+.tmcard{border-left:3px solid var(--line-2);padding:4px 0 4px 16px;margin:4px 0 12px}
+.tmcard-l{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
+.tmcard-t{font:600 20px/1.3 var(--serif);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tmcard-s{font-size:14px;color:var(--mute);margin-top:2px}
+.tmcard-pct{color:var(--ink)}
+.newmini{font-size:11px;font-weight:600;text-transform:uppercase;color:var(--mute);border:1px solid var(--line-2);padding:0 5px;margin-left:6px}
+.volnow{font-size:15px;margin:4px 0}
+.ott{font-size:14px;color:var(--ink-2);margin:2px 0 8px}
+/* study design stacked bar */
+.dstack{display:flex;height:20px;background:var(--bar-bg);margin:8px 0 8px}
+.dstack span{display:block;height:20px;border-right:2px solid var(--bg)}
+.dsg{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 0}
+.dsg-c{display:inline-flex;gap:6px;align-items:baseline;font-size:14px}
+.dsg-c i{display:inline-block;width:10px;height:10px}
+.dsg-n{font-weight:600}
+/* build health */
+.bh{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px;border-top:1px solid var(--line);margin:0 0 8px}
+.bh-m{padding:10px 0;border-bottom:1px solid var(--line)}
+.bh-v{font:600 22px/1.2 var(--serif);color:var(--ink)}
+.bh-l{font-size:13px;color:var(--mute);margin-top:2px;line-height:1.35}
+/* trends chips */
+.tchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.tchip{display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--line-2);border-radius:999px;padding:4px 12px;cursor:pointer}
+.tchip:hover{border-color:var(--accent)}
+.tchip-n{font-size:12.5px;color:var(--mute)}
+/* evidence */
+.searchbar{margin:0 0 16px}
+.search{width:100%;font:16px var(--sans);padding:10px 12px;border:1px solid var(--line-2);border-radius:2px;background:var(--bg);color:var(--ink)}
+.search:focus{outline:2px solid var(--focus);outline-offset:1px}
+.search::placeholder{color:var(--faint)}
+.chiprow{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.dchip,button.f{display:inline-flex;align-items:center;gap:6px;font:14px var(--sans);color:var(--ink-2);background:none;border:1px solid var(--line-2);border-radius:999px;padding:4px 12px;cursor:pointer;white-space:nowrap}
+.dchip:hover,button.f:hover{border-color:var(--ink-2)}
+.dchip.on,button.f.on{border-color:var(--ink);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--ink)}
+.dchip .n,button.f .n{color:var(--mute);font-weight:400}
+.ddot{width:8px;height:8px;border-radius:50%;background:var(--bar-oth);flex:none}
+.ddot.dec{background:var(--bar-dec)}
+.fbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
+.sortl{font-size:13.5px;color:var(--mute);display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:999px;padding:2px 4px 2px 12px}
+.sortsel{font:14px var(--sans);padding:3px 6px;border:0;background:transparent;color:var(--ink);cursor:pointer;max-width:190px}
+.sortsel option{background:var(--bg);color:var(--ink)}
+.moref{margin:0 0 12px}
+.moref>summary{cursor:pointer;font-size:14px;color:var(--accent-ink);padding:4px 0;list-style:none}
+.moref>summary::-webkit-details-marker{display:none}
+.moref>summary::before{content:"+ "}
+.moref[open]>summary::before{content:"\2212  "}
+.moref .fbar{margin-top:8px}
+.spacer{flex:1}.count{color:var(--mute);font-size:14px;margin:0 0 8px}
+.cat-head{font:600 22px/1.3 var(--serif);margin:8px 0 4px}
+.cat-lead{font-size:14.5px;color:var(--mute);line-height:1.55;max-width:70ch;margin:0 0 8px}
+.card{border-top:1px solid var(--line);padding:16px 0}
+.card.read{opacity:.55}
+.meta,.art-f{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--mute);margin:6px 0 0}
+.src{font-size:14px;color:var(--mute)}
+.viagn{font-size:12px;color:var(--mute);border:1px solid var(--line-2);padding:0 5px;white-space:nowrap}
+.ev,.mat,.geo,.mod,.rel,.tag{font-size:13px;color:var(--mute)}
+.mat{color:var(--ink-2)}
+h3{font-size:19px;margin:0 0 6px;font-weight:600;line-height:1.35}
 h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
-.summ{font-size:13.5px;color:#3f3f3f;margin-bottom:9px}
-.tlow{font-size:12.5px;color:#666;margin:8px 0 0}
-.also{font-size:12.5px;color:#555;margin:0 0 8px}.also summary{cursor:pointer}.also ul{margin:6px 0 0 18px;padding:0}.also li{margin:3px 0}.tbs .also{color:#666}
-.acts{margin-top:9px}
-.acts button{background:none;border:none;padding:0;font-size:12px;color:var(--mute);cursor:pointer}
-.acts button:hover{color:var(--ink);text-decoration:underline}
-/* sources */
-.hubs{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px}
-.hub{border:1px solid var(--line);border-radius:8px;padding:10px 12px;text-decoration:none;display:block}
-.hub:hover{border-color:#bfbfbf;background:#fafafa}
-.hub .n{font-size:13px;font-weight:600;color:var(--ink)}.hub .d{font-size:11.5px;color:var(--mute);margin-top:2px}
-.foot{font-size:11.5px;color:#a5a5a5;margin-top:22px;border-top:1px solid var(--line);padding-top:12px}
-.disc{font-size:11.5px;color:#7a5f14;background:#fdf8e6;border:1px solid #e0cd8a;border-left:3px solid #c9a227;border-radius:8px;padding:9px 13px;margin:0 0 16px;line-height:1.45}
-.pagefoot{font-size:11.5px;color:#8a8a8a;line-height:1.6;margin-top:30px;border-top:1px solid var(--line);padding-top:14px}
-.pagefoot b{color:#5f5f5f}
-.pagefoot-s{margin-top:9px;color:#b0b0b0;font-variant-numeric:tabular-nums}
-.discmore{display:inline;margin-left:0}
-.fdot{color:#c7c7c7}
-.jstrip-sep{color:#c7c7c7}
-.discmore>summary{display:inline;cursor:pointer;color:var(--accent);list-style:none}
-.discmore>summary::-webkit-details-marker{display:none}
-.discmore>summary:hover{text-decoration:underline}
-.discmore[open]{display:block;margin:6px 0 0}
-/* today's biggest development — dominant top card */
-.topstory{border:1px solid #dcc9c9;border-left:4px solid var(--accent);background:linear-gradient(180deg,#fdf7f7,#fff);
- border-radius:12px;padding:18px 20px;margin:8px 0 12px}
-.topstory-l{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
-.topstory-t{display:inline-block;font-size:19px;font-weight:700;line-height:1.3;color:var(--ink);text-decoration:none;letter-spacing:-.01em}
-.topstory-t:hover{text-decoration:underline}
-.topstory-t2{font-size:19px;font-weight:680;color:#8a8a8a}
-.topstory-m{font-size:12px;color:var(--mute);margin-top:8px;line-height:1.5}
-.topstory-why{font-size:13px;font-style:italic;color:#4a4a4a;margin-top:9px;line-height:1.5}
-.topstory-why b{color:var(--ink)}
-.topstory.quiet{border-left-color:#c4c4c4;background:#fafafa}
-.newflag{font-size:9.5px;font-weight:650;text-transform:uppercase;letter-spacing:.03em;color:#1f8a70;background:#eaf6f1;padding:2px 7px;border-radius:4px;margin-left:10px;vertical-align:middle}
-.activestrip{background:#fbf6f6;border:1px solid #e6d9d9;border-radius:9px;padding:10px 13px;margin-bottom:16px;font-size:13px;color:#4a4a4a;line-height:1.5}
-.as-l{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);margin-right:10px}
-.activestrip b{color:var(--ink)}
-/* collapsible detailed analytics */
-.more{margin-top:10px;border-top:1px solid var(--line);padding-top:4px}
-.more>summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--accent);padding:10px 0;list-style:none}
-.more>summary::-webkit-details-marker{display:none}
-.more>summary::before{content:"▸  ";color:var(--accent)}
-.more[open]>summary::before{content:"▾  "}
-.more>summary:hover{text-decoration:underline}
-/* collapsible main overview sections (header = toggle) */
-.ovsec{margin:0}
-.secsum{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#2f2f2f;
- margin:28px 0 11px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none}
-.secsum::-webkit-details-marker{display:none}
-.secsum::before{content:"▾";color:#c4c4c4;font-size:10px;font-weight:400}
-.ovsec:not([open])>.secsum::before{content:"▸"}
-.ovsec:not([open])>.secsum{margin-bottom:6px}
-/* methodology list */
-.method{margin:0 0 10px;padding-left:22px}
-.method li{font-size:13.5px;color:#3f3f3f;line-height:1.55;margin-bottom:8px}
-.method b{color:var(--ink)}
-.method-note{font-size:12.5px;color:#5a5a5a;line-height:1.6;margin:2px 0 8px;padding:11px 13px;background:#fafafa;border:1px solid var(--line);border-radius:9px}
-.method-note b{color:var(--ink)}
-/* feed sort + geography chip + why-ranked */
-.sortl{font-size:12px;color:#7a7a7a;display:inline-flex;align-items:center;gap:5px}
-.sortsel{font-size:12.5px;padding:5px 8px;border:1px solid #dcdcdc;border-radius:7px;background:#fff;color:var(--ink);font-family:inherit;cursor:pointer}
-.geo{font-size:10.5px;font-weight:600;letter-spacing:.03em;color:#2f6f9f;background:#eef4fa;padding:2px 7px;border-radius:4px}
-.ev{font-size:10.5px;font-weight:600;letter-spacing:.02em;padding:2px 8px;border-radius:4px;background:#f0f0f0;color:#555;border:1px solid transparent}
-.ev-prim{background:#edf6ee;color:#236b30;border-color:#cfe6d3}
-.ev-sec{background:#e9f5f2;color:#177a63;border-color:#c9e7df}
-.ev-pol{background:#eaf2fd;color:#1f4f8f;border-color:#d3e2f5}
-.ev-mkt{background:#fbf1e0;color:#8a5a17;border-color:#f0dcbd}
-.ev-com{background:#f1f1f2;color:#666;border-color:#e0e0e2}
-.rel{font-size:10.5px;font-weight:500;letter-spacing:.02em;color:#7a6a55;background:#f6f2ea;padding:2px 7px;border-radius:4px}
-.mod{font-size:10.5px;font-weight:500;letter-spacing:.02em;color:#4a4a63;background:#eeeef4;padding:2px 7px;border-radius:4px}
-.mat{font-size:10px;font-weight:700;letter-spacing:.03em;color:#5b6472;background:#eef1f4;border:1px solid #dde3ea;padding:1px 6px;border-radius:10px}
-.matl{font-size:10px;font-weight:600;color:#4a3b6b;background:#f3f0f8;border:1px solid #e2dcef;padding:1px 6px;border-radius:10px}
-.what,.tbw{font-size:12px;color:#5f6670;line-height:1.45}
-.what{margin:-2px 0 6px}
-.dsg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 4px}
-.dsg-c{display:inline-flex;gap:6px;align-items:baseline;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:4px 9px}
-.dsg-n{font-weight:700}
-.sst{margin-top:6px}
-.sst caption{caption-side:top;text-align:left;font-size:12px;font-weight:600;color:#565656;padding:0 0 4px}
-.sst tr.sst-tot th,.sst tr.sst-tot td{font-weight:700}
-.whyrank{display:inline-block;margin-left:14px}
-.whyrank>summary{cursor:pointer;font-size:12px;color:var(--mute);list-style:none}
+.summ{font-size:15px;color:var(--ink-2);margin:4px 0 6px}
+.also{font-size:14px;color:var(--mute);margin:4px 0}.also summary{cursor:pointer}.also ul{margin:6px 0 0 18px;padding:0}.also li{margin:3px 0}
+.acts{margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.acts button{background:none;border:none;padding:0;font:13.5px var(--sans);color:var(--mute);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.acts button:hover{color:var(--ink)}
+.whyrank>summary{cursor:pointer;font-size:13.5px;color:var(--mute);list-style:none;text-decoration:underline;text-underline-offset:2px}
 .whyrank>summary::-webkit-details-marker{display:none}
-.whyrank>summary:hover{color:var(--ink);text-decoration:underline}
-.whyrank ul{margin:7px 0 2px;padding-left:18px}
-.whyrank li{font-size:12px;color:#5a5a5a;line-height:1.5}
-/* mobile refinements */
+.whyrank ul{margin:6px 0 2px;padding-left:18px}
+.whyrank li{font-size:13.5px;color:var(--mute);line-height:1.5}
+.dl-line{font-size:14px;color:var(--mute);margin:24px 0 0}
+/* follow topics */
+.tpc-lib{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 24px;margin:4px 0 8px}
+.tpc-grp{min-width:0}
+.tpc-h{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:4px 0 4px}
+.tpc{display:flex;align-items:center;gap:8px;max-width:100%;padding:4px 0;border-bottom:1px solid var(--line)}
+.tpc-strip{display:flex;flex-wrap:wrap;gap:8px}
+.tpc-strip .tpc{border:1px solid var(--line-2);border-radius:999px;padding:2px 10px}
+.tpc-star{font:inherit;font-size:15px;line-height:1;color:var(--mute);background:none;border:none;cursor:pointer;padding:0 2px;flex:none}
+.tpc-star.on{color:var(--accent-ink)}
+.tpc-l{font-size:14.5px;color:var(--ink-2);cursor:pointer;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tpc-l:hover{color:var(--accent-ink)}
+.tpc-n{font-size:13px;color:var(--mute)}
+.tpc-zero{opacity:.7}
+.tpc-rss{font-size:11.5px;font-weight:600;letter-spacing:.04em;color:var(--mute);border:1px solid var(--line-2);padding:0 5px;text-decoration:none;flex:none}
+#your-topics{margin:0 0 4px}
+.tpc-your-h{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:0 0 6px}
+.tpc-your{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tpc-chip{font-size:14px;color:var(--ink-2);border:1px solid var(--line-2);border-radius:999px;padding:2px 10px;cursor:pointer}
+.followsec{margin-top:48px}
+.followsec>summary{cursor:pointer;list-style:none}
+.followsec>summary::-webkit-details-marker{display:none}
+/* methods */
+.trust{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px;border-top:1px solid var(--line);margin:0 0 8px}
+.trust>div{padding:12px 0;border-bottom:1px solid var(--line);font-size:14.5px;color:var(--ink-2);line-height:1.55}
+.trust h3{font:600 16px/1.35 var(--serif);margin:0 0 4px}
+.steps{counter-reset:st;list-style:none;margin:0 0 8px;padding:0}
+.steps li{counter-increment:st;position:relative;padding:8px 0 8px 40px;border-top:1px solid var(--line);font-size:15px;color:var(--ink-2);line-height:1.6}
+.steps li::before{content:counter(st);position:absolute;left:0;top:8px;font:600 18px/1.4 var(--serif);color:var(--accent-ink)}
+.steps b{color:var(--ink);font-weight:600}
+.principles{margin:0 0 8px;padding-left:20px}
+.principles li{font-size:15px;color:var(--ink-2);line-height:1.6;margin-bottom:8px}.principles b{color:var(--ink);font-weight:600}
+.faq{margin:0 0 24px}
+.faqi{border-top:1px solid var(--line);padding:10px 0;font-size:15px;color:var(--ink-2);line-height:1.62}
+.faqi summary{font-weight:600;color:var(--ink);cursor:pointer}
+.faqi[open] summary{margin-bottom:6px}
+.cite{font-size:14px;color:var(--ink-2);border-left:3px solid var(--line-2);padding:4px 12px;margin:0 0 16px}
+/* footer */
+.pagefoot{font-size:13.5px;color:var(--mute);line-height:1.7;margin-top:64px;border-top:1px solid var(--line-2);padding-top:16px}
+.pagefoot p{margin:0 0 6px}
+.pagefoot .cite{border:0;padding:0;margin:0 0 6px;font-size:13.5px;color:var(--ink-2)}
+.fdot{color:var(--faint)}
+.discmore{display:inline}
+.discmore>summary{display:inline;cursor:pointer;color:var(--accent-ink);list-style:none;text-decoration:underline;text-underline-offset:2px}
+.discmore>summary::-webkit-details-marker{display:none}
+.discmore[open]{display:block;margin:6px 0 0}
+/* misc retained */
+.split{height:8px;background:var(--bar-bg);overflow:hidden;margin:4px 0 6px}
+.sfill{height:8px;background:var(--bar-oth)}
+.slab{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute)}
+.spark svg{width:100%;height:52px;display:block;margin-top:6px}
+.sparl{font-size:12px;color:var(--mute);margin-top:6px}
+.pd{font-size:12px;margin-left:2px;color:var(--mute)}
+/* mobile */
+@media(max-width:900px){.bgrid{grid-template-columns:minmax(0,1fr);gap:40px}.side{max-width:760px}}
 @media(max-width:640px){
-  .topstory-t,.topstory-t2{font-size:17px}
-  .fbar{gap:8px}.sortl{width:100%;justify-content:space-between}
-  .tab{padding:11px 14px}
-  button.f{padding:8px 14px}
-  .acts{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-  .whyrank{margin-left:0}
+ body{padding:16px 16px 48px}
+ .mh{margin-bottom:24px}
+ .tabs{margin:0 -16px;padding:0 16px;-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 40px),transparent)}
+ .tabs.end{-webkit-mask-image:none;mask-image:none}
+ .tab{font-size:15px;padding:12px 10px 10px}
+ .btitle{font-size:27px}
+ .kp{padding:12px 16px}
+ .hb{grid-template-columns:112px minmax(0,1fr) 72px;gap:8px}
+ .hb-l{font-size:14px}
+ .art.lead .art-t{font-size:22px}
+ .art-t{font-size:18px}
+ .panels{grid-template-columns:1fr}
+ .tiles,.tiles.g2,.bh,.trust{grid-template-columns:1fr}
+ .trow{grid-template-columns:112px minmax(0,1fr) auto}
+ .tpc-lib{grid-template-columns:1fr}
+ .sortsel{max-width:150px}
 }
-.take{border:1px solid #d8d8d8;border-left:3px solid var(--accent);border-radius:8px;
- padding:12px 15px;margin-bottom:18px;background:#fbfaf9}
-.take-l{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
-.take-t{font-size:15px;line-height:1.6;color:#2a2a2a}
-.hero{padding:2px 0 0;margin-bottom:14px}
-.hero-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#3d3d3d;margin-bottom:8px}
-.hero-n{color:#9a8a8a;font-weight:600;margin-left:6px}
-.hero-line{font-size:15px;color:#2a2a2a;line-height:1.6;padding:3px 0}
-.hero-line a{color:var(--ink);font-weight:600}
-.hero-tag{font-size:9.5px;font-weight:650;text-transform:uppercase;letter-spacing:.03em;color:var(--accent);background:#f3e3e3;padding:1px 6px;border-radius:4px;margin-left:4px}
-.pulse{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-.pulse-c{border:1px solid var(--line);border-radius:8px;padding:9px 10px;cursor:pointer}
-.pulse-c:hover{border-color:#bcbcbc;background:#fafafa}
-.pl{font-size:10px;color:#6f6f6f;text-transform:uppercase;letter-spacing:.02em;line-height:1.2;min-height:2.1em}
-.pv{font-size:18px;font-weight:650;margin-top:2px}
-.pd{font-size:10px;font-weight:500;margin-left:1px}
-.pd.up{color:#9c2c2c}.pd.down{color:#8a8a8a}.pd.flat{color:#b5b5b5}
-@media(max-width:640px){.pulse{grid-template-columns:repeat(3,1fr)}}
-.catgrp{margin-bottom:16px}
-.catgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.cat{border:1px solid var(--line);border-radius:10px;padding:13px 14px;cursor:pointer}
-.cat:hover{border-color:#bcbcbc;background:#fafafa}
-.cat-t{font-size:15px;font-weight:620;display:flex;align-items:baseline;gap:6px}
-.cat-n{font-size:11.5px;color:#9a9a9a;font-weight:500;margin-left:auto}
-.cat-d{font-size:13px;color:#5a5a5a;margin-top:6px;line-height:1.5}
-.catback{font-size:12px;color:#777;cursor:pointer;margin-bottom:12px;display:inline-block}
-.catback:hover{color:var(--ink)}
-.cat-head{font-size:18px;font-weight:650;margin:0 0 5px;letter-spacing:-.01em}
-.cat-lead{font-size:12.5px;color:#666;line-height:1.5;max-width:660px}
-@media(max-width:640px){.catgrid{grid-template-columns:1fr}}
-/* today's brief — level-1 scannable summary strip */
-.brief{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 0;margin:4px 0 16px}
-.brief-m{text-align:center;padding:0 6px;border-right:1px solid #efe6e6}
-.brief-m:last-child{border-right:none}
-.brief-v{font-size:24px;font-weight:700;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
-.brief-v.hot{color:var(--accent)}
-.brief-l{font-size:11.5px;color:#666;margin-top:7px;line-height:1.3;text-align:center}
-.sec.nomt{margin-top:0}
-.homedisc{font-size:12px;color:#8a8a8a;line-height:1.5;margin:-4px 0 14px}
-.firstrun{font-size:13px;color:#4a6a8a;background:#f2f7fb;border:1px solid #d7e6f2;border-radius:8px;padding:9px 13px;margin:0 0 14px}
-.jstrip-h{font-size:11.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:#8a8a8a;margin:18px 0 9px}
-.jstrip-h .lnk{text-transform:none;letter-spacing:0;font-weight:500}
-.jstrip{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:0 0 20px}
-.jnode{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12.5px;color:#555;background:none;border:none;padding:5px 4px;cursor:pointer}
-.jnode:hover .jnl{color:#1f6feb}
-.jdot{width:11px;height:11px;border-radius:50%;border:1.5px solid #cfcfcf;background:#fff;flex:none}
-.jdot.on{border:none}
-.jnl{white-space:nowrap}
-.jsep{color:#c7c7c7;font-size:13px;flex:none}
-/* feed search */
-.searchbar{margin:2px 0 18px}
-.search{width:100%;font-size:14.5px;padding:11px 14px;border:1px solid #d5d5d5;border-radius:9px;
- background:#fff;color:var(--ink);font-family:inherit}
-.search:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px #f3e3e3}
-.search::placeholder{color:#9a9a9a}
-@media(max-width:640px){.tiles,.cov-grid{grid-template-columns:repeat(2,1fr)}.panels{grid-template-columns:1fr}
- .dig{grid-template-columns:1fr;gap:3px}.dsrc{white-space:normal}
- .brief{grid-template-columns:repeat(2,1fr);gap:10px 4px}.brief-m{border-right:none}.brief-v{font-size:22px}}
-/* acronym tooltips */
-abbr[title]{text-decoration:underline dotted;text-decoration-color:#c9b3b3;text-underline-offset:2px;cursor:help}
-.newmini.lowbase{background:#eef0f2;color:#8a8a8a}
-.bh{display:flex;flex-wrap:wrap;gap:10px;margin:2px 0 10px}
-.bh-m{flex:1;min-width:130px;border:1px solid var(--line);border-radius:9px;padding:11px 13px}
-.bh-v{font-size:21px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1}
-.bh-l{font-size:11px;color:#6a6a6a;margin-top:4px;line-height:1.3}
-/* stages by dimension — vertical list */
-.journey{margin:2px 0 10px}
-.jstep{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:9px;padding:12px 15px;cursor:pointer;background:#fff;transition:background .12s}
-.jstep:hover{border-color:#bcbcbc;background:#fafafa}
-.jstep:focus-visible,.cat:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.jlabel{font-size:14.5px;font-weight:600;color:var(--ink)}
-.jval{font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
-.jnote{font-size:10.5px;font-weight:400;color:#8a8a8a;margin-top:2px;letter-spacing:0}
-.brief-note{font-size:10px;color:#9a9a9a;margin-top:5px;line-height:1.2;text-transform:none;letter-spacing:0}
-.jarrow{height:15px;margin:0;font-size:0;background:linear-gradient(#cfcfcf,#cfcfcf) no-repeat center/2px 100%}
-/* primary call-to-action */
-.cta{display:inline-block;background:var(--accent);color:#fff;font-size:14.5px;font-weight:600;border:none;border-radius:8px;padding:12px 22px;cursor:pointer;margin:0 0 6px;letter-spacing:.01em}
-.cta:hover{background:#822525}
-/* stronger top-story emphasis + more breathing room */
-.topstory-t,.topstory-t2{font-size:23px}
-@media(max-width:640px){.topstory-t,.topstory-t2{font-size:19px}.cta{display:block;width:100%;text-align:center}}
-.editorial{font-size:14px;color:#4a4a4a;line-height:1.55;margin:2px 0 12px;padding-left:11px;border-left:3px solid var(--line)}
-.topstory[data-open]{cursor:pointer}
-.ts-kind{font-weight:650;color:#4a4a4a}
-.ts-src{color:#4a4a4a}.ts-date{color:var(--mute)}
-.briefing-h{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#2f2f2f;margin:6px 0 12px}
-.briefing{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
 """
 
 # 2026-12-08: freshness. The page is static, so "n h ago" is computed in the browser from the build time baked into
@@ -5374,11 +5646,13 @@ const hrefOf=i=>(i.resolved_url||i.url||'');
 function goto(name){
   $$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
   $$('.view').forEach(v=>v.classList.toggle('on',v.id==='view-'+name));
-  if(name==='feed'){ showDir(); }   // always land on the category directory
+  if(name==='feed'){ showDir(); }   // 2026-12-16: Evidence lands on the full list
   window.scrollTo(0,0);
 }
-function showDir(){ const qq=$('#q'); if(qq) qq.value=''; q=''; topic='all'; updateClear(); $('#feed-dir').style.display='block'; $('#feed-list').style.display='none'; }
-function showList(){ $('#feed-dir').style.display='none'; $('#feed-list').style.display='block'; window.scrollTo(0,0); }
+function showDir(){ const qq=$('#q'); if(qq) qq.value=''; q=''; topic='all'; layer='all';
+  const h=$('#cat-head'),l=$('#cat-lead'); if(h)h.textContent='All updates'; if(l)l.textContent='';
+  updateClear(); render(); }
+function showList(){ $('#feed-list').style.display='block'; }
 function goToTopic(slug){ topic=slug; layer='all'; q=''; const qq=$('#q'); if(qq)qq.value='';
   $$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab==='feed'));
   $$('.view').forEach(v=>v.classList.toggle('on',v.id==='view-feed'));
@@ -5449,25 +5723,25 @@ function render(){
     : layer==='access' ? 'No new coverage or reimbursement signals in this build’s window — AI-specific payment and HTA decisions are infrequent, and translate into this stage only when a payer or HTA body acts.'
     : layer==='all' ? 'No updates in the latest build.'
     : 'No updates in this category in the latest build’s window.';
+  $$('.dchip').forEach(c=>c.classList.toggle('on',(c.dataset.layer||'all')===layer));
   $('#feed').innerHTML = shown.map(i=>`
-    <div class="card ${read.has(i.id)?'read':''}" style="border-left:3px solid ${SC[i.layer]||'#dcdcdc'}">
+    <article class="card ${read.has(i.id)?'read':''}">
+      <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}</div>
+      <h3 class="art-t"><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
+      <div class="art-m">${esc(i.publisher||i.source)}${i.country?` · ${esc(i.country)}`:''} · ${i.date||'date unknown'}${(i.gnews&&!i.resolved_url)?' · <span class="viagn">via Google News</span>':''}</div>
+      <div class="what">${esc(whatOf(i))}</div>
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
         ${i.design?`<span class="mat" title="Study design (from title and metadata): ${esc(i.design)}">${esc(i.design)}</span>`:''}
-        ${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}
-        <span class="src">${esc(i.publisher||i.source)} · ${i.date||'date unknown'}${(i.gnews&&!i.resolved_url)?' · <span class="viagn">via Google News</span>':''}</span>
-        ${i.country?`<span class="geo">${esc(i.country)}</span>`:''}
         ${i.modality?`<span class="mod">${esc(i.modality)}</span>`:''}
         ${i.relevance&&i.relevance!=='Direct clinical'?`<span class="rel">${esc(i.relevance)}</span>`:''}</div>
-      <h3><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
-      <div class="what">${esc(whatOf(i))}</div>
       ${i.summary?`<div class="summ">${esc(i.summary.length>200?i.summary.slice(0,200).replace(/\\s+\\S*$/,'')+'…':i.summary)}</div>`:''}
       ${alsoHtml(i)}
       <div class="acts">
         <button data-i="${i.id}">${read.has(i.id)?'Mark unread':'Mark read'}</button>
         ${(i.why&&i.why.length)?`<details class="whyrank"><summary>Why ranked · ${i.score}</summary><ul>${i.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>`:''}
       </div>
-    </div>`).join('') || `<div class="dnote">${emptyMsg}</div>`;
+    </article>`).join('') || `<div class="dnote">${emptyMsg}</div>`;
   $$('.acts button').forEach(b=>b.onclick=()=>{const id=b.dataset.i;read.has(id)?read.delete(id):read.add(id);save();render();});
   const baseN=ITEMS.filter(i=>tier==='all'||i.tier===tier)
                    .filter(i=>layer==='all'||i.layer===layer)
@@ -5531,13 +5805,15 @@ const fClear=$('#fclear'); if(fClear) fClear.onclick=()=>{region='all';stype='al
   updateClear(); render();};
 const qi=$('#q');
 if(qi) qi.oninput=()=>{q=qi.value.trim().toLowerCase();
-  if(q){ if($('#feed-list').style.display==='none'){ layer='all';
-      $('#cat-head').textContent='Search results';
-      $('#cat-lead').textContent='Matching items across every category, in the latest build.';
-      showList(); }
+  if(q){ layer='all';
+    $('#cat-head').textContent='Search results';
+    $('#cat-lead').textContent='Matching items across every category, in the latest build.';
     render();
   } else { showDir(); }
 };
+// 2026-12-16: the tab bar fades at the right edge on narrow screens until it is scrolled to the end
+{const tb=$('.tabs'); if(tb){const f=()=>tb.classList.toggle('end',tb.scrollLeft+tb.clientWidth>=tb.scrollWidth-4);
+  tb.addEventListener('scroll',f,{passive:true}); window.addEventListener('resize',f); f();}}
 $$('.tchip,.tbgroup').forEach(c=>c.onclick=(ev)=>{
   if(ev) ev.preventDefault();
   const raw=c.dataset.term||''; q=raw.toLowerCase();
@@ -6004,10 +6280,11 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 <style>{CSS}
 .cov{{border-collapse:collapse;width:100%;font-size:12.5px;margin:8px 0 22px}}
 .cov th,.cov td{{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}}
-.cov thead th{{font-size:11.5px;color:#555;font-weight:600;background:#fafafa}}
-.cov .d3{{color:#14532d;font-weight:600}} .cov .d2{{color:#1e3a8a}} .cov .d1{{color:#8a5a00}} .cov .d0{{color:#999}}
-.cov .na{{color:#bbb;font-style:italic}}
-.cov .gap{{color:#666}}
+.cov thead th{{font-size:12.5px;color:var(--mute);font-weight:600;background:var(--bg-soft)}}
+.cov .d3{{color:var(--ink);font-weight:600}} .cov .d2{{color:var(--ink-2)}} .cov .d1{{color:var(--mute)}} .cov .d0{{color:var(--faint)}}
+.cov .na{{color:var(--faint);font-style:italic}}
+.cov .gap{{color:var(--mute)}}
+h1{{font:600 28px/1.2 var(--serif);margin:0 0 8px}}
 .covwrap{{max-width:1180px}}
 </style>
 </head><body><div class="wrap covwrap">
@@ -6175,10 +6452,10 @@ def _svg_stacked(rows, normalize=False, height=180):
     bw = min(cw * 0.72, 34)
     totals = [sum(int(r.get("layers", {}).get(k, 0)) for k in keys) for r in rows]
     maxtot = max(totals) or 1
-    parts = [f'<line x1="{x0}" y1="{yb}" x2="{x1}" y2="{yb}" stroke="#e6e4df"/>']
+    parts = [f'<line x1="{x0}" y1="{yb}" x2="{x1}" y2="{yb}" style="stroke:var(--line-2)"/>']
     if not normalize:
-        parts.append(f'<text x="{x0-6}" y="{yt+8}" text-anchor="end" font-size="9" fill="#8a8a86">{maxtot}</text>')
-        parts.append(f'<text x="{x0-6}" y="{yb}" text-anchor="end" font-size="9" fill="#8a8a86">0</text>')
+        parts.append(f'<text x="{x0-6}" y="{yt+8}" text-anchor="end" font-size="10" style="fill:var(--mute)">{maxtot}</text>')
+        parts.append(f'<text x="{x0-6}" y="{yb}" text-anchor="end" font-size="10" style="fill:var(--mute)">0</text>')
     for idx, r in enumerate(rows):
         tot = totals[idx]
         x = x0 + idx * cw + (cw - bw) / 2
@@ -6191,12 +6468,12 @@ def _svg_stacked(rows, normalize=False, height=180):
             if h > 0.4:
                 parts.append(
                     f'<rect x="{x:.1f}" y="{yb-acc-h:.1f}" width="{bw:.1f}" height="{h:.1f}" '
-                    f'fill="{STAGE_COLOR[k]}" rx="0.5"><title>{html.escape(str(r.get("date","")))} · '
+                    f'style="fill:var(--st-{k})" rx="0.5"><title>{html.escape(str(r.get("date","")))} · '
                     f'{_STAGE_JLABEL[k]}: {v}</title></rect>')
             acc += h
     if rows:
-        parts.append(f'<text x="{x0}" y="{H-6}" font-size="9" fill="#8a8a86">{html.escape(str(rows[0].get("date","")))}</text>')
-        parts.append(f'<text x="{x1}" y="{H-6}" text-anchor="end" font-size="9" fill="#8a8a86">{html.escape(str(rows[-1].get("date","")))}</text>')
+        parts.append(f'<text x="{x0}" y="{H-6}" font-size="10" style="fill:var(--mute)">{html.escape(str(rows[0].get("date","")))}</text>')
+        parts.append(f'<text x="{x1}" y="{H-6}" text-anchor="end" font-size="10" style="fill:var(--mute)">{html.escape(str(rows[-1].get("date","")))}</text>')
     return f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" style="max-width:720px;height:auto">{"".join(parts)}</svg>'
 
 
@@ -6206,7 +6483,7 @@ def overtime_html(history):
     hist = [h for h in (history or []) if isinstance(h.get("layers"), dict)]
     MIN_BUILDS = 4
     if len(hist) < MIN_BUILDS:
-        return ('<div class="sec">Over time</div>'
+        return ('<h2 class="sec">Over time</h2>'
                 f'<div class="dnote">Historical trends unlock as daily builds accumulate — '
                 f'{len(hist)} on record so far. This view fills in automatically over the coming days.</div>')
     rows = hist[-30:]
@@ -6238,24 +6515,20 @@ def overtime_html(history):
         cs_ref, cs_ref_txt = _comm(rows[0]), "at the start of this window"
 
     lgd = "".join(
-        f'<span style="display:inline-flex;align-items:center;gap:4px;margin:0 12px 4px 0;font-size:11px;color:#565656">'
-        f'<i style="width:10px;height:10px;border-radius:2px;background:{STAGE_COLOR[k]};display:inline-block"></i>'
-        f'{_STAGE_JLABEL[k]}</span>' for k in LAYERS)
-    ott = 'font-size:12.5px;color:#4a4a4a;margin:2px 0 8px'
+        f'<span><i style="background:var(--st-{k})"></i>{_STAGE_JLABEL[k]}</span>' for k in LAYERS)
+    _note = (f'How the picture is changing across the last {len(rows)} daily builds. '
+             'Descriptive trends only — this view gets richer as history accumulates.')
     return (
-        '<div class="sec">Over time</div>'
-        f'<div class="seccap">How the picture is changing across the last {len(rows)} daily builds. '
-        'Descriptive trends only — this view gets richer as history accumulates.</div>'
-        f'<div style="margin:6px 0 12px">{lgd}</div>'
-        '<div class="subh">Daily evidence volume <span class="subh-n">items per build, by stage</span></div>'
-        f'<div style="{ott}"><b>{latest}</b> items in the latest build{wk_txt}</div>'
-        f'{_svg_stacked(rows, normalize=False)}'
-        '<div class="subh" style="margin-top:16px">Domain mix <span class="subh-n">share of items by stage over time</span></div>'
-        f'<div style="{ott}">'
-        + (f'Formal decisions: <b>{fd_now:.0f}%</b> of items · decision-related activity: ' if fd_now is not None
-           else 'Decision-related activity: ')
-        + f'<b>{cs_now:.0f}%</b> of the latest build vs {cs_ref:.0f}% {cs_ref_txt}</div>'
-        f'{_svg_stacked(rows, normalize=True)}'
+        '<h2 class="sec">Over time</h2>'
+        + figure_html("Daily evidence volume", f'<div class="ott"><b>{latest}</b> items in the latest build{wk_txt}</div>'
+                      f'{_svg_stacked(rows, normalize=False)}<div class="lgd">{lgd}</div>',
+                      note=_note, sub="items per build, by stage")
+        + figure_html("Domain mix", '<div class="ott">'
+                      + (f'Formal decisions: <b>{fd_now:.0f}%</b> of items · decision-related activity: '
+                         if fd_now is not None else 'Decision-related activity: ')
+                      + f'<b>{cs_now:.0f}%</b> of the latest build vs {cs_ref:.0f}% {cs_ref_txt}</div>'
+                      f'{_svg_stacked(rows, normalize=True)}<div class="lgd">{lgd}</div>',
+                      note=_note, sub="share of items by stage over time")
     )
 
 
@@ -6393,13 +6666,14 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 
     _acc = fresh_accuracy_line()
     _perf_html = (
-        '<div class="sec">Performance</div><ul class="principles">'
-        f'<li><b>Classification accuracy.</b> {html.escape((_acc or "Not yet measured.").replace("Classification accuracy is checked", "Checked", 1))} '
-        f'<a href="{PRECISION_REPORT_URL}">Precision report →</a></li>'
-        f'<li><b>Decision identification (materiality).</b> {html.escape(fresh_materiality_line())}</li>'
-        + (f'<li><b>Full-build audit.</b> {html.escape(_audit)}</li>' if (_audit := audit_line()) else '')
-        + '<li><b>Source coverage.</b> <a href="coverage.html">See coverage</a>; recall measurement is exploratory.</li>'
-        f'</ul><div class="abt">{html.escape(PERFORMANCE_NOTE)}</div>')
+        '<h2 class="sec nomt" id="trust-how">How far to trust it</h2><div class="trust">'
+        f'<div><h3>Classification accuracy</h3>{html.escape((_acc or "Not yet measured.").replace("Classification accuracy is checked", "Checked", 1))} '
+        f'<a href="{PRECISION_REPORT_URL}">Precision report →</a></div>'
+        f'<div><h3>Decision identification (materiality)</h3>{html.escape(fresh_materiality_line())}</div>'
+        '<div><h3>Source coverage</h3><a href="coverage.html">See coverage</a>; recall measurement is exploratory.</div>'
+        '</div>'
+        + (f'<p class="abt"><b>Full-build audit.</b> {html.escape(_audit)}</p>' if (_audit := audit_line()) else '')
+        + f'<p class="abt">{html.escape(PERFORMANCE_NOTE)}</p>')
 
     # fresh, stateless build-status object baked into the page each run
     undated = sum(1 for i in items if not i.get("date"))
@@ -6416,7 +6690,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
                    f"{undated} undated this run")
     build_health = (
-        '<div class="sec" style="margin-top:6px">Build health</div>'
+        '<h2 class="sec">Build health</h2><figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
+        f'Figure {FIG_NUM}.</span> Build health, {html.escape(built)}</figcaption>'
         '<div class="bh">'
         f'<div class="bh-m"><div class="bh-v">{sh["daily_updated"]}/{sh["daily_expected"]}</div>'
         f'<div class="bh-l">daily sources updated</div></div>'
@@ -6425,14 +6700,14 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         f'<div class="bh-m"><div class="bh-v">{sh["failed"]}</div><div class="bh-l">failed</div></div>'
         f'<div class="bh-m"><div class="bh-v">{sh["fallback"]}</div><div class="bh-l">served from fallback</div></div>'
         f'<div class="bh-m"><div class="bh-v">{undated}</div><div class="bh-l">undated \u00b7 shown as \u201cdate unknown\u201d</div></div>'
-        f'<div class="bh-m"><div class="bh-v" style="font-size:13px;font-weight:600">{built}</div><div class="bh-l">last built</div></div>'
+        f'<div class="bh-m"><div class="bh-v" style="font-size:15px">{built}</div><div class="bh-l">last built</div></div>'
         '</div>'
-        '<div class="seccap">Daily sources are native feeds and APIs with a daily cadence; they are expected to '
+        '<p class="fig-note"><b>Data note.</b> Daily sources are native feeds and APIs with a daily cadence; they are expected to '
         'update every build. Weekly and monthly feeds and news searches are often quiet for days; that is normal, '
         'not a failure. Failed sources returned an error this '
-        'build; a fallback source was read from its backup endpoint.</div>'
+        'build; a fallback source was read from its backup endpoint.</p></figure>'
         + (source_status_html((health or {})["source_status"]) if (health or {}).get("source_status") else "") +
-        '<div class="abt" style="margin-top:2px"><b>Publication safeguards.</b> Every build must pass automated '
+        '<div class="abt"><b>Publication safeguards.</b> Every build must pass automated '
         'data-quality and source-coverage checks — required fields and a primary-source link on every item, '
         'sane dates, and minimum source coverage. A build that fails these thresholds is withheld and the '
         'previous validated build stays live, so only checked builds are published.</div>'
@@ -6530,6 +6805,21 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     items_json = (json.dumps(_client_items).replace("<", "\\u003c").replace(">", "\\u003e")
                   .replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
     topic_labels_json = json.dumps({t["slug"]: t["label"] for t in TOPICS})
+    # 2026-12-16 visual refresh: domain chips (grey or burgundy dot), cite-as line, numbered Analysis figures
+    from collections import Counter
+    _lc = Counter(i.get("layer") for i in items)
+    domain_chips = ('<button type="button" class="dchip cat on" data-layer="all" data-label="All updates" '
+                    'data-desc="Every source across all six categories, unfiltered.">All '
+                    f'<span class="n">{len(items)}</span></button>'
+                    + "".join(f'<button type="button" class="dchip cat" data-layer="{k}" '
+                              f'data-label="{html.escape(LAYER_NAV[k][0])}" data-desc="{html.escape(LAYER_NAV[k][1])}">'
+                              f'<span class="ddot{" dec" if k in DECISION_LAYERS else ""}" aria-hidden="true"></span>'
+                              f'{html.escape(FIG_LAYER_LABEL[k])} <span class="n">{_lc.get(k, 0)}</span></button>'
+                              for k in LAYERS))
+    _bd = (_pdate(built_iso[:10]) if built_iso else None) or datetime.now(timezone.utc).date()
+    cite_as = CITE_AS.format(date=_bd.isoformat(), version=TAXONOMY_VERSION)
+    header_counts = HEADER_COUNTS.format(e=(o or {}).get("events_total", len(items)), n=len(items))
+    analysis_page = number_figures(f"{analysis_extra}{trend_html}{_overtime}{build_health}")
     DOCS.mkdir(parents=True, exist_ok=True)
     (DOCS / "index.html").write_text(f"""<!DOCTYPE html>
 <html lang="en"><head>
@@ -6548,53 +6838,43 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <meta name="twitter:image" content="https://asarmah123.github.io/ai-health-evidence-monitor/preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" type="application/rss+xml" title="AI in Health" href="feed.xml">
-<style>{CSS}{badge_css()}</style>
+<style>{CSS}</style>
 </head><body><div class="wrap">
-<header>
-<h1>AI in Health</h1>
-<div class="tagline">An open, rule-based monitor of how AI in healthcare moves from evidence to decisions.</div>
-<div class="forwhom">For researchers and practitioners in HTA, HEOR, regulatory science and market access.</div>
-<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}" data-shown="{html.escape(built)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {len(items)} updates</div>
-</header>
-
+<header class="mh">
+<div class="mh-top">
+<h1 class="mh-word">AI in Health<span class="mh-dot" aria-hidden="true">\u00b7</span>Evidence Monitor</h1>
+<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}" data-shown="{html.escape(built)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {header_counts}</div>
+</div>
+<div class="mh-rule"></div>
 <nav class="tabs" aria-label="Sections">
-  <div class="tab on" data-tab="overview">Home</div>
-  <div class="tab" data-tab="feed">Evidence <span class="tabcount">({len(items)})</span></div>
-  <div class="tab" data-tab="analysis">Analysis</div>
-{coverage_tab}  <div class="tab" data-tab="sources">Methodology</div>
-  <div class="tab" data-tab="about">About</div>
+  <button type="button" class="tab on" data-tab="overview">Briefing</button>
+  <button type="button" class="tab" data-tab="feed">Evidence <span class="tabcount">({len(items)})</span></button>
+  <button type="button" class="tab" data-tab="analysis">Analysis</button>
+{coverage_tab}  <button type="button" class="tab" data-tab="sources">Methods</button>
+  <button type="button" class="tab" data-tab="about">About</button>
 </nav>
+</header>
 
 <main>
 <div id="view-overview" class="view on">{overview or '<div class="dnote">Overview populates on the next build.</div>'}</div>
 
-<div id="view-feed" class="view">
-  <div class="searchbar"><input id="q" class="search" type="search" autocomplete="off"
+<div id="view-feed" class="view"><div class="col">
+  <h2 class="sec nomt">Evidence</h2>
+  <p class="caveat">{html.escape(CAVEAT_LINE)}</p>
+  <div class="searchbar"><input id="q" class="search" type="search" autocomplete="off" aria-label="Search the latest build"
     placeholder="Search the latest build — title, source, regulator, country, HTA body…"></div>
-  <div id="feed-dir">
-    {active_strip}
-    {topic_library}
-    <div class="sec">Browse by stage</div>
-    <div class="dnote" style="margin-bottom:16px">Browse by stage. Counts show the current build. {CLASSIFICATION_NOTE}</div>
-    {directory_html}
-    <div style="margin-top:6px"><span class="seeall" data-showall="1">View all {len(items)} updates →</span></div>
-    <div class="dnote" style="margin-top:16px;font-size:12.5px">Download this build —
-      <a href="data/feed-latest.csv" download>CSV</a> · <a href="data/feed-latest.json" download>JSON</a>.
-      {len(items)} rule-classified items; every row links to its source.</div>
-  </div>
-  <div id="feed-list" style="display:none">
-    <div class="catback" data-back="1">← All categories</div>
-    <div class="cat-head" id="cat-head"></div>
-    <div class="cat-lead" id="cat-lead"></div>
-    <div class="fbar">{tier_btns}<span class="spacer"></span>
+  <div class="chiprow" role="group" aria-label="Domain">{domain_chips}</div>
+  <div class="fbar">
       <label class="sortl">Region <select id="fregion" class="sortsel">{region_opts}</select></label>
-      <label class="sortl">Type <select id="fstype" class="sortsel">{stype_opts}</select></label>
+      <label class="sortl">Source type <select id="fstype" class="sortsel">{stype_opts}</select></label>
+      <label class="sortl">Design <select id="fmat" class="sortsel">{maturity_opts}</select></label>
+      <label class="sortl">Materiality <select id="fmateriality" class="sortsel">{materiality_opts}</select></label>
+      <label class="sortl">Date <select id="fdate" class="sortsel">{date_opts}</select></label>
+      <button class="f" id="fclear" style="display:none">Clear filters</button></div>
+  <details class="moref"><summary>More filters</summary><div class="fbar">{tier_btns}
       <label class="sortl">Evidence <select id="fstrength" class="sortsel">{strength_opts}</select></label>
       <label class="sortl">Relevance <select id="frel" class="sortsel">{relevance_opts}</select></label>
       <label class="sortl">Modality <select id="fmod" class="sortsel">{modality_opts}</select></label>
-      <label class="sortl">Maturity <select id="fmat" class="sortsel">{maturity_opts}</select></label>
-      <label class="sortl">Materiality <select id="fmateriality" class="sortsel">{materiality_opts}</select></label>
-      <label class="sortl">Date <select id="fdate" class="sortsel">{date_opts}</select></label>
       <label class="sortl">Sort
         <select id="sort" class="sortsel">
           <option value="importance">Importance</option>
@@ -6602,45 +6882,45 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
           <option value="geography">Geography</option>
           <option value="source">Source</option>
         </select></label>
-      <button class="f" id="hide">Hide read</button>
-      <button class="f" id="fclear" style="display:none">Clear filters</button><span class="count" id="count"></span></div>
+      <button class="f" id="hide">Hide read</button></div></details>
+  <div id="feed-dir" style="display:none"></div>
+  <div id="feed-list">
+    <div class="cat-head" id="cat-head">All updates</div>
+    <div class="cat-lead" id="cat-lead"></div>
+    <div class="count" id="count"></div>
     <div id="feed"></div>
   </div>
-</div>
+  <p class="dl-line">Download this build: <a href="data/feed-latest.csv" download>CSV</a> · <a href="data/feed-latest.json" download>JSON</a>.
+      {len(items)} rule-classified items; every row links to its source.</p>
+  <details class="followsec"><summary><span class="lnk">Topic library</span></summary>{active_strip}{topic_library}</details>
+</div></div>
 
 {coverage_view}
 
-<div id="view-analysis" class="view">
-  <div class="dnote" style="margin-bottom:14px">Activity and trends across this build. Shows where attention is moving, not the whole market.</div>
+<div id="view-analysis" class="view"><div class="col">
+  <p class="caveat">{html.escape(CAVEAT_LINE)} Shows where attention is moving, not the whole market.</p>
   {first_build_note}
-  {analysis_extra}
-  {_overtime}
-  {trend_html}
-</div>
+  {analysis_page}
+</div></div>
 
-<div id="view-sources" class="view">
-{build_health}
-  <div class="sec">How the monitor is built</div>
-  <div class="pipeline">
-    <div class="pstep"><div class="pstep-n">1</div><div class="pstep-b"><div class="pstep-t">Collect</div><div class="pstep-d">Curated primary sources — regulators, HTA bodies, journals and trial registries — supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by transparent keyword rules.</div></div></div>
-    <div class="parrow">↓</div>
-    <div class="pstep"><div class="pstep-n">2</div><div class="pstep-b"><div class="pstep-t">Deduplicate</div><div class="pstep-d">Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one.</div></div></div>
-    <div class="parrow">↓</div>
-    <div class="pstep"><div class="pstep-n">3</div><div class="pstep-b"><div class="pstep-t">Classify</div><div class="pstep-d">Assign an evidence stage using transparent rules.</div></div></div>
-    <div class="parrow">↓</div>
-    <div class="pstep"><div class="pstep-n">4</div><div class="pstep-b"><div class="pstep-t">Rank</div><div class="pstep-d">Prioritise by explicit signals — authorisations, economic-endpoint trials, major-regulator actions, recency.</div></div></div>
-    <div class="parrow">↓</div>
-    <div class="pstep"><div class="pstep-n">5</div><div class="pstep-b"><div class="pstep-t">Publish</div><div class="pstep-d">Rebuilt automatically every morning as a static site.</div></div></div>
-  </div>
+<div id="view-sources" class="view"><div class="col">
   {_perf_html}
-  <div class="sec">What we monitor</div>
-  <div class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</div>
+  <h2 class="sec">How the monitor is built</h2>
+  <ol class="steps">
+    <li><b>Collect.</b> Curated primary sources — regulators, HTA bodies, journals and trial registries — supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by transparent keyword rules.</li>
+    <li><b>Deduplicate.</b> Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one.</li>
+    <li><b>Classify.</b> Assign an evidence stage using transparent rules.</li>
+    <li><b>Rank.</b> Prioritise by explicit signals — authorisations, economic-endpoint trials, major-regulator actions, recency.</li>
+    <li><b>Publish.</b> Rebuilt automatically every morning as a static site.</li>
+  </ol>
+  <h2 class="sec">What we monitor</h2>
+  <p class="seccap">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
   <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
   <details class="faqi"><summary>HTA bodies &amp; payers</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
   <details class="faqi"><summary>Trials, evidence &amp; journals</summary>ClinicalTrials.gov, EU CTR (EudraCT), PubMed (E-utilities), NEJM AI, Lancet Digital Health, Nature Medicine, JAMIA, medRxiv, Value in Health, PharmacoEconomics</details>
   <details class="faqi"><summary>Research &amp; industry</summary>arXiv (cs.AI / cs.LG / cs.CL), lab &amp; standards blogs; STAT, Endpoints, Fierce, MedTech Dive, MassDevice</details>
   {RANKING_RULES_HTML}
-  <div class="sec" id="trust">Trust &amp; limitations</div>
+  <h2 class="sec" id="trust">Trust &amp; limitations</h2>
   <ul class="principles">
     <li><b>No language model.</b> Classification, ranking and dating are rule-based and reproducible.</li>
     <li><b>No invented dates.</b> Dates are read from the source; when none exists the item reads “date unknown” and is excluded from date-based figures.</li>
@@ -6652,15 +6932,13 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <li><b>Verify against the source.</b> An automated monitor can miss, misclassify or fail to date an item, and sources may change or retract. Nothing here is medical, regulatory, reimbursement, legal or investment advice, and inclusion of an item implies no endorsement.</li>
     <li><b>Headlines, linked to their origin.</b> We surface titles, links and short factual metadata with attribution — never full articles. All content remains © its original publisher; open the linked source to read and cite it.</li>
   </ul>
-  <div class="sec">Privacy &amp; technical details</div>
-  <div class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</div>
-  <div class="sec">Coverage &amp; cadence</div>
-  <div class="abt">{ROLES_NOTE}</div>
-  <div class="panels">
-    <div class="panel"><div class="ph">Coverage philosophy</div><div class="psub">{W4_COVERAGE} The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</div></div>
-    <div class="panel"><div class="ph">Cadence</div><div class="psub">Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</div></div>
-  </div>
-  <div class="sec">Frequently asked</div>
+  <h2 class="sec">Privacy &amp; technical details</h2>
+  <p class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</p>
+  <h2 class="sec">Coverage &amp; cadence</h2>
+  <p class="abt">{ROLES_NOTE}</p>
+  <p class="abt"><b>Coverage philosophy.</b> {W4_COVERAGE} The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</p>
+  <p class="abt"><b>Cadence.</b> Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</p>
+  <h2 class="sec">Frequently asked</h2>
   <div class="faq">
     <details class="faqi"><summary>How often does it update?</summary>Once each morning, rebuilt automatically. Most updates are a day or two old; FDA device authorisations reflect the agency’s ~30-day publishing lag.</details>
     <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</details>
@@ -6669,26 +6947,29 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <details class="faqi"><summary>Does it use AI to write or interpret the feed?</summary>No. No language model writes summaries, scores impact, or interprets any item. Classification, ranking, dating and every count come from transparent rules with no model, so the same inputs reproduce the same output.</details>
     <details class="faqi"><summary>A source I expected is missing — why?</summary>Coverage is deliberately curated for regulatory, clinical and reimbursement relevance, not volume, and medtech and pharma vendor press releases are excluded. Suggestions are welcome via the repository.</details>
   </div>
+</div></div>
 
-</div>
-
-<div id="view-about" class="view">
-  <div class="sec">What this is</div>
-  <div class="abt">{W1_WHAT}</div>
-  <div class="abt">{ROLES_NOTE}</div>
-  <div class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</div>
-  <div class="abt scope">Scope: healthcare AI evidence, regulation, reimbursement and market signals — not a general AI news feed, investment advice or predictive analytics.</div>
-  <div class="sec">Who it’s for</div>
-  <div class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</div>
-  <div class="sec">How it stays credible</div>
-  <div class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <span class="lnk" data-goto="sources">Full methodology →</span></div>
-  <div class="sec">Contact &amp; source</div>
-  <div class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. Representative examples are shown; the full source list and query strings are maintained privately. See <a href="coverage.html">source coverage</a> for depth per jurisdiction.</div>
-</div>
+<div id="view-about" class="view"><div class="col">
+  <h2 class="sec nomt">What this is</h2>
+  <p class="abt">{W1_WHAT}</p>
+  <p class="abt">{ROLES_NOTE}</p>
+  <p class="abt">It combines public signals from regulators, HTA bodies, payer organisations, trial registries, journals and industry sources into one daily briefing, rebuilt every morning.</p>
+  <p class="abt scope">Scope: healthcare AI evidence, regulation, reimbursement and market signals — not a general AI news feed, investment advice or predictive analytics.</p>
+  <h2 class="sec">Who it’s for</h2>
+  <p class="abt">For researchers and practitioners in HTA, HEOR, regulatory science and market access who need evidence, regulatory and payment signals in one place, with every item traceable to its source.</p>
+  <h2 class="sec">How it stays credible</h2>
+  <p class="abt">Classification and ranking are deterministic and rule-based. Dates come from the source or are shown as “date unknown.” No causal or predictive claims are made. The monitor supports automated evidence discovery; it does not appraise evidence quality. <span class="lnk" data-goto="sources">Full methodology →</span></p>
+  <h2 class="sec">Contact &amp; source</h2>
+  <p class="abt">Maintained by {html.escape(MAINTAINER)}.</p>
+  <p class="abt">The monitoring engine is open source and maintained by <a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>. Corrections and source suggestions are welcome via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>. Representative examples are shown; the full source list and query strings are maintained privately. See <a href="coverage.html">source coverage</a> for depth per jurisdiction.</p>
+  <p class="cite">{html.escape(cite_as)}</p>
+</div></div>
 </main>
 
 <footer class="pagefoot">
-  <span class="lnk" data-goto="sources">Methodology</span><span class="fdot">&#160;·&#160;</span><details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details><span class="fdot">&#160;·&#160;</span><span class="lnk" data-goto="sources" data-anchor="trust">Disclaimer</span>
+  <p class="cite">{html.escape(cite_as)}</p>
+  <p><span class="lnk" data-goto="sources">Methods</span><span class="fdot">&#160;·&#160;</span><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking<span class="fdot">&#160;·&#160;</span><span class="lnk" data-goto="sources" data-anchor="trust">Disclaimer</span></p>
+  <p><details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details></p>
 </footer>
 </div>
 <script>const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};const BADGE={json.dumps(BADGE_LABEL)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};const whatOf=i=>{{const m=i.materiality||'other';return (m==='other'&&OFFICIAL_ST.includes(i.stype))?WHAT.other_official:(WHAT[m]||WHAT.other);}};{JS}{FRESHNESS_JS}</script>
@@ -6931,14 +7212,16 @@ def source_status_html(ss):
         t = ss["totals"]
         body += ('<tr class="sst-tot"><th scope="row">All sources</th>'
                  + "".join(f"<td>{t[st]}</td>" for st in SOURCE_STATUSES) + f"<td>{sum(t.values())}</td></tr>")
-        return (f'<div class="dtabw"><table class="dtab sst"><caption>{cap}</caption><thead><tr>'
+        return (f'<div class="dtabw"><table class="dtab dtab-fit sst"><caption>{cap}</caption><thead><tr>'
                 f'<th scope="col">{head}</th>{th}<th scope="col">Total</th></tr></thead><tbody>{body}</tbody></table></div>')
-    return (table("Source status by type", "Source type", ss["by_type"])
+    return (f'<figure class="fig"><figcaption class="fig-t"><span class="fig-n">Figure {FIG_NUM}.</span> Source '
+            'status by type and jurisdiction group</figcaption>'
+            + table("Source status by type", "Source type", ss["by_type"])
             + table("Source status by jurisdiction group", "Jurisdiction group", ss["by_jurisdiction_group"])
-            + '<div class="seccap">Counts only. Each source is counted once: failed (returned an error), then fallback '
+            + '<p class="fig-note"><b>Data note.</b> Counts only. Each source is counted once: failed (returned an error), then fallback '
               '(read from its backup endpoint), then updated (at least one item published this build), then '
               'validation failure (items fetched but all withheld by the publication checks), else no new items. '
-              'Weekly and monthly feeds and news searches often have no new items; that is normal.</div>')
+              'Weekly and monthly feeds and news searches often have no new items; that is normal.</p></figure>')
 
 
 def health_cadence(name, tier_of, gnews_names):
@@ -7508,6 +7791,7 @@ def main():
            analysis_extra=analysis_extra, n_jurisdictions=coverage_jurisdiction_count(_cov_summary),
            built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_rss(items)
+    write_fonts()
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s)
     write_export(items)   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
