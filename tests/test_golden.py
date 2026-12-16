@@ -339,7 +339,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74")
 
 
 def test_relevance_gate():
@@ -2859,7 +2859,7 @@ def test_classification_scope_note_on_every_count_view():
         build.DOCS = tmp
         build.render(items, [], [], "x", home, "", "", health={"contributing": 1, "expected": 1, "failed": []},
                      o=o, history=[], show_coverage=False, analysis_extra=analysis)
-        page = (tmp / "index.html").read_text(encoding="utf-8")
+        page = build.read_rendered_pages(tmp)
     finally:
         build.DOCS = orig
     assert page.count(build.html.escape(build.CAVEAT_LINE)) == 3      # Briefing + Evidence + Analysis
@@ -3202,13 +3202,14 @@ def test_key_points_templates_each_shown_only_when_its_condition_holds():
         assert w not in words, w
     mk = lambda i, layer, **kw: dict({"id": i, "layer": layer, "summary": "", "date": "2026-12-15", "tier": "daily",
                                       "topics": [], "source": "X", "url": f"https://x.org/{i}", "title": f"t {i}"}, **kw)
-    # no clinical items: no clinical point; zero formal decisions phrased "no ... were detected"
+    # no clinical items: no clinical point; a zero is a count detected in monitored sources, never an absence
     items = [mk("a", "research"), mk("b", "industry")]
     kp = build.key_points(items, _kp_o(items))
-    assert kp[0] == "2 developments were detected across monitored sources."
+    assert kp[0] == "2 developments were detected in monitored sources."
     assert not any("clinical stud" in x for x in kp)
-    assert kp[1] == ("No formal coverage or payment changes were detected; no formal regulatory decisions or HTA "
-                     "recommendations were detected.")
+    assert kp[1] == ("Detected in monitored sources: 0 coverage or payment changes, 0 formal regulatory decisions "
+                     "and 0 formal HTA recommendations.")
+    assert not any(x.lower().startswith("no ") or " no " in x.lower() for x in kp)
     # clinical with and without "design not stated"
     stated = [mk("c", "clinical", title="A randomised controlled trial of AI triage", etype="RCT")]
     kp = build.key_points(stated, _kp_o(stated))
@@ -3220,11 +3221,11 @@ def test_key_points_templates_each_shown_only_when_its_condition_holds():
     o = _kp_o(items)
     o["materiality"] = {"coverage_or_payment_change": 2, "formal_regulatory_decision": 1, "formal_hta_recommendation": 3}
     kp = build.key_points(items, o)
-    assert ("2 items were formal coverage or payment changes; 1 formal regulatory decision and 3 HTA recommendations "
-            "were detected.") in kp
+    assert ("Detected in monitored sources: 2 coverage or payment changes, 1 formal regulatory decision and "
+            "3 formal HTA recommendations.") in kp
     o["materiality"] = {"formal_regulatory_decision": 4}
-    assert ("No formal coverage or payment changes were detected; 4 formal regulatory decisions were detected; no HTA "
-            "recommendations were detected.") in build.key_points(items, o)
+    assert ("Detected in monitored sources: 0 coverage or payment changes, 4 formal regulatory decisions and "
+            "0 formal HTA recommendations.") in build.key_points(items, o)
     # the cluster point only when the largest regulatory cluster has 3+ reports
     reg = [mk(f"m{n}", "regulation", source="MHRA", url=f"https://www.gov.uk/m{n}", cluster_id="ev-m0",
               is_primary=(n == 0), materiality="proposed_decision", title="MHRA seeks views on AI devices")
@@ -3242,7 +3243,7 @@ def test_key_points_typical_needs_seven_builds_of_event_history_and_history_logs
     rows = lambda k: [{"date": f"2026-12-{d:02d}", "total": 9, "events_total": 10} for d in range(1, k + 1)] + [{}]
     assert "typical" not in build.key_points(items, o, rows(6))[0]
     assert "typical" not in build.key_points(items, o, [{"total": 9}] * 20 + [{}])[0]          # items only: never
-    assert build.key_points(items, o, rows(7))[0] == "5 developments were detected across monitored sources (typical: about 10)."
+    assert build.key_points(items, o, rows(7))[0] == "5 developments were detected in monitored sources (typical: about 10)."
     build.private_put = lambda *a, **k: True
     row, _ = build.log_history(items, [], token=None)
     assert row["events_total"] == build.event_count(items) == 5 and row["total"] == 5
@@ -3299,10 +3300,12 @@ def test_cite_as_line_masthead_tabs_and_footer():
     for w in ("Methods", "Coverage", "RSS", "CSV", "JSON", "GitHub", "MIT licence", "No tracking", "Disclaimer"):
         assert w in foot, w
     about = page.split('id="view-about"', 1)[1].split("</main>", 1)[0]
-    assert "Maintained by Archita Sarmah, PhD." in about and "Cite as: Sarmah A." in about
-    tabs = _re.findall(r'<button type="button" class="tab[^"]*" data-tab="(\w+)">([A-Za-z]+)', page)
-    assert [(t, l) for t, l in tabs] == [("overview", "Briefing"), ("feed", "Evidence"), ("analysis", "Analysis"),
-                                         ("sources", "Methods"), ("about", "About")]
+    assert "Maintained by Archita Sarmah, PhD." in about and "Cite as: Sarmah A." not in about   # footer only
+    assert page.count("Cite as: Sarmah A.") == len(build.SITE_PAGES)                             # once per page
+    tabs = _re.findall(r'<a class="tab[^"]*" href="([a-z]+\.html)" data-tab="(\w+)"[^>]*>([A-Za-z]+)', page)
+    assert [(t, l) for _f, t, l in tabs[:5]] == [("overview", "Briefing"), ("feed", "Evidence"), ("analysis", "Analysis"),
+                                                 ("sources", "Methods"), ("about", "About")]
+    assert [f for f, _t, _l in tabs[:5]] == [fn for _t, fn, _l in build.SITE_PAGES]
     assert "AI in Health" in page.split('<header class="mh">', 1)[1] and "Evidence Monitor" in page
     assert want.startswith("Cite as:")
 
@@ -4077,7 +4080,7 @@ def test_page_shows_daily_health_line_not_the_all_source_ratio():
     build.DOCS = Path(tempfile.mkdtemp())
     try:
         build.render(items, [], ["D2: HTTP 500 [example.org]"], "08 Dec 2026 07:13 UTC", health=_sh_health(), o=o)
-        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        page = build.read_rendered_pages()
     finally:
         build.DOCS = saved
     assert "source feeds updated" not in page, "the all-source ratio reads as failure"
@@ -4429,7 +4432,8 @@ def test_published_pages_feeds_and_exports_carry_no_internal_feed_labels_or_priv
             for lab in labels.values():
                 assert lab not in text and html.escape(lab) not in text, (name, lab)
             assert "private basis text" not in text and "x_private_note" not in text, name
-        page = out["index.html"]
+        assert "const ITEMS=" not in out["index.html"]                    # only the Evidence page embeds items
+        page = out["evidence.html"]
         st = page.index("const ITEMS=") + len("const ITEMS=")
         client, _ = json.JSONDecoder().raw_decode(page[st:])
         assert set().union(*client) <= set(build.CLIENT_FIELDS), set().union(*client) - set(build.CLIENT_FIELDS)
@@ -4456,7 +4460,7 @@ def test_build_status_names_no_source_counts_only():
         build.render(items, [], dead, "08 Dec 2026 07:13 UTC",
                      health={"contributing": 1, "expected": 3, "failed": ["Secret Feed Alpha", "Secret Feed Beta"],
                              "fallback": ["Secret Feed Gamma"]}, o=o)
-        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        page = build.read_rendered_pages()
     finally:
         build.DOCS = saved
     for secret in ("Secret Feed", "secret.example"):
@@ -4505,7 +4509,7 @@ def test_methodology_links_the_coverage_page():
     build.DOCS = Path(tempfile.mkdtemp())
     try:
         build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []}, o=o)
-        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        page = build.read_rendered_pages()
     finally:
         build.DOCS = saved
     assert 'href="coverage.html"' in page
@@ -4555,7 +4559,7 @@ def _render_page(**kw):
     try:
         build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []},
                      o=o, **kw)
-        return (build.DOCS / "index.html").read_text(encoding="utf-8")
+        return build.read_rendered_pages()
     finally:
         build.DOCS = saved
 
@@ -4616,7 +4620,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4693,7 +4697,7 @@ def test_materiality_on_items_filter_and_export_last_column():
     try:
         build.render(items, [], [], "08 Dec 2026 07:13 UTC", health={"contributing": 1, "expected": 1, "failed": []}, o=o)
         build.write_export(items)
-        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        page = build.read_rendered_pages()
         js = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
         rows = list(_c.reader(_io.StringIO((build.DOCS / "data" / "feed-latest.csv").read_text(encoding="utf-8-sig"))))
     finally:
@@ -5109,7 +5113,8 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     assert top.count('<article class="art lead">') == 1 and top.count('<article class="art">') == _n_top
     assert "payment decisions for 4 AI technologies" in top and "Tech0 AI System" not in top
     assert 'class="tbgroup" data-term="CMS CY2027 OPPS final rule:"' in top and f'href="{_K_DOC}"' in top
-    assert "tbgroup" in _render_page()                                   # the Evidence-filter handler is wired
+    assert 'href="evidence.html?q=CMS%20CY2027%20OPPS%20final%20rule%3A" class="tbgroup"' in top   # opens the group
+    assert "p.get('q')" in _render_page()                                # the Evidence page reads ?q=
     # featured story: a member of a multi-item document is shown as the group, never as one of its items
     items2 = _k_items(today, fda=False)
     o2 = build.overview_stats(items2)
@@ -5156,7 +5161,7 @@ def test_front_page_penalises_items_published_more_than_14_days_ago_only_on_the_
     assert "Evidence" in sec and "unchanged" in sec
     items = _k_items(today)
     home, _ = build.overview_html(items, None, build.overview_stats(items), [], "")
-    assert 'data-goto="sources" data-anchor="ranking">How ranking works' in home
+    assert '<a class="lnk" href="methods.html#ranking">How ranking works' in home
 
 
 def test_rss_feeds_apply_the_front_page_rules():
@@ -5244,7 +5249,7 @@ def _render_full_page():
     try:
         build.render(items, [], [], "08 Dec 2026 07:13 UTC", overview=home, analysis_extra=analysis,
                      health={"contributing": 1, "expected": 1, "failed": []}, o=o)
-        return (build.DOCS / "index.html").read_text(encoding="utf-8")
+        return build.read_rendered_pages()
     finally:
         build.DOCS = saved
 
@@ -5749,7 +5754,7 @@ def test_counts_show_events_with_items_in_brackets():
     home, analysis = build.overview_html(items, None, o, [], "")
     assert 'data-events="1">1<small>6 items</small>' in analysis            # Figure: events, items in small text
     assert '1<span class="tpi">6 items</span>' in analysis                    # Figure 5 activity column
-    assert "1 development was detected across monitored sources." in home   # Key points count events
+    assert "1 development was detected in monitored sources." in home   # Key points count events
 
 
 def test_trending_ranks_only_terms_with_enough_mentions():
@@ -5833,7 +5838,7 @@ def test_body_counts_are_events_with_items_in_brackets():
     try:
         build.render(items, [], [], "15 Dec 2026 07:00 UTC", health={"contributing": 1, "expected": 1, "failed": []},
                      o=o)
-        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        page = build.read_rendered_pages()
     finally:
         build.DOCS = saved
     assert "<b>MHRA</b> was the most active regulator (3 events, 8 items)" in page
@@ -6142,14 +6147,14 @@ def test_clinical_evidence_breakdown_by_study_design():
     assert sum(n for _l, n in build.clinical_design_breakdown([c0] + twin)) == 1
     assert build.clinical_design_breakdown([{"layer": "clinical", "id": "u", "etype": "Commentary",
                                              "title": "t"}]) == [("Unknown", 1)]
-    # the facet's default (a journal study naming no design is stored "Retrospective") shows "Design not stated";
-    # a study that says retrospective keeps its label; the stored value is not changed
+    # 2.74: a journal study naming no design is stored not_stated ("Not stated"), shown "Design not stated"; a study
+    # that says retrospective keeps Retrospective
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts"}
     retro = {"layer": "clinical", "id": "r", "etype": "Journal study", "title": "A retrospective cohort of AI alerts"}
-    assert build.evidence_maturity(plain) == (1, "Retrospective")
+    assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
+    assert build.evidence_maturity(retro) == (1, "Retrospective")
     assert build.clinical_design_breakdown([plain, retro]) == [("Retrospective", 1), ("Design not stated", 1)]
-    stored = dict(plain, maturity_lab="Retrospective")
-    assert build.design_display(stored) == "Design not stated" and stored["maturity_lab"] == "Retrospective"
+    assert build.design_display(dict(plain, maturity_lab="Not stated")) == "Design not stated"
     home, analysis = build.overview_html(items, None, o, [], "")
     assert "Clinical evidence by study design" in analysis and build.DESIGN_CAPTION_SHORT in analysis
     assert build.DESIGN_CAPTION == "From titles and metadata; not an appraisal of evidence quality."
@@ -6215,7 +6220,7 @@ def test_source_status_on_page_and_build_json_and_validated():
         build.write_manifest(_sh_items(), h)
     finally:
         build.DOCS = saved
-    page = (docs / "index.html").read_text(encoding="utf-8")
+    page = build.read_rendered_pages(docs)
     m = _j.loads((docs / "build.json").read_text(encoding="utf-8"))
     assert m["source_status"]["totals"] == h["source_status"]["totals"]
     assert sum(m["source_status"]["totals"].values()) == m["sources_expected"]
@@ -6272,7 +6277,7 @@ def _render_items(items):
         home, analysis = build.overview_html(items, None, o, [], "")
         build.render(items, [], [], "08 Dec 2026 07:13 UTC", home, health={"contributing": 1, "expected": 1,
                                                                              "failed": []}, o=o, analysis_extra=analysis)
-        page = (build.DOCS / "index.html").read_text(encoding="utf-8")
+        page = build.read_rendered_pages()
     finally:
         build.DOCS = saved
     sel = _re.search(r'<select id="fmat"[^>]*>(.*?)</select>', page, _re.S).group(1)
@@ -6297,10 +6302,11 @@ def test_maturity_filter_options_and_counts_match_the_breakdown():
         assert build.event_count(sel) == rows.get(opt, 0), (opt, build.event_count(sel), rows.get(opt))
     # both reports of one event carry its label, so the filter keeps them together
     assert {i["design"] for i in page_items if i["id"] in ("j3", "j4")} == {"Design not stated"}
-    # stored values are unchanged: the export / facet keeps "Discovery" and "Retrospective"
+    # stored values: "Discovery" stays; a study naming no design is stored not_stated / "Not stated" (2.74)
     p1 = next(i for i in items if i["id"] == "p1")
     assert p1["maturity_lab"] == "Discovery" and p1["design"] == "Preprint / early research"
-    assert next(i for i in items if i["id"] == "j1")["maturity_lab"] == "Retrospective"
+    j1 = next(i for i in items if i["id"] == "j1")
+    assert (j1["maturity"], j1["maturity_lab"]) == ("not_stated", "Not stated")
     # the display label appears on Home and Analysis; "Discovery" appears in no rendered page
     assert '<span class="dsg-l">Preprint / early research</span><span class="dsg-n">2</span>' in analysis
     assert "2 of these did not state a study design" in home              # Key points (Design not stated)
@@ -6329,6 +6335,230 @@ def test_figure5_highlights_only_nonzero_formal_cells_body_bars_grey_and_header_
     e, n = o["events_total"], len(items)
     assert f"· {e} developments ({n} items)</div>" in page            # same counts as the Key points
     assert f"{e} developments were detected" in home
+
+
+# ---- 2026-12-16: separate pages, not_stated, coverage context, key figures, filters --------------------
+import json
+_SITE_HEALTH = {"contributing": 3, "expected": 9, "failed": {"a": "x"}, "fallback": ["b", "c"]}
+_SITE_COV = [{"key": "us-fda", "sources": 2, "authorisations": "database", "guidance": "official feed", "hta": "n/a",
+              "payer": "n/a"},
+             {"key": "us-cms", "sources": 1, "authorisations": "n/a", "guidance": "not monitored", "hta": "not monitored",
+              "payer": "database"},
+             {"key": "uk-nice", "sources": 1, "authorisations": "n/a", "guidance": "official feed", "hta": "official feed",
+              "payer": "news search only"},
+             {"key": "de", "sources": 1, "authorisations": "news search only", "guidance": "not monitored",
+              "hta": "feed only", "payer": "database"},
+             {"key": "jp", "sources": 1, "authorisations": "not monitored", "guidance": "news search only",
+              "hta": "not monitored", "payer": "not monitored"},
+             {"key": "kr", "sources": 0, "authorisations": "not monitored", "guidance": "not monitored",
+              "hta": "not monitored", "payer": "not monitored"},
+             {"key": "global", "sources": 1, "authorisations": "not monitored", "guidance": "official feed",
+              "hta": "official feed", "payer": "n/a"}]
+
+
+def _render_site(health=_SITE_HEALTH, cov=_SITE_COV):
+    items, o = _pipeline()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        home, analysis = build.overview_html(items, None, o, [], "", cov_summary=cov, health=health)
+        build.render(items, [], [], "16 Dec 2026 07:13 UTC", home, "", "", health=health, o=o, analysis_extra=analysis,
+                     built_iso="2026-12-16T07:13:00Z",
+                     n_jurisdictions=build.coverage_jurisdiction_count(cov) if cov else None)
+        pages = {fn: (build.DOCS / fn).read_text(encoding="utf-8") for _t, fn, _l in build.SITE_PAGES}
+        return items, o, pages, build.read_rendered_pages()
+    finally:
+        build.DOCS = saved
+
+
+def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_footer():
+    import re as _re
+    items, o, pages, joined = _render_site()
+    assert [fn for _t, fn, _l in build.SITE_PAGES] == ["index.html", "evidence.html", "analysis.html", "methods.html",
+                                                       "about.html"]
+    own = {"index.html": "Latest developments", "evidence.html": "rule-classified items",
+           "analysis.html": "Current evidence landscape", "methods.html": "How the monitor is built",
+           "about.html": "Who it’s for"}
+    for tab, fn, lbl in build.SITE_PAGES:
+        pg = pages[fn]
+        assert _re.findall(r'id="view-(\w+)" class="view', pg) == [tab], fn          # only its own view
+        for other, text in own.items():                                                # no other page's content
+            assert (text in pg) == (other == fn), (fn, text)
+        assert pg.count('aria-current="page"') == 1 and f'href="{fn}" data-tab="{tab}" aria-current="page"' in pg
+        assert pg.count("Cite as: Sarmah A.") == 1 and "Cite as:" in pg.split('<footer class="pagefoot">', 1)[1]
+        assert '<header class="mh">' in pg and '<footer class="pagefoot">' in pg and "data-goto=" not in pg
+        assert ("const ITEMS=" in pg) == (fn == "evidence.html")
+        nums = [int(n) for n in _re.findall(r'<span class="fig-n">Figure (\d+)\.</span>', pg)]
+        assert nums == list(range(1, len(nums) + 1)), (fn, nums)                       # numbering restarts per page
+        assert build.FIG_NUM not in pg
+    for fn in ("index.html", "analysis.html"):                                         # each starts at Figure 1
+        assert '<span class="fig-n">Figure 1.</span>' in pages[fn], fn
+    # old single-page anchors and ?topic= links move to the page that now holds them
+    m = _re.search(r"var M=(\{.*?\});", pages["index.html"])
+    amap = json.loads(m.group(1))
+    assert amap["trust"] == "methods.html#trust" and amap["ranking"] == "methods.html#ranking"
+    assert amap["view-feed"] == amap["feed"] == "evidence.html" and amap["about"] == "about.html"
+    assert amap["analysis"] == "analysis.html" and amap["sources"] == "methods.html"
+    assert "location.replace('evidence.html'+s)" in pages["index.html"]
+    assert not any(v.startswith("index.html") for v in amap.values())
+    # the Briefing links into the other pages; RSS, CSV / JSON and the coverage page are linked as before
+    assert 'href="evidence.html?layer=clinical" data-layer="clinical"' in pages["index.html"]
+    assert 'href="methods.html#trust-how"' in pages["index.html"]
+    for pg in pages.values():
+        for href in ("feed.xml", "data/feed-latest.csv", "data/feed-latest.json", "coverage.html"):
+            assert f'href="{href}"' in pg
+    # the daily workflow publishes all five pages
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    add = next(l for l in wf.splitlines() if "git add docs/index.html" in l)
+    for _t, fn, _l in build.SITE_PAGES:
+        assert f"docs/{fn}" in add, fn
+
+
+def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
+    import csv as _csv, io as _io
+    assert build.TAXONOMY_VERSION == "2.74"
+    plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
+             "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
+    assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
+    assert build.evidence_maturity(dict(plain, title="A prospective study of AI alerts")) == (2, "Prospective")
+    assert "Not stated" in validate_build._MATURITY_VOCAB and "Not stated" in build.DESIGN_ORDER
+    it = dict(plain)
+    it["maturity"], it["maturity_lab"] = build.evidence_maturity(it)
+    assert build.item_classification(it)["maturity"] == "not_stated"                  # detection-log snapshot
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_export([it])
+        exp = json.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
+        assert exp["items"][0]["evidence_maturity"] == "not_stated" and exp["taxonomy_version"] == "2.74"
+        rows = list(_csv.DictReader(_io.StringIO((build.DOCS / "data" / "feed-latest.csv").read_text(encoding="utf-8-sig"))))
+        assert rows[0]["evidence_maturity"] == "not_stated"
+    finally:
+        build.DOCS = saved
+    build.private_put = lambda *a, **k: True
+    row, _ = build.log_history([it], [], token=None)
+    assert row["clinical_designs"] == {"Not stated": 1}
+    assert "not_stated" in (_ROOT / "TAXONOMY.md").read_text(encoding="utf-8")
+    assert "not_stated" in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def test_formal_decision_tiles_say_detected_in_monitored_sources_with_coverage_context():
+    # one denominator: the jurisdictions coverage_jurisdiction_count counts (US / UK sub-rows once, no global row,
+    # at least one source): us, uk, de, jp = 4
+    assert build.coverage_jurisdiction_count(_SITE_COV) == 4
+    assert build.coverage_context(_SITE_COV, "formal_hta_recommendation") == \
+        "HTA decisions monitored by official feed or database in 1 of 4 jurisdictions"     # global and feed only left out
+    assert build.coverage_context(_SITE_COV, "coverage_or_payment_change") == \
+        "Payer and coverage decisions monitored by official feed or database in 2 of 4 jurisdictions"   # us once, de
+    assert build.coverage_context(_SITE_COV, "formal_regulatory_decision") == \
+        ("Authorisations monitored by official feed or database in 1 of 4 jurisdictions; guidance and policy in 2 "
+         "of 4")
+    assert build.coverage_context(None, "formal_hta_recommendation") == ""
+    items, o = _pipeline()
+    _home, analysis = build.overview_html(items, None, o, [], "", cov_summary=_SITE_COV)
+    fig = analysis.split(build.W2_TITLE, 1)[1].split("</figure>", 1)[0]
+    assert fig.count("detected in monitored sources") == 3 and fig.count('<a href="coverage.html">see coverage</a>') == 3
+    assert "HTA decisions monitored by official feed or database in 1 of 4 jurisdictions" in fig
+    for absent in ("No regulator activity", "No HTA body activity", "none today", "No HTA or value evidence"):
+        assert absent not in analysis
+
+
+def test_briefing_key_figure_strip_and_build_status_line():
+    import re as _re
+    items, o, pages, joined = _render_site()
+    home = pages["index.html"]
+    kf = home.split('<ul class="kf"', 1)[1].split("</ul>", 1)[0]
+    got = dict(_re.findall(r'data-kf="(\w+)"[^>]*><span class="kf-v">(\d+)</span>', kf))
+    want = {k: v for k, _l, v, _s in build.key_figures(items, o)}
+    assert {k: int(v) for k, v in got.items()} == want
+    assert list(got) == [k for k, _l in build.KEY_FIGURES]
+    assert want["developments"] == o["events_total"] and f'{len(items)} items' in kf
+    assert want["formal_hta_recommendation"] == o["materiality"].get("formal_hta_recommendation", 0)
+    assert "formal regulatory decisions detected" in kf and "formal HTA recommendations detected" in kf
+    assert home.index('<ul class="kf"') < home.index('<section class="kp"')                 # above the Key points
+    assert 'href="#kf-def"' in kf and 'id="kf-def"' in home and build.DEVELOPMENTS_DEF in _html_unescape(home)
+    assert ".kf-v{display:block;font:600 30px/1.1 var(--serif)" in build.CSS                  # serif numbers
+    # the status line reads the counts build.json records
+    c = build.build_status_counts(_SITE_HEALTH)
+    assert c == {"failed": 1, "fallback": 2, "sources": 9}
+    assert "Build validated · 1 failed · 2 fallback · 9 sources" in _html_unescape(home)
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_manifest(items, dict(_SITE_HEALTH))
+        m = json.loads((build.DOCS / "build.json").read_text(encoding="utf-8"))
+    finally:
+        build.DOCS = saved
+    assert (m["errored_sources"], m["fallback_sources"], m["sources_expected"]) == (1, 2, 9)
+
+
+def _html_unescape(t):
+    import html as _h
+    return _h.unescape(t)
+
+
+def test_evidence_filters_show_removable_chips_live_count_reset_and_a_named_empty_state():
+    items, o, pages, joined = _render_site()
+    ev = pages["evidence.html"]
+    assert 'id="activef"' in ev and 'id="freset"' in ev and ">Reset</button>" in ev
+    assert 'id="freset"' in ev and 'id="freset" style' not in ev                           # visible
+    assert f'role="status" aria-live="polite">{len(items)} of {len(items)} items</span>' in ev
+    assert '<details class="moref"><summary>More filters</summary>' in ev
+    js = build.JS
+    assert "data-clear=" in js and "aria-label=\"Remove filter" in js                       # removable chips
+    assert "of ${ITEMS.length} items" in js                                                 # live count
+    assert "items match ${named.join(' · ')}" in js and "data-reset>Reset all filters" in js  # named empty state
+    for k in ("region", "stype", "mat", "matl", "dwin", "strength", "relevance", "modality", "layer", "topic", "q"):
+        assert k + ":" in js.split("const FNAME=", 1)[1].split("};", 1)[0], k
+    assert "p.get('layer')" in js and "p.get('q')" in js and "p.get('topic')" in js         # links from other pages
+    assert "Nothing matches" not in js and "infrequent" not in js
+
+
+def test_validator_checks_pages_key_figures_and_status_line():
+    items, o, pages, joined = _render_site()
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+            "check_links": False}
+    run = lambda h, health=_SITE_HEALTH: {i.code for i in validate_build.run_validation(
+        items, o, health, dict(meta), build, rendered_html=h).issues}
+    base = run(joined)
+    assert not {c for c in base if c.startswith(("P01", "R05", "R06"))}, base
+    # a page that carries another page's view
+    assert "P01_page_views" in run(joined.replace('<div id="view-about" class="view on">',
+                                                  '<div id="view-about" class="view on"><div id="view-feed" class="view">'))
+    # the cite-as line twice on one page
+    assert "P01_cite_once" in run(joined.replace("<h2 class=\"sec nomt\">What this is</h2>",
+                                                 "<p>Cite as: x</p><h2 class=\"sec nomt\">What this is</h2>"))
+    # a key figure that disagrees with the data
+    k = build.key_figures(items, o)[1]
+    assert "R05_key_figure" in run(joined.replace(f'data-kf="clinical"><span class="kf-v">{k[2]}</span>',
+                                                  f'data-kf="clinical"><span class="kf-v">{k[2] + 7}</span>'))
+    # the status line against other source counts
+    assert "R06_status_line" in run(joined, health=dict(_SITE_HEALTH, expected=10))
+
+
+
+def test_jurisdiction_denominator_is_the_same_on_every_page():
+    """The formal-decision coverage lines, the Methods reach line and the coverage page all use
+    coverage_jurisdiction_count."""
+    import re as _re
+    items, o, pages, joined = _render_site()
+    n = build.coverage_jurisdiction_count(_SITE_COV)
+    an = _html_unescape(pages["analysis.html"])
+    dens = {int(x) for x in _re.findall(r"in \d+ of (\d+)(?: jurisdictions)?", an)}
+    assert dens == {n}, dens
+    assert f"across {n} jurisdictions" in _html_unescape(pages["methods.html"])
+    page, _docs, _rows, summary = _cov_write()
+    assert f"· {build.coverage_jurisdiction_count(summary)} jurisdictions or regional groups with at least one source" \
+        in _html_unescape(page)
+    for cat in ("authorisations", "guidance", "hta", "payer"):
+        assert 0 <= build.coverage_official_count(summary, cat) <= build.coverage_jurisdiction_count(summary)
+
+
+def test_coverage_table_scrolls_inside_its_container_on_narrow_screens():
+    page, *_ = _cov_write()
+    assert '<div class="covscroll" role="region"' in page and 'tabindex="0"><table class="cov">' in page
+    assert "</table></div>" in page
+    assert ".covscroll{overflow-x:auto;max-width:100%" in page and "min-width:640px" in page
 
 
 if __name__ == "__main__":
