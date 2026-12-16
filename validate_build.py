@@ -619,12 +619,16 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             _paid = lambda it: bool(B._PAYWALL_RE.search(it.get("title", "")))
             if _paid(hi):
                 R.err("Home", "H04_featured_paywalled", "Featured story is paywalled", hi.get("title", "")[:90])
-            if "news.google.com" in B.link_url(hi):
-                if any("news.google.com" not in B.link_url(it) and not _paid(it) for _, it in B._digest(o)):
-                    R.err("Home", "H04_featured_gnews_over_primary",
-                          "Featured story uses a Google-News link while a primary source was available",
+            # 2026-12-16: within the tier that picked it, a secondary report is featured only when no primary or
+            # official-source item qualifies (ERROR otherwise); a Google-News feature then only WARNs
+            if not B.is_primary_source(hi):
+                _tiers, _cat = B.featured_tiers(o)
+                _tier = next((c for _r, c in _tiers if c), [])
+                if any(B.is_primary_source(it) and not _paid(it) for it in _tier):
+                    R.err("Home", "H04_featured_secondary_over_primary",
+                          "Featured story is a secondary report while a primary-source item qualified",
                           hi.get("title", "")[:90])
-                else:
+                elif "news.google.com" in B.link_url(hi):
                     R.warn("Home", "H04_featured_gnews",
                            "Featured story uses a Google-News link (no open primary-source candidate today)",
                            hi.get("title", "")[:90])
@@ -782,9 +786,10 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             return
         norm = _html.unescape(h)
         n = len(items)
-        # R01 — every rendered item-count equals the canonical feed size
-        for pat, where in ((r"·\s*([\d,]+)\s*updates", "header"),
-                           (r"View all\s*([\d,]+)\s*updates", "footer"),
+        # R01 — every rendered item-count equals the canonical feed size (2026-12-16: the header reads
+        # "N developments (M items)"; the Evidence download line reads "M rule-classified items")
+        for pat, where in ((r"·\s*[\d,]+\s*developments?\s*\(([\d,]+)\s*items?\)", "header"),
+                           (r"([\d,]+)\s*rule-classified items", "download line"),
                            (r"Evidence\s*<span class=\"tabcount\">\(([\d,]+)\)", "tab")):
             m = re.search(pat, h)
             if not m:
@@ -792,6 +797,12 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             elif int(m.group(1).replace(",", "")) != n:
                 R.err("Render", "R01_item_count", f"Rendered {where} count ≠ feed size",
                       f"rendered={m.group(1)} vs items={n}")
+        # R01 — the header's development count equals the recomputed events (as the Key points)
+        m = re.search(r"·\s*([\d,]+)\s*developments?\s*\(", h)
+        _ev_all = len({i.get("cluster_id") or ("ev-" + str(i.get("id", ""))) for i in items})
+        if m and int(m.group(1).replace(",", "")) != _ev_all:
+            R.err("Render", "R01_event_count", "Rendered header development count ≠ recomputed events",
+                  f"rendered={m.group(1)} vs events={_ev_all}")
         # R02 — embedded ITEMS ids are a subset of the dataset and count matches
         m = re.search(r"const ITEMS=(\[.*?\]);const TOPIC_LABELS=", h, re.S)
         if not m:
@@ -836,22 +847,32 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     if data_vals != emb_vals:
                         R.err("Render", "R04_facet_values", f"Rendered {field} values ≠ dataset values",
                               f"data={sorted(map(str,data_vals))} vs rendered={sorted(map(str,emb_vals))}")
-        # R05 — rendered Home metric tiles equal the recomputed numbers. The label is capitalised and
-        # pluralised by value ("regulatory<br>update" -> "Regulatory<br>updates"), so match on the stable
-        # capitalised STEM before <br> and ignore the singular/plural suffix.
-        # 2026-12-14 (2.72): the Regulatory and Clinical tiles count EVENTS (reports of one development grouped),
-        # recomputed here from each item's cluster_id (an unclustered item is its own event)
+        # R05 — the Briefing's Figure 1 bars and Key points equal the recomputed numbers (2026-12-16; they replace
+        # the metric tiles). Figure 1 counts EVENTS per domain (reports of one development grouped), recomputed
+        # here from each item's cluster_id (an unclustered item is its own event).
         def _events(layer):
-            return len({i.get("cluster_id") or i.get("id") for i in items if i.get("layer") == layer})
-        for stem, expect in (("Regulatory", _events("regulation")),
-                             ("Coverage &amp; payment", len(o.get("coverage_actions", []))),
-                             ("Clinical", _events("clinical"))):
-            m = re.search(r'brief-v[^"]*">(\d+)</div><div class="brief-l">' + stem + r'<br>', h)
+            return len({i.get("cluster_id") or ("ev-" + str(i.get("id", ""))) for i in items
+                        if i.get("layer") == layer})
+        home = h.split('id="view-feed"', 1)[0]
+        for k in B.LAYERS:
+            m = re.search(r'data-layer="' + k + r'"[^>]*>.*?data-events="(\d+)"', home, re.S)
             if not m:
-                R.warn("Render", "R00_parse", f"could not read the '{stem}' metric tile")
-            elif int(m.group(1)) != expect:
-                R.err("Render", "R05_metric_tile", f"Rendered '{stem}' tile ≠ recomputed",
-                      f"rendered={m.group(1)} vs expected={expect}")
+                R.warn("Render", "R00_parse", f"could not read the Figure 1 '{k}' bar")
+            elif int(m.group(1)) != _events(k):
+                R.err("Render", "R05_figure_bar", f"Rendered Figure 1 '{k}' bar ≠ recomputed events",
+                      f"rendered={m.group(1)} vs expected={_events(k)}")
+        kp = re.search(r'<section class="kp".*?</section>', home, re.S)
+        if not kp:
+            R.warn("Render", "R00_parse", "could not read the Key points")
+        else:
+            kpt = _html.unescape(kp.group(0))
+            for pat, expect, what in ((r"(\d+) developments? (?:was|were) detected", _ev_all, "developments"),
+                                      (r"(\d+) (?:was a clinical study|were clinical studies)", _events("clinical"),
+                                       "clinical studies")):
+                m = re.search(pat, kpt)
+                if m and int(m.group(1)) != expect:
+                    R.err("Render", "R05_key_point", f"Key point '{what}' ≠ recomputed",
+                          f"rendered={m.group(1)} vs expected={expect}")
 
     # ================= LAYER Z — empty-state invariants =================
     def check_empty_states():
@@ -867,13 +888,10 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                   feat[1].get("title", "")[:70])
         if not feat and not quiet:
             R.err("Empty-state", "Z02_missing_empty", "No featured story and no 'A quiet day' empty-state rendered")
-        # Z02 — Home metric tiles render '0' (not a blank/omission) for genuinely empty sections. Match
-        # the capitalised stem before <br> (label is pluralised by value; see R05).
-        for stem, val in (("Regulatory", o["layers"].get("regulation", 0)),
-                         ("Coverage &amp; payment", len(o.get("coverage_actions", []))),
-                         ("Clinical", o["layers"].get("clinical", 0))):
-            if val == 0 and not re.search(r'brief-v[^"]*">0</div><div class="brief-l">' + stem + r'<br>', h):
-                R.warn("Empty-state", "Z02_zero_tile", f"'{stem}' is 0 but the tile does not clearly render 0")
+        # Z02 — a domain with no developments renders '0' in Figure 1 (not a blank or an omitted bar)
+        for k in B.LAYERS:
+            if o["layers"].get(k, 0) == 0 and not re.search(r'data-layer="' + k + r'"[^>]*>.*?data-events="0"', h, re.S):
+                R.warn("Empty-state", "Z02_zero_bar", f"'{k}' is 0 but Figure 1 does not clearly render 0")
 
     # ================= LAYER A (coherence) — stage ↔ evidence-type =================
     def check_coherence():
@@ -1097,7 +1115,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 t = mss.get("totals") or {}
                 if ("sources_expected" in man and sum(t.values()) != man["sources_expected"]) or                         ("failed_sources" in man and t.get("failed") != man["failed_sources"]) or                         ("fallback_sources" in man and t.get("fallback") != man["fallback_sources"]):
                     problems.append("build.json source_status does not reconcile with its source totals")
-        if rendered_html and 'class="dtab sst"' in rendered_html:
+        if rendered_html and re.search(r'<table class="dtab[^"]*\bsst"', rendered_html):
             for cap, dim in (("Source status by type", "by_type"),
                              ("Source status by jurisdiction group", "by_jurisdiction_group")):
                 m = re.search(r'<caption>' + re.escape(cap) + r'</caption>.*?<tbody>(.*?)</tbody>', rendered_html, re.S)
