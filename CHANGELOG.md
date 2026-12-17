@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-17 (featured slots require direct links)
+
+- An item whose link is an unresolved Google News redirect is never featured. A secondary report is featured only
+  when no primary or official-source item of that domain is dated in the last 7 days, and only with a link to the
+  article itself (direct, or a redirect resolved to the article); if none qualifies, the slot is omitted. The windows
+  and fallback order are unchanged. The featured rule on the Briefing and in Methods → Ranking says so; the validator's
+  H04 Google News check stays as a guard and is now an error.
+- Every file the build writes under `docs/` must be in the daily workflow's publish list (test), and every internal
+  footer link must resolve to a written, published file (validator R10).
+
 ## 2026-12-17 (taxonomy 2.77: evidence depth and validation)
 
 - Decision type at the deciding body's own channel: an official payment provision reads Payment policy, a coverage

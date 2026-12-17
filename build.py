@@ -4684,6 +4684,9 @@ def source_role(it):
 # Featured slots (2026-12-16, consistency pass): up to three, one per domain. Each is the highest-ranked primary or
 # official-source item of that domain dated in the last 72 hours, else in the last 7 days; a secondary report (same
 # windows) only when no primary item is dated in the last 7 days; no item in either window, no slot (no filler).
+# 2026-12-17: an item whose link is an unresolved Google News redirect is never featured, and a secondary report is
+# featured only with a link that opens the article itself (direct, or a redirect resolved to the article); if none
+# qualifies, the slot is omitted.
 FEATURED_SLOTS = (("regulation", "Regulatory"), ("access", "Market access"), ("clinical", "Clinical evidence"))
 # 2026-12-17: the Regulatory slot takes only an item from a regulator (its source type) or one that reports a formal
 # regulatory decision or a proposed decision; the windows and the secondary fallback are unchanged
@@ -4696,8 +4699,14 @@ def regulatory_slot_eligible(it):
 FEATURED_WINDOWS = ((FEATURED_RECENT_DAYS, "the last 72 hours"), (FEATURED_MAX_DAYS, "the last 7 days"))
 FEATURED_WHY = ("The highest-ranked primary or official-source {domain} item dated in {window}, by the published "
                 "ranking rules.",
-                "The highest-ranked {domain} item dated in {window}, by the published ranking rules; no primary or "
-                "official-source {domain} item is dated in the last 7 days.")
+                "The highest-ranked {domain} item with a direct link to the article dated in {window}, by the "
+                "published ranking rules; no primary or official-source {domain} item is dated in the last 7 days.")
+
+
+def featured_link_ok(it):
+    """2026-12-17: a featured item links to the article itself (link_status direct or resolved); an unresolved Google
+    News redirect is never featured, in any slot or tier."""
+    return link_status(it) != "unresolved via Google News"
 
 
 def featured_candidates(o):
@@ -4731,7 +4740,7 @@ def featured_slots(o, today=None):
             hit = None
             for days, wtxt in FEATURED_WINDOWS:
                 win = [it for it in dom if age(it) is not None and age(it) <= days
-                       and is_primary_source(it) == primary]
+                       and is_primary_source(it) == primary and featured_link_ok(it)]
                 if win:
                     hit = (sorted(win, key=order)[0], days, wtxt)
                     break
@@ -5135,7 +5144,8 @@ ANCHOR_ALIASES = {"an-landscape": "overview", "an-overview": "overview", "an-evi
                   "an-reliability": "methods.html#validation"}
 FEATURED_RULE_LINE = ("Featured, per domain: the highest-ranked primary or official-source item dated in the last 72 "
                       "hours, else the last 7 days; a secondary report only when no primary or official-source item of "
-                      "that domain is dated in the last 7 days. A domain with no item in that window has no slot. "
+                      "that domain is dated in the last 7 days, and only with a direct link to the article. A domain with "
+                      "no item in that window has no slot. "
                       "The Regulatory slot takes only an item from a regulator, or one that reports a formal "
                       "regulatory decision or a proposed decision.")
 ANALYSIS_STATUS = "Build status: validated \u00b7 {failed} failed \u00b7 {fallback} fallback \u00b7 {sources} sources"
