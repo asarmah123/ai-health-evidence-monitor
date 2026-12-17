@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.78**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.79**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -136,6 +136,13 @@ decides nothing (2.73).
 3. **Evidence maturity 0** (`Discovery`, a preprint) records publication status (not yet peer-reviewed), not the
    research value of the work. The stored levels are unchanged.
 
+*2.79 rules.*
+
+1. **Journal-indexed article.** The record status for a journal or bibliographic-database article is
+   `journal-indexed article`, displayed "Journal-indexed article": indexed as a journal article in a bibliographic database;
+   peer-review status is not independently verified. It was `peer-reviewed article` in 2.78. The rule that assigns it
+   is unchanged (2.78 rule 2), and no other facet changes.
+
 ---
 
 ## 3. Evidence strength (`evidence_strength`)
@@ -154,7 +161,7 @@ How much weight the item's content carries.
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
 | **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74); `Trial registration` (2.76) (stored labels; displayed wording below) |
 | **Study design** (`study_design`, 2.77; 2.78) | `rct` · `prospective` · `retrospective` · `diagnostic_accuracy` · `external_validation` · `real_world` · `systematic_review` · `meta_analysis` · `economic_evaluation`; `not_stated`; `not applicable` (other domains); with `design_source` (`pubtype` · `title rule` · `none`) and `design_tags` |
-| **Record status** (`record_status`, 2.78) | `peer-reviewed article` · `preprint` · `trial registry record` · `conference abstract` · `other` |
+| **Record status** (`record_status`, 2.78; 2.79) | `journal-indexed article` · `preprint` · `trial registry record` · `conference abstract` · `other` |
 | **HEOR & HTA subtype** (`heor_subtype`, 2.77) | `Cost-effectiveness / cost-utility` · `Cost-consequence / budget impact` · `Resource use / RWE` · `Methodology` · `HTA output` · `HTA-body news` · `Other / not identified` |
 | **Materiality** (`materiality`, 2.63; rule 2.64; 2.67) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `proposed_decision` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
 
