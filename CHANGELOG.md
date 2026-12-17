@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-17 (taxonomy 2.77: evidence depth and validation)
+
+- Decision type at the deciding body's own channel: an official payment provision reads Payment policy, a coverage
+  determination Coverage, a regulator's granted authorisation Authorisation, an HTA body's own assessment HTA
+  recommendation; never Unknown when the rule family is identified. The gold sets grade decision type again.
+- Study design from structured metadata: the indexed publication type decides first, then title and metadata rules.
+  New export columns `study_design`, `design_source` (pubtype · title rule · none) and `design_tags`, appended last.
+  Methods → Classification defines each design in one line. Figure A2 and the Design filter use it. Study design
+  applies to Clinical evidence and Research only: other domains export `not applicable` and show no design label;
+  HEOR & HTA items show their subtype instead.
+- HEOR & HTA subtype (`heor_subtype`, export column appended last): a table under HEOR & HTA on Analysis and an
+  Evidence filter and item label; items with no more specific subtype read "Other / not identified". A methods item is never described as evidence that a product is cost-effective.
+- Grouping validation: `tests/cluster_audit.py` draws clusters and near-miss pairs for human review (the review sheet
+  stays private) and scores false-merge and false-split rates with Wilson intervals; Methods → Validation shows the
+  rates or "pending review".
+- Weekly outbound-link check (`link_check.py`, its own workflow, never the daily build): Build details shows only the
+  counts; items are never removed.
+- Corrections log: `corrections.html` and `corrections.json`, linked from every footer, seeded with the 2.76 changes.
+  The validator warns when a taxonomy has no corrections or CHANGELOG entry.
+- The accuracy figure states the taxonomy it was measured on ("measured on taxonomy 2.59; re-measurement pending"); the
+  validator errors when it is missing. Review templates record their taxonomy.
+
 ## 2026-12-17 (taxonomy 2.76: classification rules)
 
 - Reported is not confirmed: an item that is not from the deciding body's own channel carries no decision type, and a

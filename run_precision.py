@@ -23,8 +23,9 @@ import build  # the classifier under test — same pipeline the site ships
 _ext, _ = build.load_private_extensions()
 build.set_source_roles(getattr(_ext, "SOURCE_ROLES", None))
 
-FACETS = ["stage", "source_type", "region", "evidence_type", "strength", "decision_type", "payer_type", "materiality"]
-SPARSE = {"region", "decision_type", "payer_type", "materiality"}          # graded only where an expected value is set
+FACETS = ["stage", "source_type", "region", "evidence_type", "strength", "decision_type", "payer_type", "materiality",
+          "design", "heor_subtype"]
+SPARSE = {"region", "decision_type", "payer_type", "materiality", "design", "heor_subtype"}          # graded only where an expected value is set
 PER_CLASS = ["stage", "source_type"]                        # facets we break down by class
 
 
@@ -155,7 +156,8 @@ def grade(gold, summaries=None, gate=True):
     for g in gold:
         raw = {"title": g.get("title", ""), "source": g.get("source", ""), "url": g.get("url", ""),
                "declared_layer": g.get("declared_layer", ""), "gnews": bool(g.get("gnews")),
-               "geo_country": g.get("geo_country", "")}   # structured trial/registry geography the build captures
+               "geo_country": g.get("geo_country", ""),   # structured trial/registry geography the build captures
+               "pubtype": g.get("pubtype") or []}          # 2.77: the indexed publication type, where the row has one
         got = build.classify_for_eval(raw)
         gate_drop = False
         if gate:

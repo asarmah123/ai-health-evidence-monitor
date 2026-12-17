@@ -119,6 +119,7 @@ def main():
                              "representative rows into classification_gold_rolling.json with reviewer + date."],
                 # dated, so validate_build Q02 can tell a fresh template from one left unpromoted
                 "generated": dt.date.today().isoformat(),
+                "taxonomy_version": getattr(build, "TAXONOMY_VERSION", None),
                 "sampled": len(picked), "of_total": len(items), "items": []}
     for why, i in picked:
         template["items"].append(template_row(why, i, layer_map))

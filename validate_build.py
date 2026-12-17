@@ -51,6 +51,38 @@ def _iso(s):
         return None
 
 
+def corrections_issues(log, changelog_text, version):
+    """2.77 — a taxonomy bump must ship a corrections entry (corrections.json) and a CHANGELOG entry naming it.
+    Returns [(code, title, detail)] (warnings)."""
+    out = []
+    if not any(str(e.get("taxonomy")) == str(version) for e in (log or {}).get("entries", [])):
+        out.append(("K01_corrections_missing", f"no corrections entry for taxonomy {version}",
+                    "Add the changes of this taxonomy to corrections.json (date, page, facet, what, why)."))
+    if not re.search(rf"^## .*\(taxonomy {re.escape(str(version))}\b", changelog_text or "", re.M):
+        out.append(("K02_changelog_missing", f"no CHANGELOG entry for taxonomy {version}",
+                    "Add a CHANGELOG heading '(taxonomy X: ...)' for this taxonomy."))
+    return out
+
+
+_ACC_FIG_RE = re.compile(r"classification accuracy:? \d+% \(95% CI[^)]*\)", re.I)
+
+
+def accuracy_taxonomy_issues(st, rendered_text=""):
+    """2.77 — the accuracy figure must state the taxonomy it was measured on: the stats must carry it, and every
+    quoted figure in the rendered text must be followed by 'measured on taxonomy X'. Returns [(code, title, detail)]
+    (errors)."""
+    out = []
+    if st and not st.get("taxonomy"):
+        out.append(("T01_accuracy_taxonomy_missing", "the accuracy figure has no measured-on taxonomy",
+                    "Record taxonomy_version in the review template the figure comes from."))
+    for m in _ACC_FIG_RE.finditer(rendered_text or ""):
+        if "measured on taxonomy " not in m.group(0):
+            out.append(("T01_accuracy_taxonomy_missing", "an accuracy figure is quoted without its taxonomy",
+                        m.group(0)[:120]))
+            break
+    return out
+
+
 def eval_freshness_issues(root, today, max_age=_EVAL_MAX_AGE_DAYS):
     """The eval loop must not go silently stale (it did: reports from Sep, a review template from Oct 6 never
     promoted). Pure + file-based so it runs every build and is unit-testable. Returns [(code, title, detail)].
@@ -1093,13 +1125,16 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 ("region", "expect_region", False, 0.90),
                 ("decision_type", "expect_decision_type", False, 0.90),
                 ("payer_type", "expect_payer_type", False, 0.90),
-                ("materiality", "expect_materiality", False, 0.90))     # 2.63
+                ("materiality", "expect_materiality", False, 0.90),     # 2.63
+                ("design", "expect_design", False, 0.90),               # 2.77
+                ("heor_subtype", "expect_heor_subtype", False, 0.90))
         tot = {d[0]: 0 for d in DIMS}
         ok = {d[0]: 0 for d in DIMS}
         miss = {d[0]: [] for d in DIMS}
         for g in gold:
             raw = {"title": g.get("title", ""), "source": g.get("source", ""), "url": g.get("url", ""),
-                   "declared_layer": g.get("declared_layer", ""), "gnews": bool(g.get("gnews"))}
+                   "declared_layer": g.get("declared_layer", ""), "gnews": bool(g.get("gnews")),
+                   "pubtype": g.get("pubtype") or []}
             got = B.classify_for_eval(raw)
             for dim, exp_key, always, _floor in DIMS:
                 exp = g.get(exp_key, "")
@@ -1156,6 +1191,21 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         root = meta.get("eval_root") or os.path.dirname(os.path.abspath(__file__))
         for code, title, detail in eval_freshness_issues(root, build_date):
             R.warn("Evaluation", code, title, detail)
+        import os as _os
+        try:
+            _log = json.load(open(_os.path.join(root, "corrections.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            _log = {"entries": []}
+        try:
+            _cl = open(_os.path.join(root, "CHANGELOG.md"), encoding="utf-8").read()
+        except OSError:
+            _cl = ""
+        if meta.get("taxonomy_version"):
+            for code, title, detail in corrections_issues(_log, _cl, meta["taxonomy_version"]):
+                R.warn("Evaluation", code, title, detail)
+        _txt = re.sub(r"<[^>]+>", "", rendered_html or "")
+        for code, title, detail in accuracy_taxonomy_issues(meta.get("accuracy_stats"), _txt):
+            R.err("Evaluation", code, title, detail)
 
     def check_feed_log_write():
         """L01 — the private detection-log write failed (A-25). Today's new rows were NOT logged; the prospective corpus
