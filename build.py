@@ -302,7 +302,7 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       signal is such a name goes to HEOR & HTA (Market access when its title names payment, reimbursement or
 #       coverage), as news / commentary with no decision type, so it never counts as a decision. The names keep
 #       their meaning everywhere else.
-TAXONOMY_VERSION = "2.75"
+TAXONOMY_VERSION = "2.76"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -1341,6 +1341,21 @@ _GOV_METHODS_RE = re.compile(
     r"|\broadmap\b|position (paper|statement)|call to action")
 
 
+# 2.76: economic content named in the TITLE is a health-economic paper, never clinical evidence (nor an AI-methods
+# paper): it goes to HEOR & HTA, typed Economic evaluation or Methodology (classify_evidence).
+_ECON_TITLE_RE = re.compile(r"cost.?model|cost.?effective|cost.?util|budget.?impact|resource (?:use|utili[sz]ation)")
+_ECON_METHOD_RE = re.compile(r"\bmethod|\bframework\b|\bestimat|\bforecast|\bpredict")
+
+
+def refine_economic_titles_to_heor(items):
+    """A clinical- or research-stage item whose title names economic content goes to HEOR & HTA (2.76)."""
+    for i in items:
+        if i.get("layer") in ("clinical", "research") and \
+                _ECON_TITLE_RE.search((i.get("title", "") or "").lower().replace("-", " ")):
+            i["layer"] = "heor"
+    return items
+
+
 def refine_governance_methods_to_research(items):
     """Non-empirical scholarship — governance / regulatory-science / methods papers AND viewpoint /
     position / benchmark / framework papers — with no clinical-validation signal are Category-1
@@ -1439,6 +1454,7 @@ _CLASSIFICATION_REFINERS = (
     ("refine_commentary_layer", "general commentary is excluded (not evidence)"),
     ("refine_research_precision", "research = models/methods only; reviews → clinical"),
     ("refine_governance_methods_to_research", "governance/reg-science/methods/viewpoint/benchmark papers → research"),
+    ("refine_economic_titles_to_heor", "2.76: economic content in the title (cost model, cost-effectiveness, cost-utility, budget impact, resource use) → HEOR & HTA"),
     ("refine_roundups_out_of_evidence", "roundups/digests are compilations, not discrete evidence → industry"),
     ("refine_news_out_of_evidence", "coherence: News/VC/commercial items leave evidence stages"),
     ("refine_industry_to_regulation", "canonical: regulatory-event stories → regulation"),
@@ -1553,6 +1569,7 @@ def classify_for_eval(raw):
     i["stype"] = source_type(i)
     etype, strength = classify_evidence(i)
     decision, payer = access_facets(i)
+    dsig = decision_signal(i)                         # 2.76: what materiality reads (before the refiners, as decision)
     kept = apply_classification_refiners([i])          # → final stage (may DROP commentary/news items)
     if not kept:
         # the refiner chain excluded the item (e.g. opinion/commentary is not evidence) — a real,
@@ -1572,7 +1589,7 @@ def classify_for_eval(raw):
         "decision_type": decision,
         "payer_type": payer,
         "materiality": ("news_commentary" if i.get("body_news_only") else
-                        materiality_from(i["layer"], i["stype"], etype, decision,
+                        materiality_from(i["layer"], i["stype"], etype, dsig,
                                          (i.get("title", "") or "") + " " + (i.get("summary", "") or ""))),
     }
 
@@ -2163,7 +2180,7 @@ _PUBLISHER_BY_SOURCE = {}
 # The item fields the page script reads; nothing else is embedded in the page (an extension's own fields never ship).
 CLIENT_FIELDS = ("id", "title", "url", "resolved_url", "source", "publisher", "gnews", "date", "summary", "why", "layer",
                  "tier", "topics", "score", "region", "country", "stype", "etype", "strength", "relevance", "modality",
-                 "materiality", "maturity", "design", "cluster_id", "is_primary")
+                 "materiality", "maturity", "design", "cluster_id", "is_primary", "pdoc")
 
 
 def set_publishers(cfg):
@@ -2980,8 +2997,10 @@ BODY_ROLE = {
     "CMS": "payer", "NHS England": "payer", "Chuikyo": "payer", "NHSA": "payer", "Amgros": "payer",
     "G-BA": "payer", "HIRA": "payer", "AIFA": "payer",
     # professional societies & HTA networks (no binding decisions)
-    "ISPOR": "professional", "HTAi": "professional", "INAHTA": "professional",
+    "ISPOR": "professional", "HTAi": "professional", "INAHTA": "professional", "AMA": "professional",
 }
+# other names a body is matched by in titles and summaries (2.76)
+BODY_TEXT_ALIASES = {"AMA": ("american medical association",)}
 # bodies with both assessment and decision functions (2.71): shown under BODY_ROLE, counted per item by what it reports
 DUAL_ROLE_BODIES = {"NICE", "CONITEC", "Zorginstituut", "TLV", "NoMA", "G-BA", "HIRA", "AIFA", "BfArM"}
 _PAYER_MATERIALITY = ("coverage_or_payment_change", "adoption_procurement")
@@ -3029,7 +3048,7 @@ def body_display_role(bc, name):
 
 # bodies distinctive enough to match safely in free text (no source feed of their own).
 # Ambiguous acronyms (HAS, NICE, CMS, FDA, ACE) are matched by SOURCE only, never text.
-SAFE_TEXT_BODIES = {"PMDA", "NMPA", "TGA", "MFDS", "HSA", "CDSCO", "SFDA", "SAHPRA",
+SAFE_TEXT_BODIES = {"AMA", "PMDA", "NMPA", "TGA", "MFDS", "HSA", "CDSCO", "SFDA", "SAHPRA",
                     "PBAC", "MSAC", "HIRA", "NECA", "Chuikyo", "MHRA", "BfArM", "IQWiG",
                     "G-BA", "ISPOR", "HTAi", "HITAP", "CADTH", "MOHAP",
                     "ICER", "AIFA", "TLV", "Zorginstituut", "Swissmedic", "Health Canada", "INAHTA", "NHSA",
@@ -3354,6 +3373,44 @@ def badge_html(i):
 
 _MAT_OPINION_ET = {"Commentary", "HTA perspective"}
 _MAT_OFFICIAL_ST = {"Regulator", "HTA / payer"}      # the body's own channel (not trade press, news search, other)
+# 2.76: "Payment / coverage" is split by what the item records (payment is not coverage); an authorisation that is
+# not read at a regulator's own channel is reported, not confirmed; a professional body's guidance is its own type.
+PAYMENT_ETYPES = ("Payment policy", "Coverage determination", "Coding", "Coverage or payment (unspecified)")
+REPORTED_AUTH = "Reported authorisation (unconfirmed)"
+PROF_GUIDANCE = "Professional-body guidance"
+_PAY_POLICY_RE = re.compile(r"fee schedule|\bopps\b|\bpfs\b|payment rates?\b|\bapcs?\b|separate payment|\bntap\b"
+                            r"|new technology add.on payment|outpatient prospective payment")
+_COV_DET_RE = re.compile(r"\bncds?\b|\blcds?\b|coverage (?:decision|determination)s?\b")
+_CODING_RE = re.compile(r"\bcodes?\b|\bcoding\b|\bcpt\b|\bhcpcs\b")
+
+
+def payment_kind(text):
+    """The payment evidence type a coverage / payment item reads as, from its (lower-case) text (2.76)."""
+    if _PAY_POLICY_RE.search(text):
+        return "Payment policy"
+    if _COV_DET_RE.search(text):
+        return "Coverage determination"
+    if _CODING_RE.search(text):
+        return "Coding"
+    return "Coverage or payment (unspecified)"
+
+
+# 2.76: a professional body (the AMA, a specialty society or college) issuing guidance, principles or a position
+_PROF_BODY_RE = re.compile(r"\bama\b|\bbma\b|\b(?:american|british|world) medical association\b"
+                           r"|\b(?:american|british|european|royal|canadian|australian|national|international) "
+                           r"(?:college|society|academy) (?:of|for)\b|\broyal college\b|\bsociety (?:of|for)\b"
+                           r"|\bacr\b|\brsna\b|\basco\b|\besmo\b")
+_PROF_GUIDE_RE = re.compile(r"guidance|guideline|principles|\bpolicy\b|position (?:statement|paper)|\bstatement\b"
+                            r"|recommendation|\bframework\b|\bstandards?\b|consensus|toolkit|code of (?:conduct|practice)"
+                            r"|\burges?\b|\bcalls? (?:on|for)\b")
+
+
+def _professional_guidance(title):
+    """True when the title has a professional body issue guidance (the body named before the guidance word)."""
+    b, g = _PROF_BODY_RE.search(title), _PROF_GUIDE_RE.search(title)
+    return bool(b and g and b.start() < g.start())
+
+
 _MAT_COVERAGE_DT, _MAT_HTA_DT, _MAT_ADOPT_DT = {"Coverage", "Payment / coding"}, {"HTA recommendation"}, \
     {"Procurement", "Funding programme"}
 _MAT_REG_ET = {"Regulatory authorisation", "Regulatory guidance", "Rule / legislation", "Enforcement / safety"}
@@ -3361,7 +3418,8 @@ _MAT_EVIDENCE_ET = {"Journal study", "RCT", "Real-world evidence", "Preprint", "
                     "Meta-analysis", "Systematic review", "Review", "Economic evaluation", "Budget impact",
                     "HEOR / value", "Methodology", "Value framework", "HTA report"}
 _MAT_NEWS_ET = {"News", "Industry news", "Industry analysis", "Funding round", "Acquisition", "Partnership",
-                "Product launch", "Company strategy", "Executive move", "Legal / litigation"} | _MAT_REG_ET
+                "Product launch", "Company strategy", "Executive move", "Legal / litigation",
+                REPORTED_AUTH} | _MAT_REG_ET
 
 
 # 2.69 (2026-12-10): read at a regulator's own channel, these are not regulator acts (step 6), judged on the text:
@@ -3406,11 +3464,13 @@ def materiality_from(stage, source_type, evidence_type, decision_type, text=""):
         return ""
     if evidence_type in _MAT_OPINION_ET:
         return "news_commentary"
+    if evidence_type == PROF_GUIDANCE:       # 2.76: never a decision; a trade-press report of it is news
+        return "news_commentary" if source_type == "Industry press" else "other"
     official = source_type in _MAT_OFFICIAL_ST
     if evidence_type == "Consultation / policy":
         # 2.66 / 2.67: a proposal or consultation (e.g. a proposed CMS rule) is never a decision
         return "proposed_decision" if official else "news_commentary"     # 2.68: reported, not the body's own
-    if decision_type in _MAT_COVERAGE_DT or evidence_type == "Payment / coverage":
+    if decision_type in _MAT_COVERAGE_DT or evidence_type in PAYMENT_ETYPES:
         return "coverage_or_payment_change" if official else "news_commentary"
     if (decision_type in _MAT_HTA_DT or evidence_type == "HTA report") and source_type == "HTA / payer":
         return "formal_hta_recommendation"
@@ -3429,21 +3489,31 @@ def materiality(i):
     if i.get("body_news_only"):
         return "news_commentary"              # 2.75: an HTA body's news, reached by its name only: never a decision
     et = i.get("etype") or classify_evidence(i)[0]
-    dt = i.get("decision_type")
-    if dt is None:
-        dt = access_facets(i)[0]
+    dt = decision_signal(i)        # 2.76: the text's decision signal; materiality_from applies the channel rule
     return materiality_from(i.get("layer", ""), i.get("stype") or source_type(i), et, dt,
                             (i.get("title", "") or "") + " " + (i.get("summary", "") or ""))
 
 
+def decision_signal(i):
+    """The decision type an access item's text signals, whatever channel it came from ('' off the access stage and
+    for an HTA body's news). The published decision_type (access_facets) keeps it only at the deciding body's own
+    channel; materiality reads the signal and applies the same channel rule itself."""
+    if i.get("layer") != "access" or i.get("body_news_only"):
+        return ""
+    return _access_decision_type((i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " "))
+
+
 def access_facets(i):
     """(decision_type, payer_type) for access-stage items; ('', '') otherwise. Unmatched access items
-    are 'Unknown' rather than defaulted, so growth never manufactures false certainty."""
+    are 'Unknown' rather than defaulted, so growth never manufactures false certainty. 2.76: an item that is not
+    from the deciding body's own channel (a regulator or an HTA body / payer) has no decision type."""
     if i.get("layer") != "access":
         return "", ""
     text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
     if i.get("body_news_only"):
         return "", _payer_type(i.get("source", "").lower(), text)   # 2.75: no decision type
+    if (i.get("stype") or source_type(i)) not in _MAT_OFFICIAL_ST:
+        return "", _payer_type(i.get("source", "").lower(), text)   # 2.76: reported, not the deciding body's own
     return _access_decision_type(text), _payer_type(i.get("source", "").lower(), text)
 
 
@@ -3486,6 +3556,8 @@ def classify_evidence(i):
     Both gates only ever DOWNGRADE strength; a genuine study (patient/trial/cohort/real-world signal)
     keeps 'Primary evidence'."""
     et, strn = _classify_core(i)
+    if et == "Regulatory authorisation" and (i.get("stype") or source_type(i)) != "Regulator":
+        return REPORTED_AUTH, strn          # 2.76: reported elsewhere, not read at the regulator's own channel
     if strn == "Primary evidence" and not _primary_eligible(i):
         return "News", "Market signal"
     if strn == "Primary evidence" and (i.get("stype") or source_type(i)) != "Preprint / research":
@@ -3510,7 +3582,7 @@ def _classify_core(i):
         # decision. `decision_status` is set by the private extension that produced the item.
         if i.get("decision_status") == "proposal":
             return "Consultation / policy", "Policy signal"
-        return "Payment / coverage", "Policy signal"
+        return payment_kind((str(i.get("doc_label") or "") + " " + ti).lower()), "Policy signal"   # 2.76
     if _LITIGATION_RE.search(ti):
         # cross-cutting signal — a court case about coverage/regulation is NOT itself a coverage or
         # regulatory decision (audit E7). Typed distinctly and excluded from the access ranking boost.
@@ -3534,6 +3606,8 @@ def _classify_core(i):
             return "Review", "Secondary evidence"
     if _EV_COMMENT.search(t):
         return "Commentary", "Commentary"
+    if _professional_guidance(ti):
+        return PROF_GUIDANCE, "Policy signal"          # 2.76: never a regulator act
     if layer == "industry" or st == "Industry press":
         # commercial-event type is judged on the TITLE, so teaser summaries don't misfire
         if _EV_ACQ.search(ti):
@@ -3581,6 +3655,10 @@ def _classify_core(i):
         return "Budget impact", "Secondary evidence"
     if _EV_ECON.search(t):
         return "Economic evaluation", "Primary evidence"
+    if layer in ("clinical", "research", "heor") and st != "Trial registry" and _ECON_TITLE_RE.search(ti):
+        if _ECON_METHOD_RE.search(ti):            # 2.76: a cost-modelling method
+            return "Methodology", "Secondary evidence"
+        return "Economic evaluation", "Primary evidence"
     if _EV_RWE.search(t):
         return "Real-world evidence", "Primary evidence"
     if st == "Trial registry":
@@ -3594,7 +3672,7 @@ def _classify_core(i):
         # a coding/coverage/payment action is 'Payment / coverage'; procurement, payment models and
         # adoption pathways are 'Market access' (HTA value assessment is routed to HEOR upstream)
         if _PAY_RE.search(t):
-            return "Payment / coverage", "Policy signal"
+            return payment_kind(t), "Policy signal"          # 2.76: payment is not coverage
         return "Market access", "Policy signal"
     if layer == "heor":
         # HTA-ecosystem commentary/news — opinion pieces from broad news feeds with no evidence
@@ -3704,7 +3782,7 @@ _MATURITY_ETYPE = {
     "RCT": (3, "Randomised"),
     "Meta-analysis": (3, "Synthesis"),
     "Systematic review": (2, "Synthesis"),
-    "Trial registry": (2, "Prospective"),
+    "Trial registry": (2, "Trial registration"),   # 2.76: no results yet; its own bar
     "Study protocol": (2, "Prospective"),
     "Economic evaluation": (2, "Economic model"),
     "Budget impact": (2, "Economic model"),
@@ -3720,12 +3798,13 @@ _MATURITY_LEVELS = {0: "Discovery", 1: "Retrospective validation", 2: "Prospecti
 
 # The stored study-design / maturity labels (the facet's vocabulary; exports keep these values).
 DESIGN_ORDER = ["Discovery", "Retrospective", "Prospective", "Randomised", "Real-world", "Synthesis",
-                "Economic model", "HTA", "Value", "Value evidence", "Methodology", "Not stated"]
+                "Economic model", "HTA", "Value", "Value evidence", "Methodology", "Trial registration", "Not stated"]
 DESIGN_NOT_STATED_VALUE, DESIGN_NOT_STATED_LABEL = "not_stated", "Not stated"   # 2.74: stored value and label
 # Display only (2026-12-16): the stored "Discovery" reads "Preprint / early research" on every page; the stored
 # "Not stated" (2.74) reads "Design not stated". One display label per item, used by the item facet, the Evidence
 # Design filter and the study-design breakdown alike.
-DESIGN_DISPLAY = {"Discovery": "Preprint, not peer-reviewed", "Not stated": "Design not identified (title/metadata)"}
+DESIGN_DISPLAY = {"Discovery": "Preprint, not peer-reviewed", "Not stated": "Design not identified (title/metadata)",
+                  "Trial registration": "Trial registration, no results"}
 DESIGN_CAPTION = "From titles and metadata; not an appraisal of evidence quality."
 # 2.74: a study that names no design is stored as not_stated ("Not stated"), shown as "Design not stated".
 DESIGN_NOT_STATED = DESIGN_DISPLAY["Not stated"]
@@ -3970,12 +4049,18 @@ def _body_role_counts(items, events=False):
         src = i.get("source", "")
         text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
         matched = set()
-        mat = None
+        mat = prof = None
         for b in BODY_ROLE:
-            if (b in src) or (b in SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text)):
+            if (b in src) or (b in SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text)) \
+                    or any(a in text for a in BODY_TEXT_ALIASES.get(b, ())):
                 if mat is None:
                     mat = i.get("materiality") or materiality(i)
                 role = body_role_for(b, mat)
+                if role == "regulator":
+                    if prof is None:     # 2.76: a professional body's guidance never counts a regulator
+                        prof = (i.get("etype") or classify_evidence(i)[0]) == PROF_GUIDANCE
+                    if prof:
+                        continue
                 if role in matched:
                     continue
                 matched.add(role)
@@ -4546,6 +4631,46 @@ def doc_key(i):
     return ("doc", i["doc_id"]) if i.get("doc_id") else ("item", i.get("id"))
 
 
+def parent_doc_line(i):
+    """'1 of 4 provisions in <document>' for a provision of one official instrument (2.76), else ''."""
+    if not i.get("parent_doc"):
+        return ""
+    n = i.get("parent_doc_n") or 1
+    return f"1 of {n} provisions in {i['parent_doc']}" if n > 1 else f"A provision of {i['parent_doc']}"
+
+
+def assign_parent_docs(items):
+    """Provisions of one official instrument (items sharing `doc_id`, set by the extension that produced them) carry
+    their parent document (2.76): parent_doc (its title, `doc_label`), parent_doc_id (the Federal Register number
+    where the item's own link carries one, else the document id), parent_doc_n (provisions in this build) and the
+    display line `pdoc`. Idempotent."""
+    n = {}
+    for i in items:
+        if i.get("doc_id"):
+            n[i["doc_id"]] = n.get(i["doc_id"], 0) + 1
+    for i in items:
+        if not i.get("doc_id"):
+            continue
+        ref = document_ref(i)
+        i["parent_doc"] = str(i.get("doc_label") or i.get("title", "").split(": ", 1)[0])
+        i["parent_doc_id"] = ref if ref.startswith("FR:") else str(i["doc_id"])
+        i["parent_doc_n"] = n[i["doc_id"]]
+        i["pdoc"] = parent_doc_line(i)
+    return items
+
+
+def doc_development_note(items):
+    """'N developments from M documents' over items, where the provisions of one official instrument share a document
+    (2.76); '' when every development is its own document."""
+    ev, docs = set(), set()
+    for i in items:
+        ev.add(i.get("cluster_id") or ("ev-" + str(i.get("id", ""))))
+        docs.add(("doc", i["doc_id"]) if i.get("doc_id") else ("ev", i.get("cluster_id") or i.get("id")))
+    if len(docs) >= len(ev):
+        return ""
+    return f"{len(ev)} development{'s' if len(ev) != 1 else ''} from {len(docs)} document{'s' if len(docs) != 1 else ''}"
+
+
 def doc_groups(items):
     """{doc_key: [items]} in feed order."""
     g = {}
@@ -5100,7 +5225,7 @@ def entry_html(e, lead=False, why=None, flag="Featured"):
         _lbl = "Why featured" if lead else "Why it matters"
         why_html = f'<p class="art-why"><b>{_lbl}:</b> {html.escape(WHY_TEXT.get(why, why))}</p>'
     return (f'<article class="art{" lead" if lead else ""}"><div class="art-k">{badge_html(i)}'
-            + (f'<span class="art-flag">{html.escape(flag)}</span>' if lead else "") + '</div>'
+            + (f'{VH_SEP}<span class="art-flag">{html.escape(flag)}</span>' if lead else "") + '</div>'
             f'<h3 class="art-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
             f'<div class="art-m">{_DOT.join(meta)}{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src_link}</div>'
             f'<p class="art-w">{html.escape(what_this_is(i))}</p>{why_html}</article>')
@@ -5115,6 +5240,8 @@ def _compact_parts(e):
         href = "evidence.html?q=" + quote(e["term"])
         term = f' class="tbgroup" data-term="{html.escape(e["term"])}"'
     meta = [html.escape(e["publisher"]), html.escape(e["date"] or "date unknown")]
+    if not e["group"] and parent_doc_line(i):
+        meta.append(html.escape(parent_doc_line(i)))           # 2.76: "1 of 4 provisions in ..."
     return href, term, meta
 
 
@@ -5130,7 +5257,7 @@ def featured_card_html(e, label):
            if e["group"] else "")
     return (f'<article class="fc"><p class="fc-k"><span class="art-flag">{html.escape(label)}</span></p>'
             f'<h3 class="fc-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
-            f'<div class="fc-m">{badge_html(i)}<span class="fc-s">{_DOT.join(meta)}'
+            f'<div class="fc-m">{badge_html(i)}{VH_SEP}<span class="fc-s">{_DOT.join(meta)}'
             f'{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src}</span></div></article>')
 
 
@@ -5139,11 +5266,12 @@ def latest_row_html(e):
     i = e["lead"]
     href, term, meta = _compact_parts(e)
     return (f'<article class="lr"><h3 class="lr-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
-            f'<div class="lr-m">{badge_html(i)}<span class="lr-s">{_DOT.join(meta)}'
+            f'<div class="lr-m">{badge_html(i)}{VH_SEP}<span class="lr-s">{_DOT.join(meta)}'
             f'{_via_gnews_html(i) if not e["group"] else ""}</span></div></article>')
 
 
 def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, health=None, built_at=None):
+    assign_parent_docs(items)                                     # 2.76: "1 of 4 provisions in ..."
     # ---- pipeline pulse: one cell per category, mirrors the Feed tabs
     prior = (history or [])[:-1]
     SHORT = {"research": "Research", "clinical": "Clinical", "heor": "HEOR",
@@ -5366,15 +5494,16 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                 return (f'<a class="tbrow tbgroup" href="{safe_url(e["url"])}" data-term="{html.escape(e["term"])}" '
                         f'target="_blank" rel="noopener"><span class="tbn">{n}</span>'
                         f'<span class="tbc"><span class="tbt">{html.escape(e["title"])}</span>'
-                        f'<span class="tbs">{badge_html(e["lead"])} {html.escape(e["publisher"])} · '
+                        f'<span class="tbs">{badge_html(e["lead"])}{VH_SEP} {html.escape(e["publisher"])} · '
                         f'{e["date"] or "date unknown"} · {len(e["items"])} items</span>'
                         f'<span class="tbw">{html.escape(what_this_is(e["lead"]))}</span></span></a>')
             i = e["lead"]
             return (f'<a class="tbrow" href="{safe_url(link_url(i))}" target="_blank" rel="noopener">'
                     f'<span class="tbn">{n}</span>'
                     f'<span class="tbc"><span class="tbt">{html.escape(i["title"])}</span>'
-                    f'<span class="tbs">{badge_html(i)} {html.escape(publisher_name(i))} · {i["date"] or "date unknown"}{_via_gnews_html(i)}'
-                    f'{also_reported_html(e["also"])}</span>'
+                    f'<span class="tbs">{badge_html(i)}{VH_SEP} {html.escape(publisher_name(i))} · {i["date"] or "date unknown"}'
+                    + (f' · {html.escape(parent_doc_line(i))}' if parent_doc_line(i) else "")
+                    + f'{_via_gnews_html(i)}{also_reported_html(e["also"])}</span>'
                     f'<span class="tbw">{html.escape(what_this_is(i))}</span></span></a>')
         _rows = "".join(_trow(n, e) for n, e in enumerate(_ranked, 1))
         top_updates = ('<div class="sec">Top updates</div>'
@@ -5503,12 +5632,23 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                           + "".join(_a6cell(k, mk) for mk, _l in A6_COLS) + '</tr>'
                           for k in DECISION_STAGES if k in _da)
                 + _cov_row + '</tbody></table></div>')
+    _cp = [i for i in items if i.get("layer") in DECISION_STAGES and _materiality_of(i) == "coverage_or_payment_change"]
+    _cpk = {}
+    for i in _cp:                     # 2.76: payment is not coverage — developments by what the item records
+        k = i.get("etype") or classify_evidence(i)[0]
+        k = k if k in PAYMENT_ETYPES else "Coverage or payment (unspecified)"
+        _cpk.setdefault(k, set()).add(i.get("cluster_id") or ("ev-" + str(i.get("id", ""))))
+    a6_table += ('<p class="a6-split"><b>Coverage or payment, by kind:</b> '
+                 + _DOT.join(f'{html.escape(k)}: {len(_cpk.get(k, ()))}' for k in PAYMENT_ETYPES) + '</p>')
+    _cp_docs = doc_development_note(_cp)
     a6 = figure_html("Activity, formal decisions and source coverage", a6_table,
                      sub="Activity: developments by domain \u00b7 Formal decisions: regulatory decisions, HTA "
                          "recommendations and coverage or payment changes detected \u00b7 Source coverage: "
                          "jurisdictions monitored by an official feed or database",
                      note=A6_ZERO_NOTE + " Developments, with items in small text where they differ. Non-zero "
-                          "formal-decision counts are highlighted.")
+                          "formal-decision counts are highlighted."
+                          + (f" Coverage or payment: {_cp_docs}; each provision of an official instrument is a "
+                             "development." if _cp_docs else ""))
     # A7 payers, health systems and pathways; A8 regions and top countries
     def _rows(rows, items_of, dec=False):
         if not rows:
@@ -5523,21 +5663,27 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         return f'<div class="subh">{t}' + (f' <span class="subh-n">top 6 of {len(rows)}</span>' if len(rows) > 6
                                            else "") + '</div>'
     _pay = _ev_rows("payer")
+    _pay_docs = doc_development_note([i for i in items if i.get("parent_doc")
+                                      and _materiality_of(i) in _PAYER_MATERIALITY])
     _pw = _by_events(o.get("pathways", []), o.get("pathway_events"))
     a7 = ('<div class="panel">' + figure_html(
         "Payers, health systems and pathways",
         _subh("Payers and health systems", _pay) + _rows(_pay, dict(bodies.get("payer", [])))
         + _subh("Coverage and payment pathways", _pw) + _rows(_pw, dict(o.get("pathways", []))),
-        note=BODY_PANEL_NOTE + " Pathways are matched in titles and metadata.") + '</div>')
+        note=BODY_PANEL_NOTE + " Pathways are matched in titles and metadata."
+        + (f" Payers: {_pay_docs}; each provision of an official instrument is a development." if _pay_docs else ""))
+        + '</div>')
     _mac = _by_events(o.get("macro", []), o.get("macro_events"))
     _cty = _by_events(o.get("countries", []), o.get("country_events"))
     _mac_items = dict(o.get("macro", []))
-    if o.get("macro_not_specified"):      # 2026-12-17: counted, last, never inferred from the publisher
-        _mac = _mac[:5] + [("Not specified", o.get("macro_not_specified_events", o["macro_not_specified"]))]
-        _mac_items["Not specified"] = o["macro_not_specified"]
+    _ns = ""
+    if o.get("macro_not_specified"):      # counted, never inferred from the publisher; a line, not a ranked bar
+        _nse = o.get("macro_not_specified_events", o["macro_not_specified"])
+        _ns = (f'<p class="geo-ns">Not specified: {o["macro_not_specified"]} items'
+               + (f' ({_nse} developments)' if _nse != o["macro_not_specified"] else "") + '</p>')
     a8 = ('<div class="panel">' + figure_html(
         "Regions and top countries",
-        _subh("By region", _mac) + _rows(_mac, _mac_items)
+        _subh("By region", _mac) + _rows(_mac, _mac_items) + _ns
         + _subh("By country", _cty) + _rows(_cty, dict(o.get("countries", []))),
         sub="detected activity, not adoption",
         note="Developments detected in monitored sources (items in small text where they differ), not the level "
@@ -5951,6 +6097,10 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .art-t a:hover{text-decoration:underline;text-decoration-thickness:1px}
 .art-m{font-size:14px;color:var(--mute);margin:0 0 6px}
 .art-w,.what{font-size:15px;color:var(--ink-2);margin:0;line-height:1.55}
+.pdoc{font-size:13.5px;color:var(--mute);margin:4px 0 0;line-height:1.45}
+.geo-ns{font-size:13.5px;color:var(--mute);margin:8px 0 0;line-height:1.45}
+.a6-split{font-size:13.5px;color:var(--ink-2);margin:var(--sp-note) 0 0;line-height:1.55}
+.a6-split b{font-weight:600}
 .art-why{font-size:14px;color:var(--mute);margin:6px 0 0}
 .art-why b{color:var(--ink-2);font-weight:600}
 .art-flag{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--accent-ink)}
@@ -6518,6 +6668,7 @@ function render(){
       <div class="c-r">
       <h3 class="art-t"><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
       <div class="what">${esc(whatOf(i))}</div>
+      ${i.pdoc?`<div class="pdoc">${esc(i.pdoc)}</div>`:''}
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
         ${i.design?`<span class="mat" title="Study design (from title and metadata): ${esc(i.design)}">${esc(i.design)}</span>`:''}
@@ -7091,7 +7242,9 @@ def write_export(items, built_iso=None):
             "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality",
             "source_ref", "cluster_id", "is_primary", "build_id", "generated_at",
             # 2026-12-17: provenance, appended last. cluster_lead replaces is_primary (kept this release, deprecated)
-            "cluster_lead", "source_role", "link_status"]
+            "cluster_lead", "source_role", "link_status",
+            # 2.76: the official instrument a provision belongs to (title, document id), else empty
+            "parent_doc", "parent_doc_id"]
     _bid, _gen = build_identity(built_iso)
 
     def row_of(i):
@@ -7134,6 +7287,8 @@ def write_export(items, built_iso=None):
             "cluster_lead": "yes" if i.get("is_primary", True) else "no",   # the lead report of its development
             "source_role": source_role(i),
             "link_status": link_status(i),
+            "parent_doc": i.get("parent_doc", ""),
+            "parent_doc_id": i.get("parent_doc_id", ""),
         }
 
     rows = [row_of(i) for i in items]
@@ -7648,6 +7803,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["decision_type"], i["payer_type"] = access_facets(i)   # market-access normalisation
         i["materiality"] = materiality(i)                         # 2.63: derived from the fields above
     assign_designs(items)                                         # display label of the maturity facet (2026-12-16)
+    assign_parent_docs(items)                                     # 2.76: provisions carry their parent document
 
     # Resolve Google-News redirect URLs to the publisher's real link where possible (best-effort, cached,
     # circuit-broken) so the feed publishes primary links instead of opaque google redirects. The `gnews`
@@ -7947,7 +8103,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <a class="skip" href="#main">Skip to content</a>
 <header class="mh">
 <div class="mh-top">
-<p class="mh-word"><a href="index.html">AI in Health<span class="mh-dot" aria-hidden="true">\u00b7</span>Evidence Monitor</a></p>
+<p class="mh-word"><a href="index.html">AI in Health<span class="vh"> </span><span class="mh-dot">\u00b7</span><span class="vh"> </span>Evidence Monitor</a></p>
 <div class="sub fresh" id="fresh" data-built="{html.escape(built_iso)}" data-shown="{html.escape(built)}"><b>Updated {built}</b> <span id="fresh-ago"></span> · {header_counts}</div>
 </div>
 <div class="mh-rule"></div>
@@ -8210,16 +8366,20 @@ def failed_kinds(cfg, failed, kinds):
 
 
 _FAILED_TYPE_NOUN = {"Database or API": ("database or API", "databases or APIs"),
-                     "Official feed or page": ("official feed or page", "official feeds or pages"),
-                     "Other feed or page": ("other feed or page", "other feeds or pages"),
+                     "Official feed or page": ("feed", "feeds"),
+                     "Other feed or page": ("feed or page", "feeds or pages"),
                      "News search": ("news search", "news searches")}
-_FAILED_DOMAIN_ADJ = {"research": "research", "clinical": "clinical evidence", "regulation": "regulatory",
-                      "heor": "HEOR & HTA", "access": "market access", "industry": "industry & investment"}
+# the domain as a modifier ("a regulatory feed") and as a name ("regulation may be under-counted")
+_FAILED_DOMAIN_ADJ = {"research": "research", "clinical": "clinical-evidence", "regulation": "regulatory",
+                      "heor": "HEOR & HTA", "access": "market-access", "industry": "industry & investment"}
+_FAILED_DOMAIN_NAME = {"research": "research", "clinical": "clinical evidence", "regulation": "regulation",
+                       "heor": "HEOR & HTA", "access": "market access", "industry": "industry & investment"}
 
 
 def failure_breakdown_line(kinds, n=0):
-    """'3 failed: 1 regulatory official feed or page, 2 market access news searches; the regulatory and market access
-    domains may be under-counted.' Categories only, never names. Without categories, the count alone."""
+    """'3 failed, all clinical-evidence feeds or pages; clinical evidence may be under-counted.' (one category) or
+    '3 failed: 1 regulatory feed, 2 market-access news searches; regulation and market access may be under-counted.'
+    Categories only, never names. Without categories, the count alone."""
     if not kinds:
         return f"{n} failed." if n else "No source failed this build."
     groups = {}
@@ -8229,13 +8389,17 @@ def failure_breakdown_line(kinds, n=0):
     for (lay, t), c in groups.items():
         sing, plur = _FAILED_TYPE_NOUN.get(t, (t.lower(), t.lower()))
         adj = _FAILED_DOMAIN_ADJ.get(lay, "")
-        parts.append(f"{c} {adj + ' ' if adj else ''}{sing if c == 1 else plur}")
-        if adj and adj not in doms:
-            doms.append(adj)
-    out = f"{len(kinds)} failed: {', '.join(parts)}"
+        parts.append((c, f"{adj + ' ' if adj else ''}{sing if c == 1 else plur}"))
+        name = _FAILED_DOMAIN_NAME.get(lay, "")
+        if name and name not in doms:
+            doms.append(name)
+    if len(parts) == 1 and parts[0][0] > 1:
+        out = f"{len(kinds)} failed, all {parts[0][1]}"
+    else:
+        out = f"{len(kinds)} failed: " + ", ".join(f"{c} {w}" for c, w in parts)
     if doms:
         names = doms[0] if len(doms) == 1 else ", ".join(doms[:-1]) + " and " + doms[-1]
-        out += f"; the {names} domain{'s' if len(doms) > 1 else ''} may be under-counted"
+        out += f"; {names} may be under-counted"
     return out + "."
 
 

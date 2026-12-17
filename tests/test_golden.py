@@ -174,7 +174,8 @@ def test_export_schema():
             "source_ref",    # 2026-12-08 (G4), renamed 2026-12-11: the official item a news report links to
             "cluster_id", "is_primary",   # 2026-12-14 (2.72): event clusters, additive, appended last
             "build_id", "generated_at",   # 2026-12-17: the build each row was published in, appended last
-            "cluster_lead", "source_role", "link_status"]   # 2026-12-17: provenance, appended last
+            "cluster_lead", "source_role", "link_status",   # 2026-12-17: provenance, appended last
+            "parent_doc", "parent_doc_id"]                  # 2.76: the official instrument of a provision
     items = [
         {"id": "e1", "title": "FDA cleared AI", "url": "https://accessdata.fda.gov/K1",
          "source": "FDA — AI device authorisations", "layer": "regulation", "date": "2026-07-20",
@@ -341,7 +342,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76")
 
 
 def test_relevance_gate():
@@ -718,8 +719,8 @@ def test_coverage_litigation_not_a_decision():
 def test_access_facets():
     """Access items carry structured decision_type + payer_type; unmatched → 'Unknown' (no false
     default); non-access items get empty facets."""
-    def f(title, source, layer="access"):
-        return build.access_facets({"title": title, "summary": "", "source": source, "layer": layer})
+    def f(title, source, layer="access", stype="HTA / payer"):     # 2.76: read at the deciding body's channel
+        return build.access_facets({"title": title, "summary": "", "source": source, "layer": layer, "stype": stype})
     assert f("CMS finalises National Coverage Determination for AI stroke triage", "CMS coverage determinations (NCD/LCD) — AI") \
         == ("Coverage", "National payer")
     assert f("UnitedHealthcare updates medical policy on AI risk scoring", "US commercial payer AI coverage policies") \
@@ -729,6 +730,9 @@ def test_access_facets():
     assert f("ARPA-H funding programme backs AI diagnostics", "AI health funding programmes")[0] == "Funding programme"
     # unmatched access item → Unknown, never silently 'Coverage'
     assert f("Vendor announces AI platform milestone", "Some access source") == ("Unknown", "Unknown")
+    # 2.76: reported by the press or a news search, an item carries no decision type
+    for st in ("Industry press", "Other"):
+        assert f("UnitedHealthcare updates medical policy on AI risk scoring", "x", stype=st)[0] == ""
     # non-access → empty facets
     assert build.access_facets({"title": "RCT of AI triage", "summary": "", "source": "NEJM AI", "layer": "clinical"}) == ("", "")
 
@@ -1019,9 +1023,9 @@ def test_evidence_classification():
     assert ev("AI scribes are not medical devices, MHRA says", "regulation", stype="Regulator") == ("Regulatory guidance", "Policy signal")
     assert ev("FDA classification of the diabetes digital therapeutic device", "regulation", stype="Regulator") == ("Regulatory authorisation", "Policy signal")
     assert ev("EU AI Act radiology: beyond compliance to patient safety", "regulation") == ("AI governance", "Policy signal")
-    assert ev("CMS proposes payment framework for software", "access") == ("Payment / coverage", "Policy signal")
+    assert ev("CMS proposes payment framework for software", "access") == ("Coverage or payment (unspecified)", "Policy signal")
     assert ev("NHS procurement framework for AI diagnostics", "access") == ("Market access", "Policy signal")
-    assert ev("NICE recommends reimbursement for the AI tool", "access") == ("Payment / coverage", "Policy signal")
+    assert ev("NICE recommends reimbursement for the AI tool", "access") == ("Coverage or payment (unspecified)", "Policy signal")
     assert ev("Budget impact analysis of an AI triage tool", "heor") == ("Budget impact", "Secondary evidence")
     assert ev("G-BA benefit assessment of the AI device", "heor") == ("HTA report", "Secondary evidence")
     # opinion / policy / education essays are commentary, not empirical evidence
@@ -4639,7 +4643,8 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
+                                      "2.76")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4683,12 +4688,16 @@ def test_materiality_rules():
         (("access", "Other", "Market access", "HTA recommendation"), "other"),          # reported, not read at source
         # 2.64 (decision 2): coverage/payment and adoption need a non-news source, as "formal" does; commentary
         # about payment or deployment (trade press, a news search, a podcast) is news_commentary
-        (("access", "Industry press", "Payment / coverage", "Unknown"), "news_commentary"),
+        (("access", "Industry press", "Coverage or payment (unspecified)", "Unknown"), "news_commentary"),
         (("access", "Industry press", "Industry news", "Coverage"), "news_commentary"),
-        (("access", "Other", "Payment / coverage", "Payment / coding"), "news_commentary"),     # CMS via news search
+        (("access", "Other", "Payment policy", "Payment / coding"), "news_commentary"),     # CMS via news search
         (("access", "HTA / payer", "Market access", "Payment / coding"), "coverage_or_payment_change"),
-        (("access", "HTA / payer", "Payment / coverage", "Coverage"), "coverage_or_payment_change"),
-        (("access", "Regulator", "Payment / coverage", "Payment / coding"), "coverage_or_payment_change"),
+        (("access", "HTA / payer", "Coverage determination", "Coverage"), "coverage_or_payment_change"),
+        (("access", "Regulator", "Coding", "Payment / coding"), "coverage_or_payment_change"),
+        (("access", "HTA / payer", "Payment policy", ""), "coverage_or_payment_change"),            # 2.76
+        (("regulation", "Industry press", "Reported authorisation (unconfirmed)", ""), "news_commentary"),
+        (("regulation", "Regulator", "Professional-body guidance", ""), "other"),
+        (("regulation", "Industry press", "Professional-body guidance", ""), "news_commentary"),
         (("access", "Industry press", "Industry news", "Procurement"), "news_commentary"),
         (("access", "Other", "Market access", "Funding programme"), "news_commentary"),
         (("industry", "Industry press", "Deployment", ""), "news_commentary"),
@@ -4726,13 +4735,14 @@ def test_materiality_on_items_filter_and_export_last_column():
         assert i["materiality"] in build.MATERIALITY_VALUES
     assert 'id="fmateriality"' in page and "i.materiality" in page
     _f = js["fields"]
-    assert _f[-9] == "materiality" and rows[0][-9] == "materiality"   # G4: source_ref appended after
-    assert _f[-8] == "source_ref" and "native_ref" not in _f and rows[0][-8] == "source_ref"
-    assert _f[-7:-5] == ["cluster_id", "is_primary"] and rows[0][-7:-5] == ["cluster_id", "is_primary"]
-    assert _f[-5:-3] == ["build_id", "generated_at"] and rows[0][-5:-3] == ["build_id", "generated_at"]
-    assert _f[-3:] == ["cluster_lead", "source_role", "link_status"] == rows[0][-3:]
+    assert _f[-11] == "materiality" and rows[0][-11] == "materiality"   # G4: source_ref appended after
+    assert _f[-10] == "source_ref" and "native_ref" not in _f and rows[0][-10] == "source_ref"
+    assert _f[-9:-7] == ["cluster_id", "is_primary"] and rows[0][-9:-7] == ["cluster_id", "is_primary"]
+    assert _f[-7:-5] == ["build_id", "generated_at"] and rows[0][-7:-5] == ["build_id", "generated_at"]
+    assert _f[-2:] == ["parent_doc", "parent_doc_id"] and rows[0][-2:] == ["parent_doc", "parent_doc_id"]   # 2.76
+    assert _f[-5:-2] == ["cluster_lead", "source_role", "link_status"] == rows[0][-5:-2]
     assert "Export column renamed to source_ref." in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert [r["materiality"] for r in js["items"]] == [r[-9] for r in rows[1:] if r]
+    assert [r["materiality"] for r in js["items"]] == [r[-11] for r in rows[1:] if r]
     assert {r["materiality"] for r in js["items"]} <= set(build.MATERIALITY_VALUES)
 
 
@@ -4745,8 +4755,12 @@ def test_materiality_gold_only_where_derivable_and_graded_sparse():
         gold = _j.loads((_ROOT / name).read_text(encoding="utf-8"))["items"]
         graded = 0
         for g in gold:
+            # 2.76: off the deciding body's own channel an access item has no decision type by rule, so its
+            # materiality follows from the other fields
             derivable = (g["expect_stage"] != "(excluded)"
-                         and (g["expect_stage"] != "access" or g.get("expect_decision_type")))
+                         and (g["expect_stage"] != "access" or g.get("expect_decision_type")
+                              or g["expect_source_type"] not in ("Regulator", "HTA / payer")
+                              or g["expect_evidence_type"] in build.PAYMENT_ETYPES))
             if not derivable:
                 assert not g.get("expect_materiality"), (name, g["title"])
                 continue
@@ -4881,7 +4895,7 @@ def test_private_extension_hook_loads_a_stub_and_receives_plain_items():
         assert build.drop_private_groups(cfg, ext) is cfg
         # proposal vs decision comes from decision_status, never from wording
         cls = {i["id"]: build.classify_evidence(dict(i, stype="HTA / payer"))[0] for i in items}
-        assert cls == {"s1": "Payment / coverage", "s2": "Consultation / policy"}
+        assert cls == {"s1": "Coverage or payment (unspecified)", "s2": "Consultation / policy"}   # 2.76 split
         # news-to-native linking goes through the extension's link_news; without it nothing is linked
         news = {"id": "n1", "title": "Payer X pays for Scan AI", "url": "https://news.google.com/rss/articles/n1",
                 "source": "Some news search", "gnews": True, "layer": "access", "date": "2026-11-07", "summary": ""}
@@ -5699,7 +5713,11 @@ def test_only_a_granted_authorisation_is_typed_regulatory_authorisation():
         assert got["materiality"] == "news_commentary", t                  # news reports stay news
     for t in ("Vara receives CE mark for first autonomous breast cancer screening",
               "DIAGNOS Receives Saudi FDA Medical Device License for CARA System"):
-        assert _eval(t, **news)["evidence_type"] == "Regulatory authorisation", t
+        # 2.76: granted, but reported by a news site: unconfirmed (a regulator's own channel would confirm it)
+        assert _eval(t, **news)["evidence_type"] == "Reported authorisation (unconfirmed)", t
+        reg = {"title": t, "summary": "", "layer": "regulation", "source": "x", "url": "https://x.org/1",
+               "stype": "Regulator"}
+        assert build.classify_evidence(reg)[0] == "Regulatory authorisation", t
 
 
 def test_stage_and_area_fixes_from_the_audit():
@@ -6431,7 +6449,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -7214,7 +7232,7 @@ def test_briefing_is_condensed_glance_featured_latest_and_no_band():
     assert nl - nr in (0, 1) and nl + nr <= build.BRIEFING_LATEST_N == 4
     for row in _re.findall(r'<article class="lr">(.*?)</article>', lat, _re.S):
         assert _re.match(r'<h3 class="lr-t"><a [^>]+>[^<]+</a></h3><div class="lr-m"><span class="bdg bdg-[\w-]+">[^<]+</span>'
-                         r'<span class="lr-s">[^<]+(<span class="viagn">via Google News</span>)?</span></div>$', row), row
+                         r'<span class="vh"> · </span><span class="lr-s">[^<]+(<span class="viagn">via Google News</span>)?</span></div>$', row), row
     assert ".lr-t{font:600 15px/1.3 var(--serif);" in css and "-webkit-line-clamp:2" in css
     assert ".lr{border-top:1px solid var(--line);" in css
     # spacing: the shared scale (28 px between sections, a 28 px title on desktop), no Briefing-only overrides
@@ -7569,7 +7587,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION == "2.75"
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -7617,10 +7635,11 @@ _BLOCK_TAGS = set("p div li ul ol tr td th table thead tbody caption h1 h2 h3 h4
 _VOID_TAGS = {"br", "hr", "img", "input", "meta", "link", "source", "wbr"}
 
 
-def _css_free_text(page):
+def _css_free_text(page, marks=False):
     """The page's text with no CSS: text nodes in source order, a line break at each block element, inline elements
     joined with nothing between them (what assistive technology and a style-free copy read). The <head>, scripts,
-    styles and aria-hidden subtrees are skipped; SVG <title> text is kept unless the SVG is aria-hidden."""
+    styles and aria-hidden subtrees are skipped; SVG <title> text is kept unless the SVG is aria-hidden. With
+    marks=True each inline element boundary is marked U+2060, so _text_layer_defects can find words joined there."""
     import html.parser as _hp
     import re as _re
 
@@ -7641,6 +7660,8 @@ def _css_free_text(page):
             self.skip += hid
             if t in _BLOCK_TAGS:
                 self.out.append("\n")
+            elif marks and not self.in_head:
+                self.out.append("\u2060")
 
         def handle_endtag(self, t):
             if t == "head":
@@ -7651,6 +7672,8 @@ def _css_free_text(page):
                 self.skip -= self.stack.pop()
             if t in _BLOCK_TAGS:
                 self.out.append("\n")
+            elif marks and not self.in_head:
+                self.out.append("\u2060")
 
         def handle_data(self, d):
             if not self.skip and not self.in_head:
@@ -7663,13 +7686,19 @@ def _css_free_text(page):
 def _text_layer_defects(text, item_texts=()):
     """Label doubling ("Institutional assessmentAssessment") and digit runs joined to words or to other figures
     ("Regulatory1419 items", "46RSS", "8▲4"). Text that comes from the items themselves (titles, sources) and figure
-    numbers ("Figure A9.") are not page wording and are left out."""
+    numbers ("Figure A9.") are not page wording and are left out. Text marked at inline element boundaries
+    (_css_free_text(marks=True)) is also checked for words joined there ("commentaryExample Daily"); this runs first,
+    on item text too: a title or source joined to the next label is a defect as well."""
     import re as _re
+    out = []
+    for ln in text.split("\n"):
+        for m in _re.finditer("[A-Za-z]\u2060+[A-Za-z]", ln):
+            out.append(("joined words", ln[max(0, m.start() - 30):m.end() + 20].replace("\u2060", "|")))
+    text = text.replace("\u2060", "")
     for t in sorted({x for x in item_texts if x}, key=len, reverse=True):
         text = text.replace(t, "\n")
     text = _re.sub(r"\bFigure [A-Z]\d+\.", "", text)
     text = _re.sub(r"@\w+", "", text)
-    out = []
     for ln in text.split("\n"):
         for m in _re.finditer(r"([a-z]+)([A-Z][a-z]+)", ln):
             if m.group(2).lower() in ln[:m.start(2)].lower():
@@ -7712,7 +7741,7 @@ def test_page_text_has_no_doubled_labels_or_joined_numbers():
     items, o, pages = _site_with_history()
     own = [x for i in items for x in (i.get("title"), i.get("source"), i.get("publisher"), build.publisher_name(i))]
     for fn, page in pages.items():
-        bad = _text_layer_defects(_css_free_text(page), own)
+        bad = _text_layer_defects(_css_free_text(page, marks=True), own)
         assert not bad, (fn, bad[:6])
     an = _css_free_text(pages["analysis.html"])
     # the short tab labels are visual only: the full label is read once
@@ -7795,8 +7824,8 @@ def test_export_provenance_columns_cluster_lead_source_role_document_ref_link_st
         head = (build.DOCS / "data" / "feed-latest.csv").read_text(encoding="utf-8-sig").splitlines()[0].split(",")
     finally:
         build.DOCS = saved
-    assert js["fields"][-5:] == ["build_id", "generated_at", "cluster_lead", "source_role", "link_status"]
-    assert head[-3:] == ["cluster_lead", "source_role", "link_status"] and "is_primary" in head
+    assert js["fields"][-7:-2] == ["build_id", "generated_at", "cluster_lead", "source_role", "link_status"]
+    assert head[-5:-2] == ["cluster_lead", "source_role", "link_status"] and "is_primary" in head
     r = {x["id"]: x for x in js["items"]}
     assert [r[k]["source_ref"] for k in ("pm", "mx", "ct", "fr", "ax", "jd", "gu")] == [
         "PMID:12345678", "DOI:10.1101/2026.01.02.12345678", "NCT01234567", "FR:2026-12345", "arXiv:2601.01234",
@@ -7861,7 +7890,7 @@ def test_a8_counts_not_specified_and_never_reads_a_publisher_location():
     assert ns == sum(1 for i in items + [gn] if not build.MACRO.get(build.country_of(i) or "")) and ns >= 1
     _home, analysis = build.overview_html(items + [gn], None, o2, [], "")
     a8 = analysis.split("Regions and top countries", 1)[1].split("</figure>", 1)[0]
-    assert '<div class="tn">Not specified</div>' in a8
+    assert '<p class="geo-ns">Not specified: ' in a8          # 2.76: a line under the regions, not a ranked bar
 
 
 # --- build health: failures by category, never names -----------------------------------------------------------------
@@ -7869,8 +7898,8 @@ def test_failed_sources_are_described_by_category_without_names():
     line = build.failure_breakdown_line
     assert line([]) == "No source failed this build."
     assert line([["Official feed or page", "regulation"], ["News search", "access"], ["News search", "access"]]) == (
-        "3 failed: 1 regulatory official feed or page, 2 market access news searches; the regulatory and market "
-        "access domains may be under-counted.")
+        "3 failed: 1 regulatory feed, 2 market-access news searches; regulation and market access may be "
+        "under-counted.")
     assert line([["Database or API", ""]]) == "1 failed: 1 database or API."
     assert line(None, 2) == "2 failed."
     cfg = {"rss": [{"name": "Reg A", "layer": "regulation"}], "gnews": [{"name": "Q1", "layer": "access"}]}
@@ -7879,8 +7908,8 @@ def test_failed_sources_are_described_by_category_without_names():
                                                                 ["Official feed or page", "regulation"]]
     _items, _o, pages = _site_with_history()
     me = pages["methods.html"]
-    want = "2 failed: 1 market access news search, 1 regulatory official feed or page; the market access and " \
-           "regulatory domains may be under-counted."
+    want = "2 failed: 1 market-access news search, 1 regulatory feed; market access and regulation may be " \
+           "under-counted."
     val = me.split('id="validation"', 1)[1]
     assert want in val.split("</section>", 1)[0]
     for fn, pg in pages.items():
@@ -7890,7 +7919,8 @@ def test_failed_sources_are_described_by_category_without_names():
 # --- wording ---------------------------------------------------------------------------------------------------------
 def test_design_preprint_and_about_wording():
     assert build.DESIGN_DISPLAY == {"Discovery": "Preprint, not peer-reviewed",
-                                    "Not stated": "Design not identified (title/metadata)"}
+                                    "Not stated": "Design not identified (title/metadata)",
+                                    "Trial registration": "Trial registration, no results"}
     pre = {"id": "p", "title": "A model", "summary": "", "layer": "research", "url": "https://arxiv.org/abs/1",
            "source": "arXiv", "etype": "Preprint"}
     assert build.evidence_maturity(pre) == (0, "Discovery") and build.design_display(dict(pre, maturity_lab="Discovery")) \
@@ -8070,6 +8100,221 @@ def test_failed_news_search_and_openfda_endpoint_count_as_failed_sources_in_sour
     old["source_status"]["totals"]["failed"] = 0
     b04 = run(old)
     assert b04 and "match no configured source" in b04[0].detail
+
+
+# --- classification rules (2.76) ---------------------------------------------------------------------------------------
+def _it(title, layer, stype, **kw):
+    """A synthetic item with an explicit source type (no real source names)."""
+    base = {"id": kw.pop("id", "x" + str(abs(hash(title)) % 10 ** 8)), "title": title, "summary": "", "layer": layer,
+            "url": "https://example.org/" + str(abs(hash(title)) % 10 ** 8), "source": "Example source",
+            "stype": stype, "date": "2026-12-16", "tier": "daily"}
+    base.update(kw)
+    return base
+
+
+def test_failure_line_names_one_category_once_and_lists_a_mix():
+    line = build.failure_breakdown_line
+    other = ["Other feed or page", "clinical"]
+    assert line([other, other, other]) == ("3 failed, all clinical-evidence feeds or pages; clinical evidence may be "
+                                           "under-counted.")
+    assert line([["Official feed or page", "regulation"], ["News search", "access"], ["News search", "access"]]) == (
+        "3 failed: 1 regulatory feed, 2 market-access news searches; regulation and market access may be "
+        "under-counted.")
+    assert line([["Database or API", ""]]) == "1 failed: 1 database or API."
+    assert line([other]) == "1 failed: 1 clinical-evidence feed or page; clinical evidence may be under-counted."
+    assert line(None, 2) == "2 failed." and line([]) == "No source failed this build."
+
+
+def test_text_layer_flags_letters_joined_at_element_boundaries():
+    flags = lambda h: [k for k, _c in _text_layer_defects(_css_free_text(h, marks=True))]
+    assert flags('<p><span class="b">News / commentary</span><span class="s">Example Daily</span></p>') == ["joined words"]
+    assert flags('<p>AI in Health<span aria-hidden="true">·</span>Evidence Monitor</p>') == ["joined words"]
+    assert flags('<p><span class="b">News / commentary</span> <span class="s">Example Daily</span></p>') == []
+    assert flags('<p><b>Failed sources.</b> Three failed.</p>') == []
+    # the boundary marks never reach the plain text
+    assert "⁠" not in _css_free_text('<p><span>a</span><span>b</span></p>')
+
+
+def test_site_name_and_badge_source_read_with_a_separator():
+    _items, _o, pages = _site_with_history()
+    for fn, page in pages.items():
+        txt = _css_free_text(page)
+        assert "AI in Health · Evidence Monitor" in txt, fn
+        assert "AI in HealthEvidence" not in txt, fn
+    e = {"lead": _it("A development", "industry", "Industry press", materiality="news_commentary"), "group": False,
+         "title": "A development", "publisher": "Example Daily", "date": "2026-12-16", "items": [], "also": []}
+    row = _css_free_text(build.latest_row_html(e))
+    assert "News / commentary · Example Daily" in row, row
+
+
+def test_a8_not_specified_is_a_line_not_a_ranked_bar():
+    items, o = _pipeline()
+    gn = {"id": "gx", "title": "Hospital group expands AI scribe pilot", "summary": "", "layer": "industry",
+          "url": "https://news.google.com/rss/articles/CBMx", "gnews": True, "source": "Q",
+          "publisher": "Example Daily", "date": "2026-12-16", "tier": "daily"}
+    o2 = build.overview_stats(items + [gn])
+    _home, analysis = build.overview_html(items + [gn], None, o2, [], "")
+    a8 = analysis.split("Regions and top countries", 1)[1].split("</figure>", 1)[0]
+    assert '<div class="tn">Not specified</div>' not in a8
+    assert f'<p class="geo-ns">Not specified: {o2["macro_not_specified"]} items' in a8
+    assert a8.index('class="geo-ns"') < a8.index("By country")
+
+
+# rule 1: reported is not confirmed
+def test_an_authorisation_reported_elsewhere_is_unconfirmed():
+    t = "ExampleCo receives NMPA approval for its AI imaging software"
+    news = _it(t, "regulation", "Other", gnews=True, url="https://news.google.com/rss/articles/CBMa")
+    press = _it(t, "regulation", "Industry press")
+    own = _it(t, "regulation", "Regulator")
+    assert build.classify_evidence(news)[0] == "Reported authorisation (unconfirmed)"
+    assert build.classify_evidence(press)[0] == "Reported authorisation (unconfirmed)"
+    assert build.classify_evidence(own)[0] == "Regulatory authorisation"
+    assert build.materiality(dict(news, etype=None)) == "news_commentary"
+    assert build.materiality(own) == "formal_regulatory_decision"
+
+
+def test_a_decision_type_needs_the_deciding_body_channel():
+    t = "CMS expands its prior authorization model for AI review of claims"
+    press = _it(t, "access", "Industry press")
+    news = _it(t, "access", "Other", gnews=True)
+    payer = _it(t, "access", "HTA / payer")
+    assert build.access_facets(payer)[0] == "Coverage"
+    assert build.access_facets(press)[0] == "" and build.access_facets(news)[0] == ""
+    assert build.materiality(press) == "news_commentary"
+
+
+# rule 2: payment is not coverage
+def test_payment_coverage_and_coding_are_separate_evidence_types():
+    ev = lambda t, st="HTA / payer", **kw: build.classify_evidence(_it(t, "access", st, **kw))[0]
+    assert ev("CY2027 OPPS final rule: payment for ExampleAI", native_payer=True,
+              decision_status="decision") == "Payment policy"
+    assert ev("Physician fee schedule sets a payment rate for AI analysis") == "Payment policy"
+    assert ev("New technology add-on payment approved for an AI triage tool") == "Payment policy"
+    assert ev("Medicare finalizes national coverage determination for AI-assisted screening") == "Coverage determination"
+    assert ev("Contractor issues local coverage determination (LCD) for AI imaging") == "Coverage determination"
+    assert ev("New CPT code assigned for AI-assisted analysis") == "Coding"
+    assert ev("Insurer expands reimbursement for remote monitoring") == "Coverage or payment (unspecified)"
+    for et in build.PAYMENT_ETYPES:
+        assert build.materiality_from("access", "HTA / payer", et, "") == "coverage_or_payment_change", et
+        assert build.materiality_from("access", "Industry press", et, "") == "news_commentary", et
+
+
+def test_a6_shows_the_coverage_or_payment_split():
+    items, o = _pipeline()
+    docs = [_it(f"CY2027 OPPS final rule: payment for Example tool {k}", "access", "HTA / payer", id=f"op{k}",
+                native_payer=True, decision_status="decision", doc_id="2026-00001", doc_label="CY2027 OPPS final rule",
+                url=f"https://www.federalregister.gov/documents/2026/11/01/2026-00001/x#p-{k}") for k in range(4)]
+    docs.append(_it("CY2027 PFS final rule: payment for Example tool 9", "access", "HTA / payer", id="pf9",
+                    native_payer=True, decision_status="decision", doc_id="2026-00002",
+                    doc_label="CY2027 PFS final rule",
+                    url="https://www.federalregister.gov/documents/2026/11/01/2026-00002/y#p-9"))
+    base = sum(1 for i in items if build.materiality(i) == "coverage_or_payment_change"
+               and build.classify_evidence(i)[0] == "Payment policy")
+    allit = items + docs
+    for i in allit:
+        i.setdefault("source", "Example source")
+    o2 = build.overview_stats(allit)
+    _home, analysis = build.overview_html(allit, None, o2, [], "")
+    a6 = analysis.split("Activity, formal decisions and source coverage", 1)[1].split("</figure>", 1)[0]
+    split = a6.split('<p class="a6-split">', 1)[1].split("</p>", 1)[0]
+    for lbl in build.PAYMENT_ETYPES:
+        assert lbl in split, lbl
+    assert f"Payment policy: {base + 5}" in _css_free_text(f"<p>{split}</p>")
+    nd = sum(1 for i in items if build.materiality(i) == "coverage_or_payment_change")
+    assert f"Coverage or payment: {nd + 5} developments from {nd + 2} documents" in _css_free_text(a6)
+    a7 = analysis.split("Payers, health systems and pathways", 1)[1].split("</figure>", 1)[0]
+    assert "5 developments from 2 documents" in _css_free_text(a7)
+
+
+# rule 3: provisions carry their parent document
+def test_provisions_carry_their_parent_document():
+    docs = [_it(f"CY2027 OPPS final rule: payment for Example tool {k}", "access", "HTA / payer", id=f"op{k}",
+                native_payer=True, decision_status="decision", doc_id="2026-00001", doc_label="CY2027 OPPS final rule",
+                url=f"https://www.federalregister.gov/documents/2026/11/01/2026-00001/x#p-{k}") for k in range(4)]
+    lone = _it("A single news item", "industry", "Industry press", id="n1")
+    build.assign_parent_docs(docs + [lone])
+    assert docs[0]["parent_doc"] == "CY2027 OPPS final rule" and docs[0]["parent_doc_id"] == "FR:2026-00001"
+    assert build.parent_doc_line(docs[2]) == "1 of 4 provisions in CY2027 OPPS final rule"
+    assert "parent_doc" not in lone and build.parent_doc_line(lone) == ""
+    assert "pdoc" in build.CLIENT_FIELDS and docs[1]["pdoc"] == "1 of 4 provisions in CY2027 OPPS final rule"
+    e = build.front_entry([docs[1]])
+    assert "1 of 4 provisions in CY2027 OPPS final rule" in _css_free_text(build.latest_row_html(e))
+    assert "1 of 4 provisions in CY2027 OPPS final rule" in _css_free_text(build.featured_card_html(e, "Market access"))
+    assert "${i.pdoc?" in build.JS
+
+
+def test_export_carries_the_parent_document():
+    import json as _j
+    docs = [_it(f"CY2027 OPPS final rule: payment for Example tool {k}", "access", "HTA / payer", id=f"op{k}",
+                native_payer=True, decision_status="decision", doc_id="2026-00001", doc_label="CY2027 OPPS final rule",
+                url=f"https://www.federalregister.gov/documents/2026/11/01/2026-00001/x#p-{k}") for k in range(2)]
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.assign_parent_docs(docs)
+        build.write_export(docs, built_iso="2026-12-17T07:00:00Z")
+        d = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
+    finally:
+        build.DOCS = saved
+    assert d["fields"][-2:] == ["parent_doc", "parent_doc_id"]
+    assert {(r["parent_doc"], r["parent_doc_id"]) for r in d["items"]} == {("CY2027 OPPS final rule", "FR:2026-00001")}
+
+
+# rule 4: professional bodies
+def test_professional_body_guidance_is_never_a_regulator_or_a_decision():
+    t = "AMA issues guidance on AI regulatory sandboxes, with six core elements"
+    for st in ("Industry press", "Regulator", "Other"):
+        it = _it(t, "regulation", st)
+        assert build.classify_evidence(it)[0] == "Professional-body guidance", st
+        assert build.materiality(it) != "formal_regulatory_decision", st
+    soc = _it("Royal College of Radiologists publishes principles for AI in imaging", "regulation", "Industry press")
+    assert build.classify_evidence(soc)[0] == "Professional-body guidance"
+    rep = _it("American Medical Association guidance responds to the MHRA AI Airlock", "regulation", "Industry press")
+    c = build._body_role_counts([rep])
+    assert c["regulator"] == [] and ("AMA", 1) in c["professional"]
+    plain = _it("MHRA opens the AI Airlock to a second cohort", "regulation", "Regulator")
+    assert ("MHRA", 1) in build._body_role_counts([plain])["regulator"]
+
+
+# rule 5: economic content is HEOR & HTA
+def test_economic_titles_go_to_heor_not_clinical_evidence():
+    ev = lambda t, layer="clinical": build.classify_for_eval(
+        {"title": t, "source": "PubMed", "url": "https://pubmed.ncbi.nlm.nih.gov/1/", "declared_layer": layer})
+    a = ev("AI-driven cost modelling with neural distribution estimation for hospital stays")
+    assert (a["stage"], a["evidence_type"]) == ("heor", "Methodology"), a
+    for t in ("Resource use after AI triage in emergency departments",
+              "Cost-utility of AI-assisted diabetic retinopathy screening",
+              "Cost-effectiveness of an AI sepsis alert"):
+        g = ev(t)
+        assert (g["stage"], g["evidence_type"]) == ("heor", "Economic evaluation"), (t, g)
+    g = ev("Budget impact of AI mammography reading in a national programme")
+    assert g["stage"] == "heor" and g["evidence_type"] in ("Budget impact", "Economic evaluation"), g
+    r = ev("Cost modelling with transformers for hospital billing", "research")
+    assert r["stage"] == "heor", r
+    assert ev("AI triage in emergency departments: a cohort study")["stage"] == "clinical"
+
+
+# rule 6: trial registrations have their own bar
+def test_trial_registrations_are_not_a_study_design():
+    reg = _it("AI-assisted mobilisation after surgery", "clinical", "Trial registry",
+              url="https://clinicaltrials.gov/study/NCT00000001", etype="Trial registry")
+    assert build.evidence_maturity(reg) == (2, "Trial registration")
+    assert build.design_display(dict(reg, maturity_lab="Trial registration")) == "Trial registration, no results"
+    pro = _it("A prospective study of AI alerts", "clinical", "Journal / evidence", etype="Journal study")
+    items = [dict(reg, id="r1"), dict(reg, id="r2", title="Another registered AI trial"), dict(pro, id="p1")]
+    for i in items:
+        i["maturity"], i["maturity_lab"] = build.evidence_maturity(i)
+    got = dict(build.clinical_design_breakdown(items))
+    assert got == {"Trial registration, no results": 2, "Prospective": 1}, got
+
+
+def test_taxonomy_276():
+    assert build.TAXONOMY_VERSION == "2.76"
+    import validate_build as vb
+    for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
+        assert et in vb._KNOWN_ETYPES, et
+    assert "Payment / coverage" not in vb._KNOWN_ETYPES
+    assert "Trial registration" in vb._MATURITY_VOCAB
 
 
 if __name__ == "__main__":

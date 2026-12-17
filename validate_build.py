@@ -113,7 +113,9 @@ _KNOWN_ETYPES = {
     "Consultation / policy", "Deployment", "Economic evaluation", "Enforcement / safety",
     "Executive move", "Funding round", "HEOR / value", "HTA perspective", "HTA report",
     "Industry analysis", "Industry news", "Journal study", "Legal / litigation", "Market access",
-    "Market signal", "Meta-analysis", "Methodology", "News", "Partnership", "Payment / coverage",
+    "Market signal", "Meta-analysis", "Methodology", "News", "Partnership",
+    "Payment policy", "Coverage determination", "Coding", "Coverage or payment (unspecified)",     # 2.76 split
+    "Reported authorisation (unconfirmed)", "Professional-body guidance",                          # 2.76
     "Policy signal", "Preprint", "Primary evidence", "Product launch", "RCT", "Real-world evidence",
     "Regulatory authorisation", "Regulatory guidance", "Regulatory programme", "Review",
     "Rule / legislation", "Secondary evidence", "Study protocol", "Systematic review",
@@ -134,10 +136,11 @@ _COHERENCE_RULES = (
     ({"Trial registry", "RCT", "Journal study", "Systematic review", "Meta-analysis",
       "Real-world evidence", "Study protocol"}, {"industry", "regulation", "access"},
      "C02_study_outside_evidence", "Study/trial item outside an evidence stage"),
-    ({"Regulatory authorisation", "Regulatory guidance", "Regulatory programme", "Rule / legislation",
-      "Enforcement / safety"}, {"clinical", "research", "heor", "industry"},
+    ({"Regulatory authorisation", "Reported authorisation (unconfirmed)", "Regulatory guidance",
+      "Regulatory programme", "Rule / legislation", "Enforcement / safety"}, {"clinical", "research", "heor", "industry"},
      "C03_regulatory_misplaced", "Regulatory item outside the regulation stage"),
-    ({"Payment / coverage"}, {"clinical", "research", "heor", "industry"},
+    ({"Payment policy", "Coverage determination", "Coding", "Coverage or payment (unspecified)"},
+     {"clinical", "research", "heor", "industry"},
      "C04_coverage_misplaced", "Coverage item outside the access stage"),
     ({"HEOR / value", "HTA perspective", "Value framework", "Budget impact"},
      {"clinical", "research", "industry", "regulation", "access"},
@@ -151,7 +154,8 @@ _RELEVANCE_VOCAB = {"Direct clinical", "Healthcare operations", "Biomedical rese
 _MODALITY_VOCAB = {"", "Imaging AI", "Generative AI / LLM", "Clinical decision support", "Digital therapeutic",
                    "Predictive ML", "Remote monitoring", "Robotics", "Drug discovery AI"}
 _MATURITY_VOCAB = {"", "Discovery", "Retrospective", "Prospective", "Randomised", "Real-world", "Synthesis",
-                   "Economic model", "HTA", "Value", "Value evidence", "Methodology", "Not stated"}
+                   "Economic model", "HTA", "Value", "Value evidence", "Methodology", "Trial registration",   # 2.76
+                   "Not stated"}
 
 
 class Issue:
@@ -740,6 +744,12 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         # at most once to payer attribution. Verify directly: the sum of the per-body tally for a role
         # must equal the number of items independently attributed to that role — if any item were
         # double-counted across two bodies of the same role, the tally-sum would exceed it.
+        def _named(b, src, text):        # a body is named by its source, its name or (2.76) an alias in the text
+            return ((b in src) or (b in B.SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text))
+                    or any(a in text for a in getattr(B, "BODY_TEXT_ALIASES", {}).get(b, ())))
+
+        def _prof(i):                    # 2.76: a professional body's guidance never counts a regulator
+            return (i.get("etype") or B.classify_evidence(i)[0]) == getattr(B, "PROF_GUIDANCE", None)
         try:
             bodies = B._body_role_counts(items)
             for role in ("regulator", "payer"):
@@ -748,9 +758,9 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 for i in items:
                     src = i.get("source", "")
                     text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
-                    if any((b in src) or (b in B.SAFE_TEXT_BODIES
-                                          and re.search(rf"\b{re.escape(b.lower())}\b", text))
-                           for b, r in B.BODY_ROLE.items() if r == role):
+                    if role == "regulator" and _prof(i):
+                        continue
+                    if any(_named(b, src, text) for b, r in B.BODY_ROLE.items() if r == role):
                         attributed += 1
                 if total != attributed:
                     R.err("Analysis", "A12_body_attribution",
@@ -768,10 +778,11 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
                     roles_seen = set()
                     for b in B.BODY_ROLE:
-                        if not ((b in src) or (b in B.SAFE_TEXT_BODIES
-                                               and re.search(rf"\b{re.escape(b.lower())}\b", text))):
+                        if not _named(b, src, text):
                             continue
                         role = B.body_role_for(b, i.get("materiality") or B.materiality(i))
+                        if role == "regulator" and _prof(i):
+                            continue
                         if role in roles_seen:
                             continue
                         roles_seen.add(role)

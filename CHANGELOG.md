@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-17 (taxonomy 2.76: classification rules)
+
+- Reported is not confirmed: an item that is not from the deciding body's own channel carries no decision type, and a
+  granted authorisation read anywhere but at a regulator's own channel is "Reported authorisation (unconfirmed)".
+- Payment is not coverage: "Payment / coverage" is split into Payment policy, Coverage determination, Coding and
+  Coverage or payment (unspecified). Figure A6 shows the split.
+- Provisions of one official instrument carry their parent document (new export columns `parent_doc` and
+  `parent_doc_id`, appended last). Evidence and the Briefing read "1 of 4 provisions in …"; Figures A6 and A7 note how
+  many documents the developments come from.
+- Guidance from a professional body (the AMA, specialty societies) is "Professional-body guidance": never a regulator in
+  Figure A4 and never a regulatory decision.
+- A title naming a cost model, cost-effectiveness, cost-utility, budget impact or resource use goes to HEOR & HTA
+  (Economic evaluation, or Methodology for a method), never Clinical evidence.
+- Trial registrations have their own bar in Figure A2 ("Trial registration, no results"), never under a study design.
+- Failed sources read "3 failed, all clinical-evidence feeds or pages; clinical evidence may be under-counted" (one
+  category) or list the categories. The site name and the label before each source name are separated in the text
+  layer, and the text-layer test also fails on words joined at element boundaries. Figure A8 shows "Not specified" as a
+  line under the regions, not as a ranked bar.
+- Gold: values that these rules redefine follow them (evidence type 9, decision type 9, across frozen and rolling); rows
+  for the new rules are added to the rolling set. Frozen and rolling gold are 100%.
+
 ## 2026-12-17 (audit corrections)
 
 - Text layer: the short labels of the Analysis section tabs (narrow screens) are drawn by CSS, so assistive technology
