@@ -1005,7 +1005,7 @@
    "stratum_source_type": "Trial registry",
    "reviewed_on": "2026-12-17",
    "reviewer": "spec-review",
-   "note": "2.77 design: trial registration, no results",
+   "note": "2.78: a registration naming no design (Design not identified); record status trial registry record",
    "expect_stage": "clinical",
    "expect_source_type": "Trial registry",
    "expect_region": "",
@@ -1014,8 +1014,9 @@
    "expect_decision_type": "",
    "expect_payer_type": "",
    "expect_materiality": "new_evidence",
-   "expect_design": "trial_registration",
-   "expect_heor_subtype": ""
+   "expect_design": "not_stated",
+   "expect_heor_subtype": "",
+   "expect_record_status": "trial registry record"
   },
   {
    "title": "A Pragmatic Randomized Trial of an EHR-Integrated Generative AI Chart Summarization Tool for Ambulatory Clinicians",
@@ -1027,7 +1028,7 @@
    "stratum_source_type": "Preprint / research",
    "reviewed_on": "2026-12-17",
    "reviewer": "spec-review",
-   "note": "2.77 design: preprint first (secondary tag: RCT)",
+   "note": "2.78: a preprint keeps its own design (RCT); record status preprint",
    "expect_stage": "clinical",
    "expect_source_type": "Preprint / research",
    "expect_region": "",
@@ -1036,8 +1037,9 @@
    "expect_decision_type": "",
    "expect_payer_type": "",
    "expect_materiality": "new_evidence",
-   "expect_design": "preprint",
-   "expect_heor_subtype": ""
+   "expect_design": "rct",
+   "expect_heor_subtype": "",
+   "expect_record_status": "preprint"
   },
   {
    "title": "Cost-Effectiveness of an Artificial Intelligence as a Medical Device (AIaMD) for Triaging Patients Presenting to Primary Care with Concerns that They Have a Skin Cancer: A Modelling Study.",
@@ -1196,7 +1198,54 @@
    "expect_payer_type": "",
    "expect_materiality": "new_evidence",
    "expect_design": "not_stated",
-   "expect_heor_subtype": ""
+   "expect_heor_subtype": "",
+   "expect_record_status": "peer-reviewed article"
+  },
+  {
+   "title": "Machine learning-assisted serum Raman spectroscopy for risk stratification in men with suspected prostate cancer: a retrospective proof-of-concept study",
+   "source": "medRxiv — Oncology",
+   "url": "https://www.medrxiv.org/content/10.64898/2026.10.26.26366514v1?rss=1",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "stratum_stage": "clinical",
+   "stratum_source_type": "Preprint / research",
+   "reviewed_on": "2026-12-17",
+   "reviewer": "spec-review",
+   "note": "2.78: a preprint that names its design (retrospective); record status preprint",
+   "expect_stage": "clinical",
+   "expect_source_type": "Preprint / research",
+   "expect_region": "",
+   "expect_evidence_type": "Preprint",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence",
+   "expect_design": "retrospective",
+   "expect_heor_subtype": "",
+   "expect_record_status": "preprint"
+  },
+  {
+   "title": "AI and Safety in Laparoscopic Cholecystectomy: A Randomized Controlled Trial",
+   "source": "AI/ML intervention trials",
+   "url": "https://clinicaltrials.gov/study/NCT07186803",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "stratum_stage": "clinical",
+   "stratum_source_type": "Trial registry",
+   "reviewed_on": "2026-12-17",
+   "reviewer": "spec-review",
+   "note": "2.78: a registration that names its design (RCT); record status trial registry record",
+   "expect_stage": "clinical",
+   "expect_source_type": "Trial registry",
+   "expect_region": "",
+   "expect_evidence_type": "Trial registry",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence",
+   "expect_design": "rct",
+   "expect_heor_subtype": "",
+   "expect_record_status": "trial registry record"
   }
  ]
 }

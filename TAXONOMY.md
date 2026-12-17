@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.77**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.78**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -117,6 +117,25 @@ decides nothing (2.73).
    evidence that a product is cost-effective. Analysis shows the split under HEOR & HTA (a table); Evidence has a
    subtype filter.
 
+*2.78 rules.*
+
+1. **Study design and record status are separate.** `study_design` keeps the design only: `rct` · `prospective` ·
+   `retrospective` · `diagnostic_accuracy` · `external_validation` · `real_world` · `systematic_review` ·
+   `meta_analysis` · `economic_evaluation`; `not_stated` ("Design not identified (title/metadata)"). `preprint` and
+   `trial_registration` are no longer designs: a preprint or a trial registration is read like any other study and
+   keeps its own design where one is identified (a preprinted retrospective study is `retrospective`; a registration
+   titled as a randomised trial is `rct`). Supersedes 2.76 rule 6 and the provenance-first step of 2.77 rule 2.
+2. **Record status** (`record_status`, every item): `peer-reviewed article` · `preprint` · `trial registry record` ·
+   `conference abstract` · `other`. First rule that applies: a trial registry → trial registry record; a preprint
+   server, or the publication type Preprint → preprint; outside a journal or bibliographic database → other; indexed
+   as a congress or meeting abstract, or titled as an abstract supplement or proceedings → conference abstract;
+   indexed or titled as an editorial, comment, letter, news item, erratum, correction or retraction notice, or typed
+   commentary → other; otherwise peer-reviewed article. The rules do not check a journal's review process. Figure A2
+   has two parts, study design (where identified) and record status; an item card shows the record status of a
+   preprint, a registration or a conference abstract next to its design.
+3. **Evidence maturity 0** (`Discovery`, a preprint) records publication status (not yet peer-reviewed), not the
+   research value of the work. The stored levels are unchanged.
+
 ---
 
 ## 3. Evidence strength (`evidence_strength`)
@@ -134,17 +153,19 @@ How much weight the item's content carries.
 | **Healthcare relevance** (`healthcare_relevance`) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
 | **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74); `Trial registration` (2.76) (stored labels; displayed wording below) |
-| **Study design** (`study_design`, 2.77) | `rct` · `prospective` · `retrospective` · `diagnostic_accuracy` · `external_validation` · `real_world` · `systematic_review` · `meta_analysis` · `economic_evaluation` · `preprint` · `trial_registration`; `not_stated`; `not applicable` (other domains); with `design_source` (`pubtype` · `title rule` · `none`) and `design_tags` |
+| **Study design** (`study_design`, 2.77; 2.78) | `rct` · `prospective` · `retrospective` · `diagnostic_accuracy` · `external_validation` · `real_world` · `systematic_review` · `meta_analysis` · `economic_evaluation`; `not_stated`; `not applicable` (other domains); with `design_source` (`pubtype` · `title rule` · `none`) and `design_tags` |
+| **Record status** (`record_status`, 2.78) | `peer-reviewed article` · `preprint` · `trial registry record` · `conference abstract` · `other` |
 | **HEOR & HTA subtype** (`heor_subtype`, 2.77) | `Cost-effectiveness / cost-utility` · `Cost-consequence / budget impact` · `Resource use / RWE` · `Methodology` · `HTA output` · `HTA-body news` · `Other / not identified` |
 | **Materiality** (`materiality`, 2.63; rule 2.64; 2.67) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `proposed_decision` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
 
 Since 2.74 a study whose title and summary name no design is stored as `Not stated` (value `not_stated`), no longer
 as the default `Retrospective`; a study that says retrospective keeps `Retrospective`. The CSV / JSON column
 `evidence_maturity` holds the level (0 to 4) and `not_stated` for these studies; the classification history and the
-build history (clinical evidence by design) use the same value. Two labels are displayed in other words: `Discovery`
-(maturity 0, a preprint server's item) is shown as "Preprint, not peer-reviewed" and `Not stated` as "Design not
-identified (title/metadata)": the rules found no design in the title or metadata, which does not mean the study states
-none. The Evidence filter, the item label and the study-design breakdown use the same displayed label.
+build history (clinical evidence by design) use the same value. `Not stated` is displayed as "Design not identified
+(title/metadata)": the rules found no design in the title or metadata, which does not mean the study states none.
+`Discovery` (maturity 0, a preprint server's item) is publication status, not research value; since 2.78 the record
+status says it ("Preprint (not peer-reviewed)"). The Evidence filter, the item label and the study-design breakdown
+use the same displayed label.
 
 Facets are automated triage signals, not authoritative determinations, and may contain errors.
 

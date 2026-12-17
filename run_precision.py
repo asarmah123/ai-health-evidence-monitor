@@ -24,8 +24,9 @@ _ext, _ = build.load_private_extensions()
 build.set_source_roles(getattr(_ext, "SOURCE_ROLES", None))
 
 FACETS = ["stage", "source_type", "region", "evidence_type", "strength", "decision_type", "payer_type", "materiality",
-          "design", "heor_subtype"]
-SPARSE = {"region", "decision_type", "payer_type", "materiality", "design", "heor_subtype"}          # graded only where an expected value is set
+          "design", "heor_subtype", "record_status"]
+SPARSE = {"region", "decision_type", "payer_type", "materiality", "design", "heor_subtype",
+          "record_status"}          # graded only where an expected value is set
 PER_CLASS = ["stage", "source_type"]                        # facets we break down by class
 
 

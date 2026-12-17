@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-17 (taxonomy 2.78: study design and record status; build status)
+
+- Study design and record status are separate. `study_design` keeps the design only (RCT, prospective, retrospective,
+  diagnostic accuracy, external validation, real-world, systematic review, meta-analysis, economic evaluation, not
+  identified); `preprint` and `trial_registration` are no longer designs. New export column `record_status`
+  (peer-reviewed article, preprint, trial registry record, conference abstract, other), appended last; `design_tags`
+  is kept. A preprint or a registration keeps its own design where one is identified. Figure A2 has two parts, "Study
+  design (where identified)" and "Record status"; Methods → Classification defines both and explains evidence
+  maturity 0 as publication status, not research value. The key figure and Figure A2 break the "design not
+  identified" count down by record status (the parts sum to the count). The gold grader grades record status where a
+  row sets it.
+- Build status: "build validated" is replaced by two statuses, "Publication checks: passed" and "Source retrieval:
+  complete" or "partial (N of M failed)". Methods → Validation lists what withholds a build and states that a
+  validator error and a failed source (up to 30% of sources) do not. The validator reads the two statuses.
+- Wording: "N clinical studies" reads "N clinical evidence developments"; a zero count reads "none identified in
+  monitored records"; "N failed" reads "N sources failed retrieval".
+- Analysis, Regulators: the data note gives the regulatory items by source role (official, secondary, unconfirmed
+  reports); the validator checks it (R11).
+- Coverage page: the table separates institutional groups, jurisdictions and regional groups, and global and
+  multilateral groups, and explains why the Sources column adds up to more than the unique sources.
+- Methods → Validation states the accuracy figure in plain terms, including that it does not measure how completely
+  decisions are detected. Methods → Sources groups the examples by type (regulators, HTA bodies, payers, registries,
+  journals and databases, news), with the same names.
+
 ## 2026-12-17 (featured slots require direct links)
 
 - An item whose link is an unresolved Google News redirect is never featured. A secondary report is featured only

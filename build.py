@@ -302,7 +302,13 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       signal is such a name goes to HEOR & HTA (Market access when its title names payment, reimbursement or
 #       coverage), as news / commentary with no decision type, so it never counts as a decision. The names keep
 #       their meaning everywhere else.
-TAXONOMY_VERSION = "2.77"
+# 2.78: (2026-12-17) study design and record status are separate facets. study_design keeps the design only (RCT,
+#       prospective, retrospective, diagnostic accuracy, external validation, real-world, systematic review,
+#       meta-analysis, economic evaluation, not identified); the new record_status says what kind of record it is
+#       (peer-reviewed article, preprint, trial registry record, conference abstract, other). A preprint or a trial
+#       registration keeps its own design where one is identified (2.77 gave it the design "preprint" or
+#       "trial_registration"). Stage, evidence type and materiality are unchanged.
+TAXONOMY_VERSION = "2.78"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -1577,7 +1583,7 @@ def classify_for_eval(raw):
         return {"stage": "(excluded)", "source_type": i["stype"], "region": region_of(i, institutional_only=True),
                 "evidence_type": etype, "strength": strength,
                 "decision_type": decision, "payer_type": payer, "materiality": "", "design": "",
-                "heor_subtype": ""}
+                "heor_subtype": "", "record_status": ""}
     i = kept[0]
     if i.get("body_news_only"):                       # 2.75: as the build: no decision type, news / commentary
         decision, payer = access_facets(i)
@@ -1595,6 +1601,8 @@ def classify_for_eval(raw):
         # 2.77: study design (code; publication type when the row carries one) and HEOR & HTA subtype
         "design": study_design(dict(i, etype=etype))[0] or "",
         "heor_subtype": heor_subtype(dict(i, etype=etype)),
+        # 2.78: record status (what kind of record), separate from the design
+        "record_status": record_status(dict(i, etype=etype)),
     }
 
 
@@ -2184,7 +2192,8 @@ _PUBLISHER_BY_SOURCE = {}
 # The item fields the page script reads; nothing else is embedded in the page (an extension's own fields never ship).
 CLIENT_FIELDS = ("id", "title", "url", "resolved_url", "source", "publisher", "gnews", "date", "summary", "why", "layer",
                  "tier", "topics", "score", "region", "country", "stype", "etype", "strength", "relevance", "modality",
-                 "materiality", "maturity", "design", "cluster_id", "is_primary", "pdoc", "heor_subtype")
+                 "materiality", "maturity", "design", "cluster_id", "is_primary", "pdoc", "heor_subtype",
+                 "record_status")
 
 
 def set_publishers(cfg):
@@ -3576,7 +3585,7 @@ def heor_subtype_table(items):
     """Analysis: the HEOR & HTA split by subtype (a small table, not a figure)."""
     rows = heor_subtype_counts(items)
     body = "".join(f'<tr><th scope="row">{html.escape(v)}</th><td>{units_html(n, k)}</td></tr>' for v, n, k in rows) \
-        or '<tr><td colspan="2">0 HEOR &amp; HTA developments in this build.</td></tr>'
+        or f'<tr><td colspan="2">HEOR &amp; HTA developments: {NONE_IDENTIFIED}.</td></tr>'
     return ('<div class="dtabw"><table class="dtab dtab-fit hst"><caption>HEOR &amp; HTA developments by subtype'
             '</caption><thead><tr><th scope="col">Subtype</th><th scope="col">Developments</th></tr></thead>'
             f'<tbody>{body}</tbody></table><p class="psub">Rule-based from title, publication type and source role. '
@@ -3934,27 +3943,26 @@ DESIGN_CAPTION = "From titles and metadata; not an appraisal of evidence quality
 # 2.74: a study that names no design is stored as not_stated ("Not stated"), shown as "Design not stated".
 DESIGN_NOT_STATED = DESIGN_DISPLAY["Not stated"]
 DESIGN_NOT_STATED_NOTE = ("\u201cDesign not identified (title/metadata)\u201d: a study whose title and metadata "
-                          "name no design the rules recognise (stored as not_stated). \u201cPreprint, not "
-                          "peer-reviewed\u201d: a preprint server's item (maturity 0).")
+                          "name no design the rules recognise (stored as not_stated). A preprint or a trial "
+                          "registration keeps its own design where one is identified; that it is a preprint or a "
+                          "registration is its record status.")
 DESIGN_DISPLAY_ORDER = [DESIGN_DISPLAY.get(l, l) for l in DESIGN_ORDER]   # the maturity facet's labels
 
 
 def _design_display_order():
     """2.77: the study-design labels in display order (A2, the Design filter)."""
-    return [STUDY_DESIGN_LABEL[d] for d in ("rct", "prospective", "retrospective", "diagnostic_accuracy",
-                                            "external_validation", "real_world", "systematic_review", "meta_analysis",
-                                            "economic_evaluation", "preprint", "trial_registration", "not_stated")]
+    return [STUDY_DESIGN_LABEL[d] for d in STUDY_DESIGNS + ("not_stated",)]
 
 
 # 2.77: study design from structured metadata. Publication type (NLM, PubMed items) > title / metadata rules >
-# "Design not identified (title/metadata)". A preprint and a trial registration are read from their provenance first.
+# "Design not identified (title/metadata)". 2.78: a preprint or a trial registration is a record status
+# (record_status), not a design: it keeps its own design where one is identified.
 STUDY_DESIGNS = ("rct", "prospective", "retrospective", "diagnostic_accuracy", "external_validation", "real_world",
-                 "systematic_review", "meta_analysis", "economic_evaluation", "preprint", "trial_registration")
+                 "systematic_review", "meta_analysis", "economic_evaluation")
 STUDY_DESIGN_LABEL = {"rct": "RCT", "prospective": "Prospective", "retrospective": "Retrospective",
                       "diagnostic_accuracy": "Diagnostic accuracy", "external_validation": "External validation",
                       "real_world": "Real-world", "systematic_review": "Systematic review",
                       "meta_analysis": "Meta-analysis", "economic_evaluation": "Economic evaluation",
-                      "preprint": DESIGN_DISPLAY["Discovery"], "trial_registration": DESIGN_DISPLAY["Trial registration"],
                       "not_stated": DESIGN_NOT_STATED}
 STUDY_DESIGN_DEF = {
     "rct": "participants randomly allocated to the AI intervention or a comparator.",
@@ -3969,8 +3977,6 @@ STUDY_DESIGN_DEF = {
     "systematic_review": "a structured, reproducible search and appraisal of published studies.",
     "meta_analysis": "a statistical pooling of results across studies.",
     "economic_evaluation": "costs and outcomes compared (cost-effectiveness, cost-utility, budget impact, resource use).",
-    "preprint": "posted on a preprint server; not peer-reviewed.",
-    "trial_registration": "a registered trial with no results yet.",
 }
 DESIGN_SOURCES = ("pubtype", "title rule", "none")
 # study design applies to Clinical evidence and Research items only; every other domain exports "not applicable"
@@ -3982,8 +3988,7 @@ _PT_DESIGN = (("meta-analysis", "meta_analysis"), ("systematic review", "systema
               ("randomized controlled trial", "rct"), ("equivalence trial", "rct"),
               ("validation study", "external_validation"),
               ("clinical trial", "prospective"), ("controlled clinical trial", "prospective"),
-              ("pragmatic clinical trial", "prospective"), ("observational study", "observational"),
-              ("preprint", "preprint"))
+              ("pragmatic clinical trial", "prospective"), ("observational study", "observational"))
 # title / metadata rules, in order of precedence
 _SD_TEXT = (("meta_analysis", re.compile(r"meta.?analys")),
             ("systematic_review", re.compile(r"systematic (?:literature )?review")),
@@ -4029,10 +4034,7 @@ def study_design(i):
                 text.append(_SD_ETYPE[et])
         else:
             text.insert(0, _SD_ETYPE[et])
-    if st == "Trial registry" or et == "Trial registry":
-        return "trial_registration", [], "title rule"
-    if st == "Preprint / research" or et == "Preprint":
-        return "preprint", [d for d in text if d != "preprint"], ("pubtype" if "preprint" in pt else "title rule")
+    # 2.78: a preprint or a trial registration is read like any other study (its record status is separate)
     if et in _SD_NONSTUDY_ET and not any(p in pt for p, _d in _PT_DESIGN):
         return None, [], "none"
     from_pt = []
@@ -4051,21 +4053,105 @@ def study_design(i):
     return "not_stated", [], "none"
 
 
+# 2.78: record status, what kind of record an item is (separate from its study design). Read from provenance and
+# the indexed publication type: a trial registry record; a preprint; a conference abstract (indexed as a congress
+# or meeting abstract, or titled as an abstract supplement or proceedings); a peer-reviewed article (a journal or
+# bibliographic-database item that is not an editorial, comment, letter, news item, erratum or retraction notice);
+# otherwise other (news, press, an official document, a web page). The rules do not check a journal's review process.
+RECORD_STATUSES = ("peer-reviewed article", "preprint", "trial registry record", "conference abstract", "other")
+RECORD_STATUS_LABEL = {"peer-reviewed article": "Peer-reviewed article", "preprint": "Preprint (not peer-reviewed)",
+                       "trial registry record": "Trial registry record", "conference abstract": "Conference abstract",
+                       "other": "Other"}
+RECORD_STATUS_DEF = {
+    "peer-reviewed article": "an article from a journal or a bibliographic database (PubMed) that is not indexed or "
+                             "titled as an editorial, comment, letter, news item, erratum or retraction notice. The "
+                             "rules do not check the journal's review process.",
+    "preprint": "posted on a preprint server; not yet peer-reviewed.",
+    "trial registry record": "a trial registration; it reports a planned or ongoing study, not its results.",
+    "conference abstract": "indexed as a congress or meeting abstract, or titled as an abstract supplement or "
+                           "conference proceedings.",
+    "other": "any other record: news and press, official documents and web pages.",
+}
+# record statuses a card shows next to the design (a peer-reviewed article and "other" show none)
+RECORD_STATUS_CARD = ("preprint", "trial registry record", "conference abstract")
+_RS_ABSTRACT_PT = ("congress", "meeting abstract")
+_RS_ABSTRACT_RX = re.compile(r"^abstract supplement|^abstracts?\b|\bproceedings of\b"
+                             r"|\b(?:conference|congress|meeting) abstracts?\b")
+_RS_NOT_ARTICLE_PT = ("editorial", "comment", "letter", "news", "newspaper article", "published erratum",
+                      "retraction of publication", "expression of concern", "interview", "biography", "portrait")
+_RS_NOT_ARTICLE_RX = re.compile(r"^(?:conference|meeting) report\b|^(?:erratum|corrigendum|correction|retraction)\b")
+
+
+def record_status(i):
+    """2.78: what kind of record the item is: one of RECORD_STATUSES (every item has one)."""
+    st = i.get("stype") or source_type(i)
+    et = i.get("etype") or classify_evidence(i)[0]
+    pt = i.get("pubtype") or []
+    pt = [str(x).lower() for x in (pt if isinstance(pt, list) else [pt])]
+    if st == "Trial registry" or et == "Trial registry":
+        return "trial registry record"
+    if st == "Preprint / research" or et == "Preprint" or "preprint" in pt:
+        return "preprint"
+    if st != "Journal / evidence":
+        return "other"
+    t = (i.get("title", "") or "").strip().lower()
+    if any(p in pt for p in _RS_ABSTRACT_PT) or _RS_ABSTRACT_RX.search(t):
+        return "conference abstract"
+    if any(p in pt for p in _RS_NOT_ARTICLE_PT) or _RS_NOT_ARTICLE_RX.search(t) or et == "Commentary":
+        return "other"
+    return "peer-reviewed article"
+
+
 def _sd_of(i):
     return (i["study_design"], i.get("design_tags") or [], i.get("design_source") or "none") \
         if "study_design" in i else study_design(i)
 
 
+# 2026-12-17: the Methods source examples, grouped by type. The same public names as before; a body sits in the group of
+# its main function (BODY_ROLE).
+METHODS_SOURCE_GROUPS = (
+    ("Regulators", ("FDA (openFDA)", "EMA", "MHRA", "PMDA", "NMPA", "Health Canada", "Swissmedic", "TGA", "MFDS",
+                    "SFDA", "ANVISA", "COFEPRIS")),
+    ("HTA bodies", ("NICE", "IQWiG", "HAS", "CADTH", "PBAC", "MSAC", "TLV", "Zorginstituut", "HITAP", "ACE",
+                    "CONITEC")),
+    ("Payers", ("CMS", "G-BA", "HIRA", "AIFA")),
+    ("Registries", ("ClinicalTrials.gov", "EU CTR (EudraCT)")),
+    ("Journals and databases", ("PubMed (E-utilities)", "US Federal Register", "NEJM AI", "Lancet Digital Health",
+                                "Nature Medicine", "JAMIA", "Value in Health", "PharmacoEconomics", "medRxiv",
+                                "arXiv (cs.AI / cs.LG / cs.CL)")),
+    ("News", ("STAT", "Endpoints", "Fierce", "MedTech Dive", "MassDevice", "lab & standards blogs")),
+)
+
+
+def methods_source_groups_html():
+    return "\n  ".join(f'<details class="faqi"><summary>{html.escape(g)}</summary>{html.escape(", ".join(ns))}</details>'
+                       for g, ns in METHODS_SOURCE_GROUPS)
+
+
 def study_design_methods_html():
-    """Methods -> Classification: the study-design set, one line each, and the precedence rule (2.77)."""
+    """Methods -> Classification: the study-design set, one line each, and the precedence rule (2.77); record status
+    and what evidence maturity 0 means (2.78)."""
     return ('<h3 class="m-h">Study design</h3><p class="abt">Study design applies to Clinical evidence and '
             'Research items only. Items in other domains carry no design label (export: “not applicable”); HEOR '
             '&amp; HTA items carry their subtype instead. Precedence: the publication type indexed with a journal '
             'article (where the source provides one) decides first; then title and metadata rules; otherwise '
             f'“{html.escape(DESIGN_NOT_STATED)}”. An item fitting two designs has a primary design and '
-            'secondary tags (export columns study_design, design_tags, design_source).</p><ul class="principles">'
+            'secondary tags (export columns study_design, design_tags, design_source). A preprint or a trial '
+            'registration keeps its own design where one is identified.</p><ul class="principles">'
             + "".join(f'<li><b>{html.escape(STUDY_DESIGN_LABEL[d])}.</b> {html.escape(STUDY_DESIGN_DEF[d])}</li>'
-                      for d in STUDY_DESIGNS) + '</ul>')
+                      for d in STUDY_DESIGNS) + '</ul>'
+            + '<h3 class="m-h" id="record-status">Record status</h3><p class="abt">What kind of record an item is, '
+            'separate from its study design (export column record_status). Every item has one; it is read from the '
+            'source and the indexed publication type.</p><ul class="principles">'
+            + "".join(f'<li><b>{html.escape(RECORD_STATUS_LABEL[r])}.</b> {html.escape(RECORD_STATUS_DEF[r])}</li>'
+                      for r in RECORD_STATUSES) + '</ul>'
+            + f'<p class="abt" id="maturity">{html.escape(MATURITY_ZERO_NOTE)}</p>')
+
+
+# 2.78: evidence maturity 0 is publication status, not research value
+MATURITY_ZERO_NOTE = ("Evidence maturity (export column evidence_maturity, 0\u20134) orders evidence items by how far "
+                      "the evidence has developed. Level 0 marks a preprint: it records publication status (not yet "
+                      "peer-reviewed), not the research value of the work.")
 
 
 def design_display(i):
@@ -4107,6 +4193,72 @@ def clinical_design_counts(items):
             rep[k] = i
     return dict(Counter((i.get("maturity_lab") if "maturity_lab" in i else evidence_maturity(i)[1]) or "Unknown"
                         for i in rep.values()))
+
+
+# record status nouns (singular, plural), for the design-not-identified breakdown
+RECORD_STATUS_NOUN = {"peer-reviewed article": ("peer-reviewed article", "peer-reviewed articles"),
+                      "preprint": ("preprint", "preprints"),
+                      "trial registry record": ("trial registry record", "trial registry records"),
+                      "conference abstract": ("conference abstract", "conference abstracts"),
+                      "other": ("other record", "other records")}
+
+
+def _clinical_event_reps(items):
+    """{event key: the report that speaks for it} for the Clinical evidence stage: its primary report, else its
+    first (as event_designs and the record-status breakdown)."""
+    rep = {}
+    for i in items:
+        if i.get("layer") != "clinical":
+            continue
+        k = i.get("cluster_id") or ("ev-" + str(i.get("id", "")))
+        if k not in rep or (i.get("is_primary", True) and not rep[k].get("is_primary", True)):
+            rep[k] = i
+    return rep
+
+
+def design_not_identified_by_status(items):
+    """[(record status, events)]: the clinical evidence developments with design not identified, by the record status
+    of the same report; the parts sum to the design-not-identified count."""
+    from collections import Counter
+    c = Counter(x.get("record_status") or record_status(x) for x in _clinical_event_reps(items).values()
+                if design_display(x) == DESIGN_NOT_STATED)
+    return [(r, c[r]) for r in RECORD_STATUSES if c.get(r)]
+
+
+def design_not_identified_text(items, total=None):
+    """'30 of 46 with design not identified (title/metadata): 14 peer-reviewed articles, 10 preprints, 5 trial registry
+    records, 1 other record' (the key figure and A2)."""
+    parts = design_not_identified_by_status(items)
+    d = sum(n for _r, n in parts)
+    total = len(_clinical_event_reps(items)) if total is None else total
+    out = f"{d} of {total} with design not identified (title/metadata)"
+    return out + (": " + ", ".join(f"{n} {RECORD_STATUS_NOUN[r][n != 1]}" for r, n in parts) if parts else "")
+
+
+def clinical_record_status_breakdown(items):
+    """2.78: [(record status label, events)] for the Clinical evidence stage: one count per event, read from its
+    primary report (as the study-design breakdown). Every event has a record status."""
+    from collections import Counter
+    rep = {}
+    for i in items:
+        if i.get("layer") != "clinical":
+            continue
+        k = i.get("cluster_id") or ("ev-" + str(i.get("id", "")))
+        if k not in rep or (i.get("is_primary", True) and not rep[k].get("is_primary", True)):
+            rep[k] = i
+    c = Counter(x.get("record_status") or record_status(x) for x in rep.values())
+    return [(RECORD_STATUS_LABEL[r], c[r]) for r in RECORD_STATUSES if c.get(r)]
+
+
+def record_status_reconciliation(covered, total):
+    """The A2 record-status footnote."""
+    if covered == total:
+        return f"Record status covers all {total} clinical evidence developments."
+    return f"Record status covers {covered} of {total} clinical evidence developments."
+
+
+RECORD_STATUS_NOTE = ("Record status is publication status (peer-reviewed article, preprint, trial registry record, "
+                      "conference abstract or other), not a measure of research value.")
 
 
 def clinical_design_breakdown(items):
@@ -5148,13 +5300,12 @@ FEATURED_RULE_LINE = ("Featured, per domain: the highest-ranked primary or offic
                       "no item in that window has no slot. "
                       "The Regulatory slot takes only an item from a regulator, or one that reports a formal "
                       "regulatory decision or a proposed decision.")
-ANALYSIS_STATUS = "Build status: validated \u00b7 {failed} failed \u00b7 {fallback} fallback \u00b7 {sources} sources"
 A6_COLS = (("formal_regulatory_decision", "Regulatory decisions"), ("formal_hta_recommendation", "HTA recommendations"),
            ("coverage_or_payment_change", "Coverage or payment"), ("proposed_decision", "Proposals"),
            ("adoption_procurement", "Adoption / procurement"))
 A6_COVERAGE = {"formal_regulatory_decision": "authorisations", "formal_hta_recommendation": "hta",
                "coverage_or_payment_change": "payer"}
-A6_ZERO_NOTE = "A zero means none detected, not none made."
+A6_ZERO_NOTE = "A zero means none identified in monitored records, not none made."
 
 
 def design_reconciliation(covered, total):
@@ -5163,6 +5314,36 @@ def design_reconciliation(covered, total):
         return f"Covers all {total} clinical evidence developments."
     return (f"Study-design distribution covers {covered} of {total} clinical evidence developments; the remaining "
             f"{total - covered} have no applicable study-design classification.")
+
+
+# 2026-12-17: regulatory items by source role (A4 data note). official: the regulator's or an official body's own channel;
+# unconfirmed reports: a reported authorisation that no official source confirms; secondary: every other report.
+REG_ROLE_LINE = ("By source role: official {official} \u00b7 secondary {secondary} \u00b7 unconfirmed reports "
+                 "{unconfirmed} (regulatory items).")
+REG_ROLE_DEF = ("Official: the regulator's or an official body's own channel; unconfirmed reports: a reported "
+                "authorisation that no official source confirms; secondary: every other report.")
+
+
+def regulatory_role_counts(items):
+    """{official, secondary, unconfirmed}: the Regulatory domain's items by source role (2026-12-17)."""
+    c = {"official": 0, "secondary": 0, "unconfirmed": 0}
+    for i in items:
+        if i.get("layer") != "regulation":
+            continue
+        if (i.get("etype") or classify_evidence(i)[0]) == REPORTED_AUTH:
+            c["unconfirmed"] += 1
+        elif source_role(i) == "official":
+            c["official"] += 1
+        else:
+            c["secondary"] += 1
+    return c
+
+
+def regulatory_role_html(items):
+    c = regulatory_role_counts(items)
+    return (f'<span class="roles" data-official="{c["official"]}" data-secondary="{c["secondary"]}" '
+            f'data-unconfirmed="{c["unconfirmed"]}">{html.escape(REG_ROLE_LINE.format(**c))}</span> '
+            + html.escape(REG_ROLE_DEF))
 
 
 def section_html(sid, label, title, body, question="", beside=""):
@@ -5220,11 +5401,12 @@ KEY_POINT_TEMPLATES = {
     "developments": ("{e} development was detected in monitored sources{typical}.",
                      "{e} developments were detected in monitored sources{typical}."),
     "typical": " (typical: about {t})",
-    "clinical": ("{c} was a clinical study.", "{c} were clinical studies."),
-    "clinical_design": ("{c} was a clinical study; {d} of these had no study design identified in the title or metadata.",
-                        "{c} were clinical studies; {d} of these had no study design identified in the title or metadata."),
+    "clinical": ("{c} was a clinical evidence development.", "{c} were clinical evidence developments."),
+    "clinical_design": ("{c} was a clinical evidence development; {d} of these had no study design identified in the title or metadata.",
+                        "{c} were clinical evidence developments; {d} of these had no study design identified in the title or metadata."),
     # 2026-12-16: one count line; a zero reads as a count detected in monitored sources, never as absence
     "formal": "Detected in monitored sources: {parts}.",
+    "formal_none": "{names}: none identified in monitored records.",
     "payment": ("{p} coverage or payment change", "{p} coverage or payment changes"),
     "regulatory": ("{r} formal regulatory decision", "{r} formal regulatory decisions"),
     "hta": ("{h} formal HTA recommendation", "{h} formal HTA recommendations"),
@@ -5234,6 +5416,12 @@ KEY_POINT_CLUSTER_MIN = 3
 KEY_POINT_TYPICAL_MIN, KEY_POINT_TYPICAL_WINDOW = 7, 28   # "typical" needs 7+ earlier builds with an events total
 _CLUSTER_KIND = {"proposed_decision": "consultation", "formal_regulatory_decision": "decision",
                  "formal_hta_recommendation": "recommendation", "coverage_or_payment_change": "coverage or payment change"}
+
+
+def _and_list(xs):
+    """'a', 'a and b', 'a, b and c'."""
+    xs = list(xs)
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
 
 def _pl(n, pair):
@@ -5273,8 +5461,14 @@ def key_points(items, o, history=None):
     mc = o.get("materiality_events") or o.get("materiality") or {}      # developments, as the key-figure strip
     p, r, h = (mc.get("coverage_or_payment_change", 0), mc.get("formal_regulatory_decision", 0),
                mc.get("formal_hta_recommendation", 0))
-    parts = [_pl(p, T["payment"]).format(p=p), _pl(r, T["regulatory"]).format(r=r), _pl(h, T["hta"]).format(h=h)]
-    out.append(T["formal"].format(parts=", ".join(parts[:2]) + " and " + parts[2]))
+    parts = [(p, _pl(p, T["payment"]).format(p=p), "coverage or payment changes"),
+             (r, _pl(r, T["regulatory"]).format(r=r), "formal regulatory decisions"),
+             (h, _pl(h, T["hta"]).format(h=h), "formal HTA recommendations")]
+    found, none = [t for v, t, _n in parts if v], [nm for v, _t, nm in parts if not v]
+    line = T["formal"].format(parts=_and_list(found)) if found else ""
+    if none:                                       # 2026-12-17: a zero reads "none identified in monitored records"
+        line = (line + " " if line else "") + T["formal_none"].format(names=_cap1(_and_list(none)))
+    out.append(line)
     reg = [i for i in items if i.get("layer") == "regulation"]
     groups = {}
     for i in reg:
@@ -5300,7 +5494,7 @@ def of_note(items, o, history=None):
 
 
 # 2026-12-16: the Briefing's key-figure strip (counts only), above the Key points
-KEY_FIGURES = (("developments", "developments"), ("clinical", "clinical studies"),
+KEY_FIGURES = (("developments", "developments"), ("clinical", "clinical evidence developments"),
                ("coverage_or_payment_change", "coverage or payment changes detected"),
                ("formal_regulatory_decision", "regulatory decisions detected"),
                ("formal_hta_recommendation", "HTA recommendations detected"))
@@ -5319,8 +5513,7 @@ def key_figures(items, o):
             v, m = e, n
         elif k == "clinical":
             v = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
-            d = dict(clinical_design_breakdown(items)).get(DESIGN_NOT_STATED, 0)
-            out.append((k, lbl, v, f"{d} with design not identified (title/metadata)"))
+            out.append((k, lbl, v, design_not_identified_text(items, v)))
             continue
         else:
             v, m = me.get(k, 0), mc.get(k, 0)
@@ -5328,12 +5521,22 @@ def key_figures(items, o):
     return out
 
 
+# 2026-12-17: a key figure whose count is zero reads "<name>: none identified in monitored records"
+KEY_FIGURE_NAME = {"clinical": "Clinical evidence developments",
+                   "coverage_or_payment_change": "Coverage or payment changes",
+                   "formal_regulatory_decision": "Regulatory decisions",
+                   "formal_hta_recommendation": "HTA recommendations"}
+
+
 def key_figures_html(items, o):
-    cells = "".join(
-        f'<li class="kf-c" data-kf="{k}"><span class="kf-v">{v}</span> <span class="kf-l">'
-        + (dterm(lbl) if k == "developments" else html.escape(lbl)) + '</span>'
-        + (f'{VH_SEP}<span class="kf-s">{html.escape(sm)}</span>' if sm else "") + '</li>'
-        for k, lbl, v, sm in key_figures(items, o))
+    def _cell(k, lbl, v, sm):
+        if not v and k in KEY_FIGURE_NAME:
+            return (f'<li class="kf-c" data-kf="{k}" data-v="0"><span class="kf-l">'
+                    f'{html.escape(KEY_FIGURE_NAME[k])}:</span> <span class="kf-z">{NONE_IDENTIFIED}</span></li>')
+        return (f'<li class="kf-c" data-kf="{k}" data-v="{v}"><span class="kf-v">{v}</span> <span class="kf-l">'
+                + (dterm(lbl) if k == "developments" else html.escape(lbl)) + '</span>'
+                + (f'{VH_SEP}<span class="kf-s">{html.escape(sm)}</span>' if sm else "") + '</li>')
+    cells = "".join(_cell(*x) for x in key_figures(items, o))
     return f'<ul class="kf" aria-label="Key figures">{cells}</ul>'
 
 
@@ -5376,7 +5579,9 @@ def coverage_official_count(summary, cat):
                 if r.get("sources") and r["key"] != "global" and r.get(cat) in _COV_OFFICIAL_DEPTH})
 
 
-BUILD_STATUS = "Build validated \u00b7 {failed} failed \u00b7 {fallback} fallback \u00b7 {sources} sources"
+# 2026-12-17: the build status is two statuses. "Publication checks: passed" (a published build passed every check that
+# withholds a build); "Source retrieval: complete", or "partial (N of M failed)" when a source failed retrieval.
+PUBLICATION_CHECKS = "Publication checks: passed"
 
 
 def build_status_counts(health):
@@ -5384,6 +5589,24 @@ def build_status_counts(health):
     h = health or {}
     return {"failed": len(h.get("failed", []) or []), "fallback": len(h.get("fallback", []) or []),
             "sources": h.get("expected") or 0}
+
+
+def source_retrieval_status(health):
+    """'Source retrieval: complete' or 'Source retrieval: partial (N of M failed)' (2026-12-17)."""
+    c = build_status_counts(health)
+    if not c["failed"]:
+        return "Source retrieval: complete"
+    return f"Source retrieval: partial ({c['failed']} of {c['sources']} failed)"
+
+
+def build_status_line(health):
+    """The build's two statuses, as every page states them (2026-12-17)."""
+    return f"{PUBLICATION_CHECKS} \u00b7 {source_retrieval_status(health)}"
+
+
+def failed_retrieval_text(n):
+    """'1 source failed retrieval' / '8 sources failed retrieval' (2026-12-17)."""
+    return f"{n} source failed retrieval" if n == 1 else f"{n} sources failed retrieval"
 
 
 def figure_html(title, body, note="", sub="", fid="", num=None):
@@ -5451,6 +5674,8 @@ def _domain_bar_rows(dims, vals, it, peak, extra):
     return out
 
 
+# 2026-12-17 (2026-12-17): a zero count reads as none identified in the records the monitor reads, never as absence
+NONE_IDENTIFIED = "none identified in monitored records"
 DESIGN_SHADES = ("var(--ds-0)", "var(--ds-1)", "var(--ds-2)", "var(--ds-3)", "var(--ds-4)")
 
 
@@ -5678,7 +5903,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
 
     def geo_rows(rows, items_of):
         if not rows:
-            return '<div class="psub" style="margin-bottom:2px">0 detected in monitored sources</div>'
+            return f'<div class="psub" style="margin-bottom:2px">{_cap1(NONE_IDENTIFIED)}</div>'
         peak = rows[0][1] or 1
         return "".join(
             f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
@@ -5693,19 +5918,20 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                      f'{geo_rows(_by_events(o.get("countries", []), o.get("country_events")), dict(o.get("countries", [])))}',
         note="Developments detected in monitored sources (items in small text where they differ), not the level "
              "of AI development or adoption.") + '</div>')
-    regulators_panel = bar_panel("Regulators", "", _ev_rows("regulator"), "0 regulator events detected in monitored sources.",
-                                 items_of=dict(bodies.get("regulator", [])), note=BODY_PANEL_NOTE)
-    hta_panel = bar_panel("HTA bodies", "", _ev_rows("hta"), "0 HTA body events detected in monitored sources.",
+    regulators_panel = bar_panel("Regulators", "", _ev_rows("regulator"), "Regulator events: " + NONE_IDENTIFIED + ".",
+                                 items_of=dict(bodies.get("regulator", [])),
+                                 note=BODY_PANEL_NOTE + " " + regulatory_role_html(items))
+    hta_panel = bar_panel("HTA bodies", "", _ev_rows("hta"), "HTA body events: " + NONE_IDENTIFIED + ".",
                           items_of=dict(bodies.get("hta", [])), note=BODY_PANEL_NOTE)
     payers_panel = bar_panel("Payers &amp; health systems", "", _ev_rows("payer"),
-                             "0 payer or health-system events detected in monitored sources.",
+                             "Payer and health-system events: " + NONE_IDENTIFIED + ".",
                              items_of=dict(bodies.get("payer", [])), note=BODY_PANEL_NOTE)
     clinfocus = bar_panel("Clinical areas", "", _by_events(o.get("focus", []), o.get("focus_events")),
-                          "0 items matched a specialty.", items_of=dict(o.get("focus", [])),
+                          "Clinical areas: " + NONE_IDENTIFIED + ".", items_of=dict(o.get("focus", [])),
                           note="Developments by specialty matched in titles and metadata (items in small text where "
                                "they differ); one can match more than one.")
     pathway = bar_panel("Coverage &amp; payment pathways", "", _by_events(o.get("pathways", []), o.get("pathway_events")),
-                        "0 items matched a pathway.", items_of=dict(o.get("pathways", [])),
+                        "Coverage and payment pathways: " + NONE_IDENTIFIED + ".", items_of=dict(o.get("pathways", [])),
                         note="Developments by coverage or payment pathway matched in titles and metadata (items in "
                              "small text where they differ).")
 
@@ -5851,28 +6077,42 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     # A2 study design (+ the economic-endpoint line and the reconciliation with A1)
     _dsg = clinical_design_breakdown(items)
     _dsum = sum(n for _l, n in _dsg)
+    _rsg = clinical_record_status_breakdown(items)                   # 2.78
+    _rsum = sum(n for _l, n in _rsg)
     _clin = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
-    if _dsg:
-        _dt = _dsum or 1
+
+    def _stack(rows, what):
+        _dt = sum(n for _l, n in rows) or 1
         _seg = "".join(f'<span style="width:{n / _dt * 100:.2f}%;background:{design_colour(l, k)}" '
-                       f'title="{html.escape(l)}: {n}"></span>' for k, (l, n) in enumerate(_dsg))
+                       f'title="{html.escape(l)}: {n}"></span>' for k, (l, n) in enumerate(rows))
         _leg = VH_SEP.join(f'<span class="dsg-c"><i style="background:{design_colour(l, k)}"></i>'
                            f'<span class="dsg-l">{html.escape(l)}</span><span class="vh">: </span>'
-                           f'<span class="dsg-n">{n}</span></span>' for k, (l, n) in enumerate(_dsg))
-        _dbody = (f'<div class="dstack" role="img" aria-label="Clinical evidence events by study design">{_seg}</div>'
-                  f'<div class="dsg">{_leg}</div>')
+                           f'<span class="dsg-n">{n}</span></span>' for k, (l, n) in enumerate(rows))
+        return (f'<div class="dstack" role="img" aria-label="Clinical evidence events by {what}">{_seg}</div>'
+                f'<div class="dsg">{_leg}</div>')
+    if _dsg:
+        _dni = design_not_identified_by_status(items)
+        _dbody = ('<div class="subh">Study design (where identified)</div>' + _stack(_dsg, "study design")
+                  + (f'<p class="dni" data-total="{sum(n for _r, n in _dni)}" '
+                     + " ".join(f'data-{r.replace(" ", "-")}="{n}"' for r, n in _dni) + '>'
+                     + html.escape(_cap1(design_not_identified_text(items, _clin))) + '</p>' if _dni else "")
+                  + '<div class="subh">Record status</div>' + _stack(_rsg, "record status"))
     else:
-        _dbody = '<p class="psub">0 clinical evidence developments in this build.</p>'
-    _econ = (f'<p class="econ"><b>Economic-endpoint trials:</b> {len(o["econ"])} of {len(o["trials"])} '
-             'registered AI trials in this build. A registered endpoint is not a published economic '
-             'evaluation.</p>')
+        _dbody = '<p class="psub">Clinical evidence developments: ' + NONE_IDENTIFIED + '.</p>'
+    _econ = ((f'<p class="econ"><b>Economic-endpoint trials:</b> {len(o["econ"])} of {len(o["trials"])} '
+              'registered AI trials in this build.' if o["econ"] else
+              f'<p class="econ"><b>Economic-endpoint trials:</b> {NONE_IDENTIFIED} ({len(o["trials"])} registered AI '
+              'trials in this build).') + ' A registered endpoint is not a published economic evaluation.</p>')
     a2 = ('<div class="panel">' + figure_html(
-        "Clinical evidence by study design", _dbody + _econ,
+        "Clinical evidence by study design and record status", _dbody + _econ,
         sub=f"{_dsum} clinical evidence events",
         note=html.escape(DESIGN_CAPTION_SHORT) + (f' {html.escape(DESIGN_NOT_STATED_NOTE)}'
                                                 if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else "")
+        + f' {html.escape(RECORD_STATUS_NOTE)}'
         + f' <span class="recon" data-covered="{_dsum}" data-total="{_clin}">'
-          f'{html.escape(design_reconciliation(_dsum, _clin))}</span>') + '</div>')
+          f'{html.escape(design_reconciliation(_dsum, _clin))}</span>'
+        + (f' <span class="rrecon" data-covered="{_rsum}" data-total="{_clin}">'
+           f'{html.escape(record_status_reconciliation(_rsum, _clin))}</span>' if _dsg else "")) + '</div>')
     # A3 clinical areas; A4 regulators; A5 HTA bodies
     a3 = clinfocus
     a4, a5 = regulators_panel, hta_panel
@@ -5902,8 +6142,12 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         k = i.get("etype") or classify_evidence(i)[0]
         k = k if k in PAYMENT_ETYPES else "Coverage or payment (unspecified)"
         _cpk.setdefault(k, set()).add(i.get("cluster_id") or ("ev-" + str(i.get("id", ""))))
+    _kinds = [(k, len(_cpk.get(k, ()))) for k in PAYMENT_ETYPES]
+    _kz = [k for k, n in _kinds if not n]
     a6_table += ('<p class="a6-split"><b>Coverage or payment, by kind:</b> '
-                 + _DOT.join(f'{html.escape(k)}: {len(_cpk.get(k, ()))}' for k in PAYMENT_ETYPES) + '</p>')
+                 + _DOT.join(f'{html.escape(k)}: {n}' for k, n in _kinds if n)
+                 + (". " if _kz and len(_kz) < len(_kinds) else "")
+                 + (f'{_cap1(NONE_IDENTIFIED)}: {html.escape(", ".join(_kz))}.' if _kz else "") + '</p>')
     _cp_docs = doc_development_note(_cp)
     a6 = figure_html("Activity, formal decisions and source coverage", a6_table,
                      sub="Activity: developments by domain \u00b7 Formal decisions: regulatory decisions, HTA "
@@ -5916,7 +6160,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     # A7 payers, health systems and pathways; A8 regions and top countries
     def _rows(rows, items_of, dec=False):
         if not rows:
-            return '<div class="psub">0 detected in monitored sources</div>'
+            return f'<div class="psub">{_cap1(NONE_IDENTIFIED)}</div>'
         peak = max(n for _l, n in rows[:6]) or 1
         return "".join(
             f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
@@ -5954,7 +6198,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
              "of AI development or adoption. Not specified: no country or region in the item's own content; "
              "it is never inferred from the publisher's location.") + '</div>')
     a9 = a9_html(history, o, built_at)
-    _status = (f'<p class="bline">{html.escape(ANALYSIS_STATUS.format(**build_status_counts(health)))} \u2014 '
+    _status = (f'<p class="bline">{html.escape(build_status_line(health))} \u2014 '
                '<a href="methods.html#validation">see Methods</a></p>') if health else ""
     analysis = (
         _asec("overview", f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current '
@@ -6322,6 +6566,7 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .kf-c{padding:12px 12px 12px 0;border-right:1px solid var(--line);margin-right:12px}
 .kf-c:last-child{border-right:0;margin-right:0}
 .kf-v{display:block;font:600 30px/1.1 var(--serif);color:var(--ink);font-variant-numeric:lining-nums tabular-nums}
+.kf-z{display:block;margin-top:4px;font:500 14px/1.35 var(--sans);color:var(--ink-2)}
 .kf-l{display:block;font-size:13.5px;line-height:1.35;color:var(--ink-2);margin-top:4px}
 .kf-s{display:block;font-size:12.5px;color:var(--mute)}
 .kf-m{font-size:11px;line-height:0}
@@ -6430,6 +6675,7 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .dstack{display:flex;height:20px;background:var(--bar-bg);margin:8px 0 8px}
 .dstack span{display:block;height:20px;border-right:2px solid var(--bg)}
 .dsg{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 0}
+.dni{margin:6px 0 2px;font-size:13px;color:var(--mute)}
 .dsg-c{display:inline-flex;gap:6px;align-items:baseline;font-size:14px}
 .dsg-c i{display:inline-block;width:10px;height:10px}
 .dsg-n{font-weight:600}
@@ -6937,6 +7183,7 @@ function render(){
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
         ${i.design?`<span class="mat" title="Study design (from title and metadata): ${esc(i.design)}">${esc(i.design)}</span>`:''}
+        ${RS_CARD[i.record_status]?`<span class="mat rst" title="Record status (rule-based): ${esc(RS_CARD[i.record_status])}">${esc(RS_CARD[i.record_status])}</span>`:''}
         ${i.heor_subtype?`<span class="mat hsub" title="HEOR and HTA subtype (rule-based): ${esc(i.heor_subtype)}">${esc(i.heor_subtype)}</span>`:''}
         ${i.modality?`<span class="mod">${esc(i.modality)}</span>`:''}
         ${i.relevance&&i.relevance!=='Direct clinical'?`<span class="rel">${esc(i.relevance)}</span>`:''}</div>
@@ -6975,6 +7222,9 @@ const qi=$('#q'); if(qi) qi.oninput=()=>{ F.q=qi.value.trim(); syncUrl(); render
 }catch(e){} })();
 syncControls(); render(); renderFollowState();
 """
+# 2.78: the record statuses a card shows, with their labels (from RECORD_STATUS_CARD / RECORD_STATUS_LABEL)
+JS = ("const RS_CARD=" + json.dumps({r: RECORD_STATUS_LABEL[r] for r in RECORD_STATUS_CARD}, separators=(",", ":"))
+      + ";" + JS)
 
 LAYER_LABEL = {"research": "AI research & models", "clinical": "Clinical evidence & trials",
                "heor": "HEOR, HTA & value assessment", "regulation": "Regulatory, safety & authorisation",
@@ -7110,8 +7360,10 @@ def _topic_row(t, count, events=None):
     zero = " tpc-zero" if count == 0 else ""
     return (f'<div class="tpc{zero}">'
             f'<button class="tpc-star" data-follow="{slug}" aria-label="Save {html.escape(t["label"])} in this browser">☆</button>'
-            f'<span class="tpc-l" role="button" tabindex="0" data-topic="{slug}">{html.escape(t["label"])} '
-            f'<span class="tpc-n">{units_html(events, count, "ni")}</span></span>{VH_SEP}'
+            f'<span class="tpc-l" role="button" tabindex="0" data-topic="{slug}">{html.escape(t["label"])}'
+            + (f': <span class="tpc-n">{NONE_IDENTIFIED}</span>' if count == 0
+               else f' <span class="tpc-n">{units_html(events, count, "ni")}</span>')
+            + f'</span>{VH_SEP}'
             f'<a class="tpc-rss" href="feed-{slug}.xml" title="RSS feed" aria-label="RSS feed: {html.escape(t["label"])}" '
             f'target="_blank" rel="noopener">RSS</a>'
             f'</div>')
@@ -7418,6 +7670,23 @@ def source_coverage(cfg, health=None, history=None, built_iso=""):
     return rows, summary
 
 
+# 2026-12-17: the coverage table in three groups. A row that names bodies ("United States \u2014 FDA") is an
+# institutional group; the global / multilateral row is its own group; every other row is a jurisdiction or a regional
+# group of jurisdictions.
+COV_GROUPS = (("institutional", "Institutional groups: named bodies within one jurisdiction"),
+              ("jurisdiction", "Jurisdictions and regional groups"),
+              ("global", "Global and multilateral groups"))
+COV_ROW_TOTAL_NOTE = ("A source can serve several jurisdictions or groups (a news search or a multilateral feed, for "
+                      "example), so the Sources column adds up to {total}, more than the {unique} unique sources.")
+
+
+def coverage_group(s):
+    """'institutional', 'jurisdiction' or 'global' for a coverage summary row (2026-12-17)."""
+    if s.get("key") == "global":
+        return "global"
+    return "institutional" if " \u2014 " in s.get("jurisdiction", "") else "jurisdiction"
+
+
 def coverage_jurisdiction_count(summary):
     """Jurisdictions (or regional groups) with at least one source, counting the US and UK sub-rows once and
     leaving out the global / multilateral row. This is the N in "across N jurisdictions"."""
@@ -7533,10 +7802,18 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
     rows, summary = source_coverage(cfg, health, history, built_iso)
     esc = html.escape
     depth_cls = {"database": "d3", "official feed": "d2", "feed only": "d2", "news search only": "d1", "not monitored": "d0", "n/a": "na"}
+    def _row(s):
+        return (f'<tr><th scope="row">{esc(s["jurisdiction"])}</th>'
+                + "".join(f'<td class="{depth_cls[s[c]]}">{esc(s[c])}</td>' for c, _ in COV_CATS)
+                + f'<td>{s["sources"]}</td><td class="gap">{esc(s["not_monitored"])}</td></tr>')
+    _ncol = len(COV_CATS) + 3
     srows = "".join(
-        f'<tr><th scope="row">{esc(s["jurisdiction"])}</th>'
-        + "".join(f'<td class="{depth_cls[s[c]]}">{esc(s[c])}</td>' for c, _ in COV_CATS)
-        + f'<td>{s["sources"]}</td><td class="gap">{esc(s["not_monitored"])}</td></tr>' for s in summary)
+        f'<tbody><tr class="covg"><th scope="colgroup" colspan="{_ncol}">{esc(glabel)}</th></tr>'
+        + "".join(_row(s) for s in summary if coverage_group(s) == g) + '</tbody>'
+        for g, glabel in COV_GROUPS if any(coverage_group(s) == g for s in summary))
+    _row_total = sum(s["sources"] for s in summary)
+    _multi = (f'<p class="abt" id="row-totals">{esc(COV_ROW_TOTAL_NOTE.format(total=_row_total, unique=len(rows)))}</p>'
+              if _row_total > len(rows) else "")
     limits = "".join(f"<li><b>{esc(k)}:</b> {esc(v)}</li>" for k, v in COVERAGE_LIMITS)
     n_jur = coverage_jurisdiction_count(summary)
     page = f"""<!DOCTYPE html>
@@ -7555,6 +7832,7 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 .cov .d3{{color:var(--ink);font-weight:600}} .cov .d2{{color:var(--ink-2)}} .cov .d1{{color:var(--mute)}} .cov .d0{{color:var(--faint)}}
 .cov .na{{color:var(--faint);font-style:italic}}
 .cov .gap{{color:var(--mute)}}
+.cov tr.covg th{{background:var(--bg-soft);color:var(--ink-2);font-weight:600;padding-top:9px}}
 h1{{font:600 28px/1.2 var(--serif);margin:0 0 8px}}
 .covwrap{{max-width:1180px}}
 </style>
@@ -7568,9 +7846,10 @@ the body's own. <b>news search only</b>: it finds items through a
 news search. <b>not monitored</b>: no source covers it, a real gap.
 <b>n/a</b>: the body in that row makes no decision of that kind (for example, CMS does not authorise devices).
 Representative examples are shown; the full source list and query strings are maintained privately.</div>
-<div class="sec">By jurisdiction</div>
-<div class="covscroll" role="region" aria-label="Coverage by jurisdiction (scrolls sideways on narrow screens)" tabindex="0"><table class="cov"><thead><tr><th>Jurisdiction</th>{"".join(f"<th>{esc(l)}</th>" for _, l in COV_CATS)}<th>Sources</th><th>Notably not monitored</th></tr></thead>
-<tbody>{srows}</tbody></table></div>
+<div class="sec">By jurisdiction and group</div>
+{_multi}
+<div class="covscroll" role="region" aria-label="Coverage by jurisdiction and group (scrolls sideways on narrow screens)" tabindex="0"><table class="cov"><thead><tr><th>Jurisdiction or group</th>{"".join(f"<th>{esc(l)}</th>" for _, l in COV_CATS)}<th>Sources</th><th>Notably not monitored</th></tr></thead>
+{srows}</table></div>
 <div class="sec">Limits</div>
 <ul class="principles">{limits}</ul>
 </div></body></html>"""
@@ -7602,7 +7881,9 @@ def write_export(items, built_iso=None):
             # 2026-12-17: provenance, appended last. cluster_lead replaces is_primary (kept this release, deprecated)
             "cluster_lead", "source_role", "link_status",
             # 2.76: the official instrument a provision belongs to (title, document id), else empty
-            "parent_doc", "parent_doc_id", "study_design", "design_source", "design_tags", "heor_subtype"]
+            "parent_doc", "parent_doc_id", "study_design", "design_source", "design_tags", "heor_subtype",
+            # 2.78: what kind of record the item is (appended last)
+            "record_status"]
     _bid, _gen = build_identity(built_iso)
 
     def row_of(i):
@@ -7651,6 +7932,7 @@ def write_export(items, built_iso=None):
             "design_source": _sd_of(i)[2] if _sd_of(i)[0] not in (None, STUDY_DESIGN_NA) else "",
             "design_tags": ";".join(_sd_of(i)[1]),
             "heor_subtype": i["heor_subtype"] if "heor_subtype" in i else heor_subtype(i),
+            "record_status": i.get("record_status") or record_status(i),
         }
 
     rows = [row_of(i) for i in items]
@@ -7901,6 +8183,21 @@ def accuracy_taxonomy_note(st=None):
             + ("" if st["taxonomy"] == TAXONOMY_VERSION else "; re-measurement pending"))
 
 
+def accuracy_plain_line(st=None):
+    """Methods -> Validation, in plain terms: what the accuracy figure measures and what it does not (2026-12-17)."""
+    st = fresh_accuracy_stats() if st is None else st
+    if not st:
+        return ("Classification accuracy: not yet measured in a human-reviewed sample. Nor is how completely "
+                "decisions are detected.")
+    tax = st.get("taxonomy")
+    # the interval and the measured-on taxonomy travel with the percentage wherever it is quoted (validator T01)
+    out = (f"Classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%"
+           + (f"; measured on taxonomy {tax}" if tax else "") + f") in a human-reviewed sample of {st['n']} items")
+    if tax and tax != TAXONOMY_VERSION:
+        out += f"; the current taxonomy ({TAXONOMY_VERSION}) has not yet been re-measured"
+    return out + ". This does not measure how completely decisions are detected."
+
+
 def month_year(iso):
     """'2026-09-14' -> 'September 2026'."""
     import calendar
@@ -8000,6 +8297,22 @@ def fresh_accuracy(templates=None, rolling=None):
     return (m.group(1), m.group(2)) if m else None
 
 
+# 2026-12-17: what withholds a build (the checks behind "Publication checks: passed"), and what does not. Each clause is a
+# guard in this file or in the daily workflow: the regression tests (workflow), qa_gate, the FAIL_ON_DEGRADE source
+# guards, the output guard. The validator (validate_build.py) runs on every build and alerts; it does not withhold.
+PUBLICATION_CHECKS_HTML = (
+    "<b>Publication checks.</b> A build is withheld, and the previous published build stays live, when any of these "
+    "fails: the regression tests of the classification and ranking rules; the item checks (no valid item, or more than "
+    "25% of items without a title, a source, a domain or a link); source health (more than 20% of daily sources "
+    "returning nothing, or more than 30% of all sources failing retrieval); or the output checks (the pages and the "
+    "RSS feed must be complete and well-formed). A published build therefore reads \u201cPublication checks: "
+    "passed\u201d. The validator (counts, links, featured slots and page consistency) runs on every build and its "
+    "result is published in validation.json; a validator error alerts the maintainer and does not withhold the build. "
+    "<b>Failed sources.</b> A source that fails retrieval does not withhold the build unless more than 30% of sources "
+    "fail: the build is published with \u201cSource retrieval: partial (N of M failed)\u201d, and the domains the "
+    "failed sources feed are listed under Build health.")
+
+
 def footer_reliability(health=None):
     """The footer's Reliability line (every page): accuracy with its interval, decision identification, coverage and
     the build status."""
@@ -8009,7 +8322,7 @@ def footer_reliability(health=None):
              else "classification accuracy: not yet measured",
              f"decision identification: {materiality_ci_text() or 'not yet measured'}", "coverage: exploratory"]
     if health:
-        parts.append(f"build validated, {build_status_counts(health)['failed']} failed")
+        parts.append(build_status_line(health))
     return parts
 
 
@@ -8152,7 +8465,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} daily sources updated"
     # 2026-12-09: counts only; source names stay in the private build history
     failure_line = failure_breakdown_line((health or {}).get("failed_kinds"), sh["failed"])
-    status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
+    status_full = (f"{status_short} · {failed_retrieval_text(sh['failed'])} · {sh['fallback']} served from fallback · "
                    f"{undated} undated this run"
                    + (f" · {build_status_counts(health)['sources']} sources" if health else "")
                    + f". {failure_line}"
@@ -8165,7 +8478,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         f'<div class="bh-l">daily sources updated</div></div>'
         f'<div class="bh-m"><div class="bh-v">{sh["weekly_monthly_search"]}</div><div class="bh-l">weekly, monthly '
         f'&amp; news-search sources (quiet is normal) · {sh["weekly_monthly_search_updated"]} updated</div></div>'
-        f'<div class="bh-m"><div class="bh-v">{sh["failed"]}</div><div class="bh-l">failed</div></div>'
+        f'<div class="bh-m"><div class="bh-v">{sh["failed"]}</div><div class="bh-l">'
+        f'{"source" if sh["failed"] == 1 else "sources"} failed retrieval</div></div>'
         f'<div class="bh-m"><div class="bh-v">{sh["fallback"]}</div><div class="bh-l">served from fallback</div></div>'
         f'<div class="bh-m"><div class="bh-v">{undated}</div><div class="bh-l">undated \u00b7 shown as \u201cdate unknown\u201d</div></div>'
         f'<div class="bh-m"><div class="bh-v" style="font-size:15px">{built}</div><div class="bh-l">last built</div></div>'
@@ -8175,11 +8489,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         'not a failure. Failed sources returned an error this '
         'build; a fallback source was read from its backup endpoint.</p></figure>')
     _m2_html = source_status_html((health or {})["source_status"]) if (health or {}).get("source_status") else ""
-    _safeguards = (
-        '<p class="abt"><b>Publication safeguards.</b> Every build must pass automated '
-        'data-quality and source-coverage checks — required fields and a primary-source link on every item, '
-        'sane dates, and minimum source coverage. A build that fails these thresholds is withheld and the '
-        'previous validated build stays live, so only checked builds are published.</p>')
+    _safeguards = f'<p class="abt" id="publication-checks">{PUBLICATION_CHECKS_HTML}</p>'
 
     # attach a transparent importance score + reasons + jurisdiction, so the feed can
     # sort by importance/geography and show each item WHY it ranks where it does
@@ -8194,6 +8504,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["modality"] = ai_modality(i)
         i["maturity"], i["maturity_lab"] = evidence_maturity(i)
         i["study_design"], i["design_tags"], i["design_source"] = study_design(i)     # 2.77
+        i["record_status"] = record_status(i)                                         # 2.78
         i["decision_type"], i["payer_type"] = access_facets(i)   # market-access normalisation
         i["materiality"] = materiality(i)                         # 2.63: derived from the fields above
         i["heor_subtype"] = heor_subtype(i)                        # 2.77
@@ -8330,15 +8641,12 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
               ("Group", "Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one; reports of one development are grouped and counted once."),
               ("Classify", "Assign an evidence stage, what each item reports (materiality) and its facets using transparent rules."),
               ("Rank", "Prioritise by explicit signals \u2014 authorisations, economic-endpoint trials, major-regulator actions, recency."),
-              ("Validate", "Every build must pass automated data-quality and source-coverage checks before it is published; a build that fails is withheld and the previous validated build stays live. Rebuilt automatically every morning as a static site."))
+              ("Validate", "Every build must pass the publication checks before it is published; a build that fails is withheld and the previous published build stays live. Rebuilt automatically every morning as a static site."))
     _m_sources = ('<h3 class="m-h">How it works</h3><ol class="steps5">'
                   + "".join(f'<li><b>{html.escape(t)}.</b> {html.escape(d)}</li>' for t, d in _steps) + '</ol>'
                   + f"""<h3 class="m-h">What we monitor</h3>
   <p class="abt">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
-  <details class="faqi"><summary>Regulators &amp; device authorisations</summary>FDA (openFDA), EMA, MHRA, US Federal Register, PMDA, NMPA, Health Canada, Swissmedic, TGA, MFDS, SFDA, ANVISA, COFEPRIS</details>
-  <details class="faqi"><summary>HTA bodies &amp; payers</summary>NICE, CMS, IQWiG, G-BA, HAS, CADTH, PBAC, MSAC, HIRA, AIFA, TLV, Zorginstituut, HITAP, ACE, CONITEC</details>
-  <details class="faqi"><summary>Trials, evidence &amp; journals</summary>ClinicalTrials.gov, EU CTR (EudraCT), PubMed (E-utilities), NEJM AI, Lancet Digital Health, Nature Medicine, JAMIA, medRxiv, Value in Health, PharmacoEconomics</details>
-  <details class="faqi"><summary>Research &amp; industry</summary>arXiv (cs.AI / cs.LG / cs.CL), lab &amp; standards blogs; STAT, Endpoints, Fierce, MedTech Dive, MassDevice</details>
+  {methods_source_groups_html()}
 <h3 class="m-h">Coverage and cadence</h3>
   <p class="abt">{ROLES_NOTE}</p>
   <p class="abt"><b>Coverage philosophy.</b> {W4_COVERAGE} The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</p>
@@ -8360,7 +8668,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                   f'<p class="abt" id="featured-rule"><b>Featured items.</b> {html.escape(FEATURED_RULE_LINE)}</p>'
                   f'<details class="faqi"><summary>Full ranking rules</summary>{RANKING_RULES_HTML}</details>')
     _audit = audit_line()
-    _m_validation = (_safeguards
+    _m_validation = (f'<p class="abt" id="accuracy-plain">{html.escape(accuracy_plain_line())}</p>' + _safeguards
                      + '<h3 class="m-h" id="accuracy-figure">About the accuracy figure</h3>' + accuracy_facts_html()
                      + f'<p class="abt" id="cluster-validation"><b>Grouping.</b> '
                        f'{html.escape(cluster_validation_line(load_cluster_validation()))}</p>'
@@ -8780,11 +9088,11 @@ _FAILED_DOMAIN_NAME = {"research": "research", "clinical": "clinical evidence", 
 
 
 def failure_breakdown_line(kinds, n=0):
-    """'3 failed, all clinical-evidence feeds or pages; clinical evidence may be under-counted.' (one category) or
-    '3 failed: 1 regulatory feed, 2 market-access news searches; regulation and market access may be under-counted.'
+    """'3 sources failed retrieval, all clinical-evidence feeds or pages; clinical evidence may be under-counted.'
+    (one category) or '3 sources failed retrieval: 1 regulatory feed, 2 market-access news searches; regulation and market access may be under-counted.'
     Categories only, never names. Without categories, the count alone."""
     if not kinds:
-        return f"{n} failed." if n else "No source failed this build."
+        return f"{failed_retrieval_text(n)}." if n else "No source failed retrieval this build."
     groups = {}
     for t, lay in kinds:
         groups[(lay, t)] = groups.get((lay, t), 0) + 1
@@ -8797,9 +9105,9 @@ def failure_breakdown_line(kinds, n=0):
         if name and name not in doms:
             doms.append(name)
     if len(parts) == 1 and parts[0][0] > 1:
-        out = f"{len(kinds)} failed, all {parts[0][1]}"
+        out = f"{failed_retrieval_text(len(kinds))}, all {parts[0][1]}"
     else:
-        out = f"{len(kinds)} failed: " + ", ".join(f"{c} {w}" for c, w in parts)
+        out = f"{failed_retrieval_text(len(kinds))}: " + ", ".join(f"{c} {w}" for c, w in parts)
     if doms:
         names = doms[0] if len(doms) == 1 else ", ".join(doms[:-1]) + " and " + doms[-1]
         out += f"; {names} may be under-counted"
