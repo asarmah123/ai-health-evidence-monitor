@@ -988,8 +988,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         if kp:
             kpt = _html.unescape(kp.group(0))
             for pat, expect, what in ((r"(\d+) developments? (?:was|were) detected", _ev_all, "developments"),
-                                      (r"(\d+) (?:was a clinical study|were clinical studies)", _events("clinical"),
-                                       "clinical studies")):
+                                      (r"(\d+) (?:was a clinical evidence development|were clinical evidence "
+                                       r"developments)", _events("clinical"), "clinical evidence developments")):
                 m = re.search(pat, kpt)
                 if m and int(m.group(1)) != expect:
                     R.err("Render", "R05_key_point", f"Key point '{what}' ≠ recomputed",
@@ -1004,12 +1004,19 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         _kf_expect = {"developments": _ev_all, "clinical": _events("clinical"),
                       **{k: len(_mat.get(k, ())) for k in B.FORMAL_DECISIONS}} if hasattr(B, "KEY_FIGURES") else {}
         for k, expect in _kf_expect.items():
-            m = re.search(r'data-kf="' + k + r'"[^>]*><span class="kf-v">(\d+)</span>', home)
+            # 2026-12-17: each cell states its count (data-v); a zero cell reads "none identified in monitored records"
+            m = re.search(r'data-kf="' + k + r'" data-v="(\d+)">(.*?)</li>', home, re.S)
             if not m:
                 R.warn("Render", "R00_parse", f"could not read the key figure '{k}'")
-            elif int(m.group(1)) != expect:
+                continue
+            v, inner = int(m.group(1)), m.group(2)
+            shown = re.search(r'<span class="kf-v">(\d+)</span>', inner)
+            if v != expect:
                 R.err("Render", "R05_key_figure", f"Rendered key figure '{k}' ≠ recomputed",
-                      f"rendered={m.group(1)} vs expected={expect}")
+                      f"rendered={v} vs expected={expect}")
+            elif (int(shown.group(1)) != v) if shown else (v != 0 or getattr(B, "NONE_IDENTIFIED", "") not in inner):
+                R.err("Render", "R05_key_figure", f"Key figure '{k}' shows a different count than it states",
+                      f"data-v={v}, shown={shown.group(1) if shown else _html.unescape(re.sub('<[^>]+>', '', inner))}")
         # R07 — every domain count on every page: developments first, items in small text where they differ
         # (Evidence chips, the Briefing and Analysis domain figures), equal to the recomputed numbers
         for k in B.LAYERS:
@@ -1039,21 +1046,51 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             if cov_ > tot_:
                 R.err("Render", "R08_design_reconciliation", "A2 covers more developments than A1 counts",
                       f"{cov_} > {tot_}")
+            # 2.78: the record-status part covers every clinical evidence development (each has a record status)
+            if hasattr(B, "clinical_record_status_breakdown") and cov_:
+                mr = re.search(r'<span class="rrecon" data-covered="(\d+)" data-total="(\d+)">([^<]*)</span>', h)
+                exp_rs = sum(n_ for _l, n_ in B.clinical_record_status_breakdown(items))
+                if not mr:
+                    R.err("Render", "R08_record_status", "A2 record-status part missing", "")
+                elif (int(mr.group(1)), int(mr.group(2))) != (exp_rs, _events("clinical")) \
+                        or exp_rs != _events("clinical"):
+                    R.err("Render", "R08_record_status", "A2 record status ≠ recomputed clinical evidence events",
+                          f"rendered={mr.group(1)}/{mr.group(2)} vs {exp_rs}/{_events('clinical')}")
         elif 'id="an-evidence-generation"' in h:
             R.warn("Render", "R00_parse", "could not read the A2 reconciliation footnote")
+        # R11 — 2026-12-17: the A4 data note's source-role line equals the recomputed roles of the Regulatory items
+        if hasattr(B, "regulatory_role_counts"):
+            mrole = re.search(r'<span class="roles" data-official="(\d+)" data-secondary="(\d+)" '
+                              r'data-unconfirmed="(\d+)">([^<]*)</span>', h)
+            want_r = B.regulatory_role_counts(items)
+            if not mrole:
+                if 'id="institutional-assessment"' in h:
+                    R.err("Render", "R11_regulatory_roles", "A4 source-role line missing", "")
+            else:
+                got_r = dict(zip(("official", "secondary", "unconfirmed"), map(int, mrole.groups()[:3])))
+                n_reg = sum(1 for i in items if i.get("layer") == "regulation")
+                if got_r != want_r or sum(got_r.values()) != n_reg \
+                        or _html.unescape(mrole.group(4)) != B.REG_ROLE_LINE.format(**got_r):
+                    R.err("Render", "R11_regulatory_roles", "A4 source roles ≠ recomputed regulatory items",
+                          f"rendered={got_r} vs {want_r}; {n_reg} regulatory items")
         # R06 — the footer's Reliability line (every page) states the build's failed sources, and Build details
         # the failed, fallback and total counts, as build.json records them
         if hasattr(B, "build_status_counts") and health:
             want = B.build_status_counts(health)
-            got = re.findall(r"build validated, (\d+) failed", norm)
+            # 2026-12-17: two statuses, "Publication checks: passed · Source retrieval: complete | partial (N of M failed)"
+            got = re.findall(r"Publication checks: passed · Source retrieval: (complete|partial \((\d+) of (\d+) "
+                             r"failed\))", norm)
             if not got:
-                R.warn("Render", "R00_parse", "could not read the footer Reliability line")
-            for g in set(got):
-                if int(g) != want["failed"]:
-                    R.err("Render", "R06_status_line", "Footer Reliability line ≠ the build's failed sources",
-                          f"rendered={g} vs failed={want['failed']}")
-            for m in set(re.findall(r"· (\d+) failed · (\d+) served from fallback · \d+ undated this run"
-                                    r" · (\d+) sources", norm)):
+                R.warn("Render", "R00_parse", "could not read the build status (footer Reliability line)")
+            for full, nf, ns in set(got):
+                rf, rs = (0, want["sources"]) if full == "complete" else (int(nf), int(ns))
+                if (rf, rs) != (want["failed"], want["sources"]) or (full == "complete") != (not want["failed"]):
+                    R.err("Render", "R06_status_line", "Build status ≠ the build's failed sources",
+                          f"rendered={full!r} vs failed={want['failed']} of {want['sources']}")
+            if "build validated" in norm.lower():
+                R.err("Render", "R06_status_line", "Retired build-status wording on a page", "build validated")
+            for m in set(re.findall(r"· (\d+) sources? failed retrieval · (\d+) served from fallback · \d+ undated "
+                                    r"this run · (\d+) sources", norm)):
                 if tuple(map(int, m)) != (want["failed"], want["fallback"], want["sources"]):
                     R.err("Render", "R06_status_line", "Build details ≠ the build's source counts",
                           f"rendered={m} vs failed={want['failed']} fallback={want['fallback']} "
@@ -1521,7 +1558,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         for r_ in crows:
             bym.setdefault(r_.get("materiality"), []).append(r_)
         for k in B.FORMAL_DECISIONS:
-            m = re.search(r'<li class="kf-c" data-kf="' + k + r'"><span class="kf-v">(\d+)</span>.*?</li>',
+            m = re.search(r'<li class="kf-c" data-kf="' + k + r'" data-v="(\d+)">.*?</li>',
                           pages.get("index.html", ""), re.S)
             if not m:
                 continue
