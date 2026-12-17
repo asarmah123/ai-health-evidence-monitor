@@ -39,7 +39,7 @@ def _urls(doc):
     return {i.get("url") for i in doc.get("items", [])}
 
 
-def _gold_row(r, reviewer, today):
+def _gold_row(r, reviewer, today, taxonomy=None):
     row = {"title": r.get("title", ""), "source": r.get("source", ""), "url": r.get("url", ""),
            "declared_layer": r.get("declared_layer", ""), "gnews": bool(r.get("gnews")),
            "stratum_stage": r.get("expect_stage", ""), "stratum_source_type": r.get("expect_source_type", ""),
@@ -47,6 +47,8 @@ def _gold_row(r, reviewer, today):
            # kept so run_precision can pool the fresh-sample accuracy headline from promoted rows too
            "verdict": (r.get("verdict") or "").strip().lower(),
            "note": r.get("note", "")}
+    if r.get("taxonomy_version") or taxonomy:      # the taxonomy the reviewed labels were produced under
+        row["taxonomy_version"] = r.get("taxonomy_version") or taxonomy
     for k in EXPECT:
         row[k] = r.get(k, "")
     return row
@@ -110,10 +112,10 @@ def main():
     for r in reviewed:
         u = r.get("url")
         if u not in r_urls:
-            rolling.setdefault("items", []).append(_gold_row(r, a.reviewer, today))
+            rolling.setdefault("items", []).append(_gold_row(r, a.reviewer, today, tmpl.get("taxonomy_version")))
             r_urls.add(u); added_roll += 1
         if r.get("promote_to_frozen") and u not in f_urls:
-            frozen.setdefault("items", []).append(_gold_row(r, a.reviewer, today))
+            frozen.setdefault("items", []).append(_gold_row(r, a.reviewer, today, tmpl.get("taxonomy_version")))
             f_urls.add(u); added_frozen += 1
 
     json.dump(rolling, open(a.rolling, "w", encoding="utf-8"), indent=1, ensure_ascii=False)

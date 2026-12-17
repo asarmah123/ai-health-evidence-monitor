@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.76**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.77**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -86,6 +86,37 @@ decides nothing (2.73).
 6. **Trial registrations** (`Trial registry`) are stored with maturity label `Trial registration` (level 2, as
    before) and shown as "Trial registration, no results": their own bar in Figure A2, never under a study design.
 
+*2.77 rules.*
+
+1. **Decision type at the deciding body's own channel.** An item from the deciding body's own channel carries a real
+   decision type from what it records: an official payment provision (`Payment policy` evidence type) → `Payment
+   policy`; a coverage determination → `Coverage`; a code assignment → `Payment / coding`; a granted authorisation read
+   at a regulator's own channel (Regulatory stage) → `Authorisation`; an HTA body's own assessment report (HEOR & HTA
+   stage, source type HTA / payer) → `HTA recommendation`. Never `Unknown` when the rule family is identified. Reported
+   elsewhere, the decision type stays empty (2.76). Materiality is unchanged: `Payment policy` counts as a coverage or
+   payment change, as its evidence type already did.
+2. **Study design** (`study_design`, `design_source`, `design_tags`). Clinical evidence and Research items only;
+   every other domain exports `not applicable` and shows no design label (HEOR & HTA items show their subtype
+   instead), so "Design not identified" never appears outside those two domains. Precedence: the publication type indexed with a
+   journal article (PubMed, already in the fetched metadata) > title and metadata rules > `not_stated` ("Design not
+   identified (title/metadata)"). Values: `rct` · `prospective` · `retrospective` · `diagnostic_accuracy` ·
+   `external_validation` · `real_world` · `systematic_review` · `meta_analysis` · `economic_evaluation` · `preprint` ·
+   `trial_registration`. `design_source` is `pubtype`, `title rule` or `none`. An item fitting two designs has a primary
+   design and secondary tags (for example a meta-analysis tagged systematic review, an RCT preprint tagged rct). A
+   preprint and a trial registration are read from their provenance first. An observational publication type reads
+   prospective or retrospective when the title says so, else real-world. A protocol is prospective only when its title
+   names no design. Items that are not studies (commentary, HTA reports, value frameworks, methods papers, market
+   access, legal, guidance) have no design. Figure A2 and the Evidence "Design" filter use the study design; the stored
+   maturity level (`evidence_maturity`) and the history row keep their 2.74 values.
+3. **HEOR & HTA subtype** (`heor_subtype`, HEOR & HTA stage only): `Cost-effectiveness / cost-utility` ·
+   `Cost-consequence / budget impact` · `Resource use / RWE` · `Methodology` (including AI-assisted evidence
+   synthesis) · `HTA output` (an assessment or recommendation from the HTA body's own channel only) · `HTA-body news` ·
+   `Other / not identified`. First rule that applies: an HTA body's news (2.75) → HTA-body news; an assessment, appraisal or
+   recommendation at the HTA body's own channel → HTA output; a methods title → Methodology; then cost-effectiveness,
+   then budget impact or costs, then resource use or real-world data. A Methodology item is about methods, never
+   evidence that a product is cost-effective. Analysis shows the split under HEOR & HTA (a table); Evidence has a
+   subtype filter.
+
 ---
 
 ## 3. Evidence strength (`evidence_strength`)
@@ -103,6 +134,8 @@ How much weight the item's content carries.
 | **Healthcare relevance** (`healthcare_relevance`) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
 | **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74); `Trial registration` (2.76) (stored labels; displayed wording below) |
+| **Study design** (`study_design`, 2.77) | `rct` · `prospective` · `retrospective` · `diagnostic_accuracy` · `external_validation` · `real_world` · `systematic_review` · `meta_analysis` · `economic_evaluation` · `preprint` · `trial_registration`; `not_stated`; `not applicable` (other domains); with `design_source` (`pubtype` · `title rule` · `none`) and `design_tags` |
+| **HEOR & HTA subtype** (`heor_subtype`, 2.77) | `Cost-effectiveness / cost-utility` · `Cost-consequence / budget impact` · `Resource use / RWE` · `Methodology` · `HTA output` · `HTA-body news` · `Other / not identified` |
 | **Materiality** (`materiality`, 2.63; rule 2.64; 2.67) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `proposed_decision` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
 
 Since 2.74 a study whose title and summary name no design is stored as `Not stated` (value `not_stated`), no longer

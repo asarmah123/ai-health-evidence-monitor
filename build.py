@@ -302,7 +302,7 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       signal is such a name goes to HEOR & HTA (Market access when its title names payment, reimbursement or
 #       coverage), as news / commentary with no decision type, so it never counts as a decision. The names keep
 #       their meaning everywhere else.
-TAXONOMY_VERSION = "2.76"
+TAXONOMY_VERSION = "2.77"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -1576,7 +1576,8 @@ def classify_for_eval(raw):
         # gradeable outcome. Report a sentinel stage; other facets keep their pre-refiner values.
         return {"stage": "(excluded)", "source_type": i["stype"], "region": region_of(i, institutional_only=True),
                 "evidence_type": etype, "strength": strength,
-                "decision_type": decision, "payer_type": payer, "materiality": ""}
+                "decision_type": decision, "payer_type": payer, "materiality": "", "design": "",
+                "heor_subtype": ""}
     i = kept[0]
     if i.get("body_news_only"):                       # 2.75: as the build: no decision type, news / commentary
         decision, payer = access_facets(i)
@@ -1591,6 +1592,9 @@ def classify_for_eval(raw):
         "materiality": ("news_commentary" if i.get("body_news_only") else
                         materiality_from(i["layer"], i["stype"], etype, dsig,
                                          (i.get("title", "") or "") + " " + (i.get("summary", "") or ""))),
+        # 2.77: study design (code; publication type when the row carries one) and HEOR & HTA subtype
+        "design": study_design(dict(i, etype=etype))[0] or "",
+        "heor_subtype": heor_subtype(dict(i, etype=etype)),
     }
 
 
@@ -2180,7 +2184,7 @@ _PUBLISHER_BY_SOURCE = {}
 # The item fields the page script reads; nothing else is embedded in the page (an extension's own fields never ship).
 CLIENT_FIELDS = ("id", "title", "url", "resolved_url", "source", "publisher", "gnews", "date", "summary", "why", "layer",
                  "tier", "topics", "score", "region", "country", "stype", "etype", "strength", "relevance", "modality",
-                 "materiality", "maturity", "design", "cluster_id", "is_primary", "pdoc")
+                 "materiality", "maturity", "design", "cluster_id", "is_primary", "pdoc", "heor_subtype")
 
 
 def set_publishers(cfg):
@@ -3307,7 +3311,8 @@ def _payer_type(source, text):
 #                                                                               -> new_evidence
 #   8. news, commercial and company events                                     -> news_commentary
 #   9. anything else (programmes, governance, generic market access) -> other
-# decision_type is only set on access-stage items, so steps 3-5 come from the headline of an access item or
+# decision_type is set on access-stage items (2.77: also on a regulator's own authorisation and an HTA body's own
+# assessment, which materiality reads from the evidence type), so steps 3-5 come from the headline of an access item or
 # from the evidence type; source_type (the body role) decides whether an HTA or regulatory item is "formal". The label says what KIND of event an item reports; it is not a verdict on its impact.
 MATERIALITY_LABEL = {"formal_regulatory_decision": "Formal regulatory decision",
                      "formal_hta_recommendation": "Formal HTA recommendation",
@@ -3411,7 +3416,8 @@ def _professional_guidance(title):
     return bool(b and g and b.start() < g.start())
 
 
-_MAT_COVERAGE_DT, _MAT_HTA_DT, _MAT_ADOPT_DT = {"Coverage", "Payment / coding"}, {"HTA recommendation"}, \
+_MAT_COVERAGE_DT, _MAT_HTA_DT, _MAT_ADOPT_DT = {"Coverage", "Payment / coding", "Payment policy"}, \
+    {"HTA recommendation"}, \
     {"Procurement", "Funding programme"}
 _MAT_REG_ET = {"Regulatory authorisation", "Regulatory guidance", "Rule / legislation", "Enforcement / safety"}
 _MAT_EVIDENCE_ET = {"Journal study", "RCT", "Real-world evidence", "Preprint", "Trial registry", "Study protocol",
@@ -3485,6 +3491,106 @@ def materiality_from(stage, source_type, evidence_type, decision_type, text=""):
     return "other"
 
 
+# 2.77: HEOR & HTA subtype. Rule-based from title, publication type and source role; HEOR & HTA stage only.
+HEOR_SUBTYPES = ("Cost-effectiveness / cost-utility", "Cost-consequence / budget impact", "Resource use / RWE",
+                 "Methodology", "HTA output", "HTA-body news", "Other / not identified")
+# what each subtype is: never a claim about a product (an item about methods is not evidence that a tool is
+# cost-effective)
+HEOR_SUBTYPE_NOTE = {
+    "Cost-effectiveness / cost-utility": "An economic evaluation comparing costs with health outcomes; read the "
+                                         "source for its setting, comparator and assumptions.",
+    "Cost-consequence / budget impact": "Costs or budget consequences of adopting a technology in a given setting.",
+    "Resource use / RWE": "Use of health-care resources or real-world data, not a full economic evaluation.",
+    "Methodology": "About methods for economic evaluation or evidence synthesis, not about whether any product "
+                   "offers value.",
+    "HTA output": "An assessment or recommendation from the HTA body's own channel.",
+    "HTA-body news": "News or statements from an HTA body; not an assessment or recommendation.",
+    "Other / not identified": "Health-economic or HTA content without a more specific subtype.",
+}
+_HS_METHOD_RE = re.compile(r"\bmethod|\bframework\b|\bestimat|\bforecast|reporting (?:standard|guideline)|\bchecklist\b"
+                           r"|\bguidance on (?:conducting|reporting)|evidence synthesis|(?:language models?|\bllms?\b|\bai\b"
+                           r"|machine learning|automat\w*)[\w\s-]{0,30}\b(?:for|in|to)\b[\w\s-]{0,30}(?:abstract screening"
+                           r"|literature screening|data extraction|systematic (?:literature )?reviews\b|evidence synthes)")
+_HS_OUTPUT_RE = re.compile(r"\brecommend|\bappraisal\b|assessment report|technology assessment of|\bguidance\b"
+                           r"|early value assessment|benefit assessment|\bverdict\b|\bopinion\b")
+_HS_CE_RE = re.compile(r"cost.?effective|cost.?util|\bqalys?\b|\bicer\b|incremental cost|willingness.to.pay")
+_HS_BI_RE = re.compile(r"budget.?impact|cost.?consequence|cost.?saving|cost.?minimi|cost (?:analysis|comparison)"
+                       r"|economic impact|cost.?benefit|cost.?model")
+_HS_RU_RE = re.compile(r"resource (?:use|utili[sz]ation)|health ?care utili[sz]ation|length of stay|readmission"
+                       r"|real.world|claims data|\bcosts? of\b")
+
+
+def heor_subtype(i):
+    """The HEOR & HTA subtype of an item in that stage (2.77), else ''. HTA output only from the HTA body's own channel
+    (source type HTA / payer); an HTA body's other items are HTA-body news."""
+    if i.get("layer") != "heor":
+        return ""
+    st = i.get("stype") or source_type(i)
+    et = i.get("etype") or classify_evidence(i)[0]
+    ti = (i.get("title", "") or "").lower().replace("-", " ")
+    ti = re.sub(r"mixed methods?", "", ti)            # a study design, not a methods paper
+    pt = " ".join(str(x) for x in (i.get("pubtype") or [])).lower()
+    if i.get("body_news_only"):
+        return "HTA-body news"
+    if st == "HTA / payer" and (et == "HTA report" or _HS_OUTPUT_RE.search(ti)) and not _MAT_EVENT_RE.search(ti):
+        return "HTA output"
+    if et == "Methodology" or _HS_METHOD_RE.search(ti):
+        return "Methodology"
+    if _HS_CE_RE.search(ti):
+        return "Cost-effectiveness / cost-utility"
+    if _HS_BI_RE.search(ti) or et == "Budget impact":
+        return "Cost-consequence / budget impact"
+    if _HS_RU_RE.search(ti) or et == "Real-world evidence" or "observational study" in pt:
+        return "Resource use / RWE"
+    if st == "HTA / payer":
+        return "HTA-body news"
+    if et == "Economic evaluation":
+        return "Cost-effectiveness / cost-utility"
+    return "Other / not identified"
+
+
+_ECON_CLAIM_RE = re.compile(r"\bis cost.?effective|\bproves?\b|\bshows? (?:value|cost)|evidence (?:that|of) [^.]*?"
+                            r"(?<!not )(?<!no )cost.?effective(?! is not)|\bvalue for money\b", re.I)
+
+
+def econ_claim_free(text):
+    """True when a fixed text makes no claim that a product is cost-effective or offers value (2.77). A negated
+    mention ("not evidence that a tool is cost-effective") is allowed."""
+    t = re.sub(r"\bnot (?:evidence|a claim|proof)\b[^.;]*", "", text or "", flags=re.I)
+    return not _ECON_CLAIM_RE.search(t)
+
+
+def heor_subtype_counts(items):
+    """[(subtype, developments, items)] for the HEOR & HTA stage, in HEOR_SUBTYPES order (zeros omitted)."""
+    ev, it = {}, {}
+    for i in items:
+        if i.get("layer") != "heor":
+            continue
+        v = i["heor_subtype"] if "heor_subtype" in i else heor_subtype(i)
+        ev.setdefault(v, set()).add(i.get("cluster_id") or ("ev-" + str(i.get("id", ""))))
+        it[v] = it.get(v, 0) + 1
+    return [(v, len(ev[v]), it[v]) for v in HEOR_SUBTYPES if v in ev]
+
+
+def heor_subtype_table(items):
+    """Analysis: the HEOR & HTA split by subtype (a small table, not a figure)."""
+    rows = heor_subtype_counts(items)
+    body = "".join(f'<tr><th scope="row">{html.escape(v)}</th><td>{units_html(n, k)}</td></tr>' for v, n, k in rows) \
+        or '<tr><td colspan="2">0 HEOR &amp; HTA developments in this build.</td></tr>'
+    return ('<div class="dtabw"><table class="dtab dtab-fit hst"><caption>HEOR &amp; HTA developments by subtype'
+            '</caption><thead><tr><th scope="col">Subtype</th><th scope="col">Developments</th></tr></thead>'
+            f'<tbody>{body}</tbody></table><p class="psub">Rule-based from title, publication type and source role. '
+            'HTA output: an assessment or recommendation from the HTA body’s own channel only. Methodology items '
+            'are about methods, not evidence that any product offers value.</p></div>')
+
+
+def heor_subtype_methods_html():
+    """Methods -> Classification: the HEOR & HTA subtypes, one line each."""
+    return ('<h3 class="m-h">HEOR &amp; HTA subtype</h3><ul class="principles">'
+            + "".join(f'<li><b>{html.escape(v)}.</b> {html.escape(HEOR_SUBTYPE_NOTE[v])}</li>' for v in HEOR_SUBTYPES)
+            + '</ul>')
+
+
 def materiality(i):
     if i.get("body_news_only"):
         return "news_commentary"              # 2.75: an HTA body's news, reached by its name only: never a decision
@@ -3503,17 +3609,36 @@ def decision_signal(i):
     return _access_decision_type((i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " "))
 
 
+# 2.77: the decision type an official payment evidence type records
+_DT_OF_PAYMENT_ET = {"Payment policy": "Payment policy", "Coverage determination": "Coverage", "Coding": "Payment / coding"}
+
+
 def access_facets(i):
     """(decision_type, payer_type) for access-stage items; ('', '') otherwise. Unmatched access items
     are 'Unknown' rather than defaulted, so growth never manufactures false certainty. 2.76: an item that is not
-    from the deciding body's own channel (a regulator or an HTA body / payer) has no decision type."""
-    if i.get("layer") != "access":
+    from the deciding body's own channel (a regulator or an HTA body / payer) has no decision type. 2.77: at that
+    channel the decision type follows the identified rule family: an official payment provision is Payment policy, a
+    coverage determination Coverage, a code assignment Payment / coding; a regulator's granted authorisation (Regulatory
+    stage) is Authorisation; an HTA body's own assessment report (HEOR & HTA stage) is HTA recommendation."""
+    layer = i.get("layer")
+    if layer in ("regulation", "heor"):
+        st = i.get("stype") or source_type(i)
+        et = i.get("etype") or classify_evidence(i)[0]
+        if layer == "regulation" and st == "Regulator" and et == "Regulatory authorisation":
+            return "Authorisation", ""
+        if layer == "heor" and st == "HTA / payer" and et == "HTA report" and not i.get("body_news_only"):
+            return "HTA recommendation", ""
+        return "", ""
+    if layer != "access":
         return "", ""
     text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
     if i.get("body_news_only"):
         return "", _payer_type(i.get("source", "").lower(), text)   # 2.75: no decision type
     if (i.get("stype") or source_type(i)) not in _MAT_OFFICIAL_ST:
         return "", _payer_type(i.get("source", "").lower(), text)   # 2.76: reported, not the deciding body's own
+    et = i.get("etype") or classify_evidence(i)[0]
+    if et in _DT_OF_PAYMENT_ET:                                     # 2.77: the identified rule family
+        return _DT_OF_PAYMENT_ET[et], _payer_type(i.get("source", "").lower(), text)
     return _access_decision_type(text), _payer_type(i.get("source", "").lower(), text)
 
 
@@ -3811,14 +3936,143 @@ DESIGN_NOT_STATED = DESIGN_DISPLAY["Not stated"]
 DESIGN_NOT_STATED_NOTE = ("\u201cDesign not identified (title/metadata)\u201d: a study whose title and metadata "
                           "name no design the rules recognise (stored as not_stated). \u201cPreprint, not "
                           "peer-reviewed\u201d: a preprint server's item (maturity 0).")
-DESIGN_DISPLAY_ORDER = [DESIGN_DISPLAY.get(l, l) for l in DESIGN_ORDER]
+DESIGN_DISPLAY_ORDER = [DESIGN_DISPLAY.get(l, l) for l in DESIGN_ORDER]   # the maturity facet's labels
+
+
+def _design_display_order():
+    """2.77: the study-design labels in display order (A2, the Design filter)."""
+    return [STUDY_DESIGN_LABEL[d] for d in ("rct", "prospective", "retrospective", "diagnostic_accuracy",
+                                            "external_validation", "real_world", "systematic_review", "meta_analysis",
+                                            "economic_evaluation", "preprint", "trial_registration", "not_stated")]
+
+
+# 2.77: study design from structured metadata. Publication type (NLM, PubMed items) > title / metadata rules >
+# "Design not identified (title/metadata)". A preprint and a trial registration are read from their provenance first.
+STUDY_DESIGNS = ("rct", "prospective", "retrospective", "diagnostic_accuracy", "external_validation", "real_world",
+                 "systematic_review", "meta_analysis", "economic_evaluation", "preprint", "trial_registration")
+STUDY_DESIGN_LABEL = {"rct": "RCT", "prospective": "Prospective", "retrospective": "Retrospective",
+                      "diagnostic_accuracy": "Diagnostic accuracy", "external_validation": "External validation",
+                      "real_world": "Real-world", "systematic_review": "Systematic review",
+                      "meta_analysis": "Meta-analysis", "economic_evaluation": "Economic evaluation",
+                      "preprint": DESIGN_DISPLAY["Discovery"], "trial_registration": DESIGN_DISPLAY["Trial registration"],
+                      "not_stated": DESIGN_NOT_STATED}
+STUDY_DESIGN_DEF = {
+    "rct": "participants randomly allocated to the AI intervention or a comparator.",
+    "prospective": "participants or data followed forward from the start of the study, including trials that are not "
+                   "randomised.",
+    "retrospective": "existing records or images analysed after the fact.",
+    "diagnostic_accuracy": "the tool's sensitivity, specificity or diagnostic performance against a reference "
+                           "standard.",
+    "external_validation": "a model or tool tested on data from outside its development setting (or indexed as a "
+                           "validation study).",
+    "real_world": "use in routine practice, registries or observational data rather than a controlled study.",
+    "systematic_review": "a structured, reproducible search and appraisal of published studies.",
+    "meta_analysis": "a statistical pooling of results across studies.",
+    "economic_evaluation": "costs and outcomes compared (cost-effectiveness, cost-utility, budget impact, resource use).",
+    "preprint": "posted on a preprint server; not peer-reviewed.",
+    "trial_registration": "a registered trial with no results yet.",
+}
+DESIGN_SOURCES = ("pubtype", "title rule", "none")
+# study design applies to Clinical evidence and Research items only; every other domain exports "not applicable"
+# and shows no design label (HEOR & HTA items show their subtype instead)
+STUDY_DESIGN_NA = "not applicable"
+STUDY_DESIGN_LAYERS = ("research", "clinical")
+# publication type -> design, in order of precedence (the first that applies is the primary design)
+_PT_DESIGN = (("meta-analysis", "meta_analysis"), ("systematic review", "systematic_review"),
+              ("randomized controlled trial", "rct"), ("equivalence trial", "rct"),
+              ("validation study", "external_validation"),
+              ("clinical trial", "prospective"), ("controlled clinical trial", "prospective"),
+              ("pragmatic clinical trial", "prospective"), ("observational study", "observational"),
+              ("preprint", "preprint"))
+# title / metadata rules, in order of precedence
+_SD_TEXT = (("meta_analysis", re.compile(r"meta.?analys")),
+            ("systematic_review", re.compile(r"systematic (?:literature )?review")),
+            ("rct", re.compile(r"randomi[sz]ed (?:controlled |clinical )?trial|\brct\b")),
+            ("external_validation", re.compile(r"external(?:ly)? validat|independent validation"
+                                               r"|multi.?(?:centre|center|site) validation")),
+            ("diagnostic_accuracy", re.compile(r"diagnostic (?:accuracy|performance)|sensitivity and specificity"
+                                               r"|(?:positive|negative) predictive value")),
+            ("prospective", re.compile(r"\bprospective")),
+            ("retrospective", re.compile(r"\bretrospective")),
+            ("real_world", re.compile(r"real.world|\bobservational\b|registry.based|\brwe\b"
+                                      r"|claims data|\bdeployed\b|routine (?:clinical )?(?:care|practice)"
+                                      r"|longitudinal study|service evaluation|following the introduction")),
+            ("economic_evaluation", re.compile(r"cost.?effective|cost.?util|budget.?impact|cost.?model"
+                                               r"|resource (?:use|utili[sz]ation)|economic evaluation")))
+_SD_ETYPE = {"Meta-analysis": "meta_analysis", "Systematic review": "systematic_review", "RCT": "rct",
+             "Real-world evidence": "real_world", "Economic evaluation": "economic_evaluation",
+             "Budget impact": "economic_evaluation", "Study protocol": "prospective"}
+# evidence types that are not studies: no design (an HTA report, a value framework, an opinion, a methods paper)
+# (a news report of a study keeps the design its title names, as in 2.76)
+_SD_NONSTUDY_ET = {"Commentary", "HTA report", "Value framework", "HTA perspective", "Methodology", "Market access",
+                   "Legal / litigation", "Professional-body guidance", "Regulatory guidance"}
+
+
+def study_design(i):
+    """(primary design, secondary design tags, design source) for a Clinical evidence or Research item;
+    (STUDY_DESIGN_NA, [], "none") for every other domain; (None, [], "none") for an evidence item that is not a
+    study. Source: "pubtype" (the NLM publication type decided it), "title rule" (title,
+    summary, evidence type or provenance), "none" (no design identified: "not_stated")."""
+    if i.get("layer", "") not in STUDY_DESIGN_LAYERS:
+        return STUDY_DESIGN_NA, [], "none"
+    if i.get("body_news_only"):
+        return None, [], "none"
+    et = i.get("etype") or classify_evidence(i)[0]
+    st = i.get("stype") or source_type(i)
+    pt = i.get("pubtype") or []
+    pt = [str(x).lower() for x in (pt if isinstance(pt, list) else [pt])]
+    t = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
+    text = [v for v, rx in _SD_TEXT if rx.search(t)]
+    if et in _SD_ETYPE and _SD_ETYPE[et] not in text:
+        if et == "Study protocol":                 # a protocol names its own design; prospective only if none
+            if not text:
+                text.append(_SD_ETYPE[et])
+        else:
+            text.insert(0, _SD_ETYPE[et])
+    if st == "Trial registry" or et == "Trial registry":
+        return "trial_registration", [], "title rule"
+    if st == "Preprint / research" or et == "Preprint":
+        return "preprint", [d for d in text if d != "preprint"], ("pubtype" if "preprint" in pt else "title rule")
+    if et in _SD_NONSTUDY_ET and not any(p in pt for p, _d in _PT_DESIGN):
+        return None, [], "none"
+    from_pt = []
+    for p, d in _PT_DESIGN:
+        if p in pt:
+            if d == "observational":          # prospective / retrospective when the text says so, else real-world
+                d = next((x for x in ("prospective", "retrospective") if x in text), "real_world")
+            if d not in from_pt:
+                from_pt.append(d)
+    if from_pt:
+        primary = from_pt[0]
+        return primary, [d for d in from_pt[1:] + text if d != primary and d in STUDY_DESIGNS
+                         and d not in from_pt[:1]], "pubtype"
+    if text:
+        return text[0], [d for d in dict.fromkeys(text[1:]) if d != text[0]], "title rule"
+    return "not_stated", [], "none"
+
+
+def _sd_of(i):
+    return (i["study_design"], i.get("design_tags") or [], i.get("design_source") or "none") \
+        if "study_design" in i else study_design(i)
+
+
+def study_design_methods_html():
+    """Methods -> Classification: the study-design set, one line each, and the precedence rule (2.77)."""
+    return ('<h3 class="m-h">Study design</h3><p class="abt">Study design applies to Clinical evidence and '
+            'Research items only. Items in other domains carry no design label (export: “not applicable”); HEOR '
+            '&amp; HTA items carry their subtype instead. Precedence: the publication type indexed with a journal '
+            'article (where the source provides one) decides first; then title and metadata rules; otherwise '
+            f'“{html.escape(DESIGN_NOT_STATED)}”. An item fitting two designs has a primary design and '
+            'secondary tags (export columns study_design, design_tags, design_source).</p><ul class="principles">'
+            + "".join(f'<li><b>{html.escape(STUDY_DESIGN_LABEL[d])}.</b> {html.escape(STUDY_DESIGN_DEF[d])}</li>'
+                      for d in STUDY_DESIGNS) + '</ul>')
 
 
 def design_display(i):
-    """The study-design label shown for an item (the maturity facet in display wording); "Unknown" when the item has
-    no maturity label."""
-    lab = (i.get("maturity_lab") if "maturity_lab" in i else evidence_maturity(i)[1]) or "Unknown"
-    return DESIGN_DISPLAY.get(lab, lab)
+    """The study-design label shown for an item (2.77: the study design facet); "Unknown" (no label) outside
+    Clinical evidence and Research and for items that are not studies."""
+    d = _sd_of(i)[0]
+    return STUDY_DESIGN_LABEL.get(d, "Unknown") if d and d != STUDY_DESIGN_NA else "Unknown"
 
 
 def event_designs(items):
@@ -3860,7 +4114,7 @@ def clinical_design_breakdown(items):
     per event (as the Clinical evidence count), read from its primary report; no design label reads "Unknown"."""
     from collections import Counter
     c = Counter(lab for (stage, _k), lab in event_designs(items).items() if stage == "clinical")
-    shown = DESIGN_DISPLAY_ORDER + ["Unknown"]
+    shown = _design_display_order() + ["Unknown"]
     return [(l, c[l]) for l in shown if c.get(l)] + [(l, n) for l, n in sorted(c.items()) if l not in shown]
 
 
@@ -5695,7 +5949,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     analysis = (
         _asec("overview", f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current '
               'build — by evidence and decision domain, region, regulator, specialty and coverage route.</p>' + a1)
-        + _asec("evidence-generation", f'<div class="grid g2">{a2}{a3}</div>')
+        + _asec("evidence-generation", f'<div class="grid g2">{a2}{a3}</div>' + heor_subtype_table(items))
         + _asec("institutional-assessment", f'<div class="grid g2">{a4}{a5}</div>{a6}')
         + _asec("routes-to-adoption", f'<div class="grid g2">{a7}{a8}</div>')
         + _asec("over-time", a9)
@@ -6556,15 +6810,15 @@ COMMON_JS = r"""
 
 JS = r"""
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const DEF={layer:'all',topic:'all',q:'',tier:'all',region:'all',stype:'all',mat:'all',matl:'all',dwin:'all',
+const DEF={layer:'all',topic:'all',q:'',tier:'all',region:'all',stype:'all',mat:'all',matl:'all',hsub:'all',dwin:'all',
            strength:'all',relevance:'all',modality:'all',hideRead:false};
 const F=Object.assign({},DEF);
 let sort='importance';
 // the control behind each filter (a select), and the order and names of the active-filter chips
-const SEL={region:'#fregion',stype:'#fstype',mat:'#fmat',matl:'#fmateriality',dwin:'#fdate',
+const SEL={region:'#fregion',stype:'#fstype',mat:'#fmat',matl:'#fmateriality',hsub:'#fsub',dwin:'#fdate',
            strength:'#fstrength',relevance:'#frel',modality:'#fmod'};
 const FNAME={layer:'Domain',topic:'Topic',q:'Search',region:'Region',stype:'Source type',mat:'Design',
-             matl:'Materiality',dwin:'Date',tier:'Cadence',strength:'Evidence',relevance:'Relevance',
+             matl:'Materiality',hsub:'HEOR & HTA subtype',dwin:'Date',tier:'Cadence',strength:'Evidence',relevance:'Relevance',
              modality:'Modality',hideRead:'Read items'};
 function withinDays(d,n){ if(!d) return false; const t=Date.parse(d); if(isNaN(t)) return false; return (Date.now()-t) <= (n+1)*864e5; }
 const FKEY='aiheor_follow_v1';
@@ -6623,6 +6877,7 @@ function matches(i){
     && (F.modality==='all'||i.modality===F.modality)
     && (F.mat==='all'||i.design===F.mat)
     && (F.matl==='all'||i.materiality===F.matl)
+    && (F.hsub==='all'||i.heor_subtype===F.hsub)
     && (F.dwin==='all'||withinDays(i.date,+F.dwin))
     && !(F.hideRead&&read.has(i.id))
     && (!ql||((i.title+' '+i.source+' '+(i.summary||'')).toLowerCase().includes(ql)));
@@ -6672,6 +6927,7 @@ function render(){
       <div class="meta"><span class="tag ${i.tier}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
         ${i.design?`<span class="mat" title="Study design (from title and metadata): ${esc(i.design)}">${esc(i.design)}</span>`:''}
+        ${i.heor_subtype?`<span class="mat hsub" title="HEOR and HTA subtype (rule-based): ${esc(i.heor_subtype)}">${esc(i.heor_subtype)}</span>`:''}
         ${i.modality?`<span class="mod">${esc(i.modality)}</span>`:''}
         ${i.relevance&&i.relevance!=='Direct clinical'?`<span class="rel">${esc(i.relevance)}</span>`:''}</div>
       ${i.summary?`<div class="summ">${esc(i.summary.length>200?i.summary.slice(0,200).replace(/\s+\S*$/,'')+'…':i.summary)}</div>`:''}
@@ -7169,6 +7425,98 @@ COVERAGE_LIMITS = (
 )
 
 
+CORRECTIONS_FIELDS = ("date", "taxonomy", "page", "facet", "what", "why")
+
+
+def load_corrections(path=None):
+    """The corrections log (corrections.json at the repository root): {"entries": [...]}, oldest first."""
+    p = Path(path) if path else Path(__file__).resolve().parent / "corrections.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"entries": []}
+
+
+def write_corrections(built_iso=""):
+    """docs/corrections.html + docs/corrections.json: what changed, where and why (no source names)."""
+    log = load_corrections()
+    esc = html.escape
+    by_tax = {}
+    for e in log["entries"]:
+        by_tax.setdefault(e["taxonomy"], []).append(e)
+    secs = "".join(
+        f'<div class="sec">Taxonomy {esc(t)}</div><div class="covscroll" role="region" tabindex="0" '
+        f'aria-label="Corrections, taxonomy {esc(t)}"><table class="cov"><thead><tr><th scope="col">Date</th>'
+        '<th scope="col">Page</th><th scope="col">Facet</th><th scope="col">What changed</th><th scope="col">Why</th>'
+        '</tr></thead><tbody>'
+        + "".join(f'<tr><td>{esc(e["date"])}</td><td>{esc(e["page"])}</td><td>{esc(e["facet"])}</td>'
+                  f'<td>{esc(e["what"])}</td><td>{esc(e["why"])}</td></tr>' for e in es)
+        + '</tbody></table></div>' for t, es in reversed(list(by_tax.items())))
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{build_identity_meta(built_iso or None)}
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
+<title>Corrections — AI in Health</title>
+<meta name="description" content="Corrections to the AI in Health monitor: what changed in its classification, where, and why.">
+<style>{CSS}
+.covscroll{{overflow-x:auto;max-width:100%;margin:8px 0 22px}}
+.covscroll:focus{{outline:2px solid var(--focus);outline-offset:2px}}
+.cov{{border-collapse:collapse;width:100%;min-width:640px;font-size:12.5px;margin:0}}
+.cov th,.cov td{{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}}
+.cov thead th{{font-size:12.5px;color:var(--mute);font-weight:600;background:var(--bg-soft)}}
+h1{{font:600 28px/1.2 var(--serif);margin:0 0 8px}}
+.covwrap{{max-width:1180px}}
+</style>
+</head><body><div class="wrap covwrap">
+<header><h1>Corrections</h1>
+<div class="sub">{len(log["entries"])} entries · newest taxonomy first · <a href="index.html">back to the monitor</a> · <a href="corrections.json">JSON</a></div>
+</header>
+<div class="abt">Each change to how items are classified or counted, the page and facet it affects, and why. Counts are
+from the build of the stated date. A taxonomy change reclassifies past items in the current build; history rows
+keep the taxonomy they were built with.</div>
+{secs}
+</div></body></html>"""
+    DOCS.mkdir(parents=True, exist_ok=True)
+    (DOCS / "corrections.html").write_text(page, encoding="utf-8")
+    (DOCS / "corrections.json").write_text(json.dumps(log, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+LINK_CHECK = None   # the weekly outbound-link check's summary (private repo), read once per build
+
+
+def link_check_line(summary):
+    """Build details: 'Outbound links (weekly check, 14 Dec 2026): N checked, N broken.' Counts only; '' without a
+    check."""
+    if not summary or not summary.get("checked"):
+        return ""
+    d = str(summary.get("checked_at", ""))[:10]
+    try:
+        when = f"{int(d[8:10])} {datetime(int(d[:4]), int(d[5:7]), 1).strftime('%b')} {d[:4]}"
+    except (ValueError, IndexError):
+        when = d
+    return f"Outbound links (weekly check, {when}): {int(summary['checked'])} checked, {int(summary.get('broken', 0))} broken."
+
+
+def load_cluster_validation(path=None):
+    """The scored grouping review (cluster_validation.json, written by tests/cluster_audit.py --score), or None."""
+    p = Path(path) if path else Path(__file__).resolve().parent / "cluster_validation.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def cluster_validation_line(v):
+    """Methods -> Validation: the two grouping error rates with Wilson 95% CIs and n, or 'pending review'."""
+    if not v or not v.get("false_merge", {}).get("n") or not v.get("false_split", {}).get("n"):
+        return "Grouping of reports into developments: pending review."
+    m, f = v["false_merge"], v["false_split"]
+    return (f"Grouping of reports into developments: false-merge rate {round(100 * m['k'] / m['n'])}% (95% CI "
+            f"{m['lo']}\u2013{m['hi']}%; n = {m['n']} clusters); false-split rate {round(100 * f['k'] / f['n'])}% "
+            f"(95% CI {f['lo']}\u2013{f['hi']}%; n = {f['n']} near-miss pairs).")
+
+
 def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
     """docs/coverage.html (public): the per-jurisdiction summary only. No per-source table and no source CSV
     (a stale docs/data/source-coverage.csv from an earlier build is removed)."""
@@ -7244,7 +7592,7 @@ def write_export(items, built_iso=None):
             # 2026-12-17: provenance, appended last. cluster_lead replaces is_primary (kept this release, deprecated)
             "cluster_lead", "source_role", "link_status",
             # 2.76: the official instrument a provision belongs to (title, document id), else empty
-            "parent_doc", "parent_doc_id"]
+            "parent_doc", "parent_doc_id", "study_design", "design_source", "design_tags", "heor_subtype"]
     _bid, _gen = build_identity(built_iso)
 
     def row_of(i):
@@ -7289,6 +7637,10 @@ def write_export(items, built_iso=None):
             "link_status": link_status(i),
             "parent_doc": i.get("parent_doc", ""),
             "parent_doc_id": i.get("parent_doc_id", ""),
+            "study_design": _sd_of(i)[0] or "",
+            "design_source": _sd_of(i)[2] if _sd_of(i)[0] not in (None, STUDY_DESIGN_NA) else "",
+            "design_tags": ";".join(_sd_of(i)[1]),
+            "heor_subtype": i["heor_subtype"] if "heor_subtype" in i else heor_subtype(i),
         }
 
     rows = [row_of(i) for i in items]
@@ -7509,7 +7861,34 @@ def fresh_accuracy_stats(templates=None, rolling=None):
     if not n or not dates:
         return None
     lo, hi = rp.wilson(k, n)
-    return {"pct": round(100 * k / n), "lo": round(100 * lo), "hi": round(100 * hi), "n": n, "date": dates[-1]}
+    return {"pct": round(100 * k / n), "lo": round(100 * lo), "hi": round(100 * hi), "n": n, "date": dates[-1],
+            "taxonomy": measured_taxonomy(per, rolling)}
+
+
+def measured_taxonomy(per, rolling=()):
+    """2.77: the taxonomy the reviewed sample was classified under: the contributing review templates'
+    taxonomy_version, and that of promoted rolling-gold rows with a verdict; None when not recorded. Mixed versions
+    report the latest."""
+    vs = set()
+    for src in per:
+        if src == "rolling gold (promoted)":
+            vs.update(r.get("taxonomy_version") for r in rolling if (r.get("verdict") or "").strip())
+            continue
+        try:
+            vs.add(json.loads(Path(src).read_text(encoding="utf-8")).get("taxonomy_version"))
+        except (OSError, ValueError):
+            vs.add(None)
+    vs.discard(None)
+    return max(vs, key=lambda v: tuple(int(x) for x in v.split("."))) if vs else None
+
+
+def accuracy_taxonomy_note(st=None):
+    """'measured on taxonomy 2.59; re-measurement pending' (or without the pending clause when current)."""
+    st = fresh_accuracy_stats() if st is None else st
+    if not st or not st.get("taxonomy"):
+        return "taxonomy not recorded"
+    return (f"measured on taxonomy {st['taxonomy']}"
+            + ("" if st["taxonomy"] == TAXONOMY_VERSION else "; re-measurement pending"))
 
 
 def month_year(iso):
@@ -7527,7 +7906,8 @@ def accuracy_ci_text(st=None):
     st = fresh_accuracy_stats() if st is None else st
     if not st:
         return None
-    return f"{st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; {month_year(st['date'])})"
+    return (f"{st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; {month_year(st['date'])}; "
+            f"{accuracy_taxonomy_note(st)})")
 
 
 def materiality_ci_text():
@@ -7597,7 +7977,8 @@ def accuracy_facts_html(f=None):
                          "measured."),
             ("Measure", f"Overall classification accuracy: {f['k']} of {f['n']} items correct. Per-domain figures are "
                         "not reported at this sample size."),
-            ("Interval", f"95% Wilson score interval: {f['lo']}\u2013{f['hi']}%."))
+            ("Interval", f"95% Wilson score interval: {f['lo']}\u2013{f['hi']}%."),
+            ("Taxonomy", _cap1(accuracy_taxonomy_note()) + "."))
     return ('<dl class="facts">' + "".join(f"<dt>{html.escape(a)}</dt><dd>{html.escape(b)}</dd>" for a, b in rows)
             + '</dl><p class="abt"><b>A small sample: treat the figure as indicative, not precise.</b></p>')
 
@@ -7613,7 +7994,8 @@ def footer_reliability(health=None):
     """The footer's Reliability line (every page): accuracy with its interval, decision identification, coverage and
     the build status."""
     st = fresh_accuracy_stats()
-    parts = [f"classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']})" if st
+    parts = [f"classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; "
+             f"{accuracy_taxonomy_note(st)})" if st
              else "classification accuracy: not yet measured",
              f"decision identification: {materiality_ci_text() or 'not yet measured'}", "coverage: exploratory"]
     if health:
@@ -7763,7 +8145,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
                    f"{undated} undated this run"
                    + (f" · {build_status_counts(health)['sources']} sources" if health else "")
-                   + f". {failure_line}")
+                   + f". {failure_line}"
+                   + (f" {link_check_line(LINK_CHECK)}" if link_check_line(LINK_CHECK) else ""))
     _m1_html = (
         '<figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
         f'Figure {FIG_NUM}.</span> Build health, {html.escape(built)}</figcaption>'
@@ -7800,8 +8183,10 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["relevance"] = healthcare_relevance(i)
         i["modality"] = ai_modality(i)
         i["maturity"], i["maturity_lab"] = evidence_maturity(i)
+        i["study_design"], i["design_tags"], i["design_source"] = study_design(i)     # 2.77
         i["decision_type"], i["payer_type"] = access_facets(i)   # market-access normalisation
         i["materiality"] = materiality(i)                         # 2.63: derived from the fields above
+        i["heor_subtype"] = heor_subtype(i)                        # 2.77
     assign_designs(items)                                         # display label of the maturity facet (2026-12-16)
     assign_parent_docs(items)                                     # 2.76: provisions carry their parent document
 
@@ -7830,7 +8215,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     _MOD_ORDER = ["Imaging AI", "Generative AI / LLM", "Clinical decision support", "Digital therapeutic",
                   "Predictive ML", "Remote monitoring", "Robotics", "Drug discovery AI"]
     _mods = [s for s in _MOD_ORDER if any(i.get("modality") == s for i in items)]
-    _mats = [s for s in DESIGN_DISPLAY_ORDER if any(i.get("design") == s for i in items)]
+    _mats = [s for s in _design_display_order() if any(i.get("design") == s for i in items)]
     region_opts = ('<option value="all">All regions</option>'
                    + "".join(f'<option value="{html.escape(r)}">{html.escape(r)}</option>' for r in _regs))
     stype_opts = ('<option value="all">All source types</option>'
@@ -7845,6 +8230,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     _matl = [v for v in MATERIALITY_VALUES if any(i.get("materiality") == v for i in items)]
     materiality_opts = ('<option value="all">All materiality</option>'
                         + "".join(f'<option value="{v}">{MATERIALITY_LABEL[v]}</option>' for v in _matl))
+    subtype_opts = ('<option value="all">All subtypes</option>'
+                    + "".join(f'<option value="{html.escape(v)}">{html.escape(v)}</option>' for v in HEOR_SUBTYPES
+                              if any(i.get("heor_subtype") == v for i in items)))
     maturity_opts = ('<option value="all">All designs</option>'
                      + "".join(f'<option value="{html.escape(s)}">{html.escape(s)}</option>' for s in _mats))
     date_opts = ('<option value="all">Any date</option>'
@@ -7910,6 +8298,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
       <label class="sortl">Evidence <select id="fstrength" class="sortsel">{strength_opts}</select></label>
       <label class="sortl">Relevance <select id="frel" class="sortsel">{relevance_opts}</select></label>
       <label class="sortl">Modality <select id="fmod" class="sortsel">{modality_opts}</select></label>
+      <label class="sortl">HEOR &amp; HTA subtype <select id="fsub" class="sortsel">{subtype_opts}</select></label>
       <button type="button" class="f" id="hide">Hide read</button></div></details>
   <div class="fstate"><div id="activef" class="activef"></div>
     <div class="fcount"><span id="count" class="count" role="status" aria-live="polite">{len(items)} of {len(items)} items</span>
@@ -7955,13 +8344,16 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                          '<ul class="principles">' + "".join(f'<li><b>{html.escape(FIG_LAYER_LABEL[k])}.</b> {html.escape(LAYER_NAV[k][1])}</li>' for k in LAYERS) + '</ul></details>'
                          '<h3 class="m-h">Materiality</h3>'
                          '<p class="abt"><b>Materiality: what an item reports.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>'
-                         f'<h3 class="m-h">Study design not identified</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>')
+                         f'<h3 class="m-h">Study design not identified</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>'
+                         + study_design_methods_html() + heor_subtype_methods_html())
     _m_ranking = (f'<p class="abt">{html.escape(RANKING_SUMMARY)}</p>'
                   f'<p class="abt" id="featured-rule"><b>Featured items.</b> {html.escape(FEATURED_RULE_LINE)}</p>'
                   f'<details class="faqi"><summary>Full ranking rules</summary>{RANKING_RULES_HTML}</details>')
     _audit = audit_line()
     _m_validation = (_safeguards
                      + '<h3 class="m-h" id="accuracy-figure">About the accuracy figure</h3>' + accuracy_facts_html()
+                     + f'<p class="abt" id="cluster-validation"><b>Grouping.</b> '
+                       f'{html.escape(cluster_validation_line(load_cluster_validation()))}</p>'
                      + '<ul class="principles">'
                      f'<li><b>Decision identification (materiality).</b> {html.escape(fresh_materiality_line())}</li>'
                      '<li><b>Source coverage.</b> <a href="coverage.html">See coverage</a>; recall measurement is exploratory.</li>'
@@ -8122,12 +8514,13 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <p class="frel">{foot_rel}</p>
   <p class="cite" id="cite">{html.escape(cite_as)}</p>
   <nav class="footnav" aria-label="Pages">{footnav}</nav>
-  <p><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking</p>
+  <p><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="corrections.html">Corrections</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking</p>
   <details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details>
 </footer>
 </div>
 <script>{page_js}</script>
 </body></html>""", encoding="utf-8")
+    write_corrections(built_iso or "")                     # 2.77: the corrections log every footer links to
 
 
 # Per-source failure detail for the PRIVATE history row (health.detail): the error type and a short, scrubbed
@@ -9012,6 +9405,12 @@ def main():
 
     _cov_rows, _cov_summary = write_coverage(cfg, health, history, now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                              now.strftime("%d %b %Y %H:%M UTC"))
+    global LINK_CHECK
+    try:                                     # the weekly link check's counts (private); never blocks the build
+        _lc, _ = private_get("link-check.json", token) if token else (None, None)
+        LINK_CHECK = json.loads(_lc) if _lc else None
+    except Exception as e:
+        print(f"  link check: not read ({type(e).__name__})", file=sys.stderr)
     home_html, analysis_extra = overview_html(items, cov_pub, o, history, take, cov_summary=_cov_summary, health=health,
                                               built_at=now)
     render(items, cfg["hubs"], dead, now.strftime("%d %b %Y %H:%M UTC"),
@@ -9035,7 +9434,8 @@ def main():
         _vmeta = {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "taxonomy_version": TAXONOMY_VERSION, "n_items": len(items),
                   "build_ts": now, "docs_dir": str(DOCS), "feed_log": _s, "coverage_rows": _cov_rows,
-                  "check_links": os.environ.get("VALIDATE_LINKS", "1") == "1"}
+                  "check_links": os.environ.get("VALIDATE_LINKS", "1") == "1",
+                  "accuracy_stats": fresh_accuracy_stats()}
         _report = validate_build.run_validation(items, o, health, _vmeta, sys.modules[__name__],
                                                 rendered_html=_rendered)
         # Detailed report (may name items) stays uncommitted — it is only the email body.
