@@ -2345,7 +2345,15 @@ def trend_counts(h, key):
     return v if isinstance(v, dict) else ((h or {}).get(key) or {})
 
 
-def log_history(items, terms, token=None, health=None, o=None):
+def history_with_row(hist, row):
+    """The history with this build's row in place: any row of the same day (an earlier build that day) or of the
+    same build (a re-run) is replaced, so each day keeps the latest build's values; order by date."""
+    keep = [h for h in (hist or []) if h.get("date") != row.get("date")
+            and not (row.get("build_id") and h.get("build_id") == row.get("build_id"))]
+    return sorted(keep + [row], key=lambda h: str(h.get("date", "")))
+
+
+def log_history(items, terms, token=None, health=None, o=None, built_iso=None):
     """One row per build: per-layer, per-region, per-clinical-area and per-topic counts,
     counts for each tracked term, the QA outcome, and a compact per-source health snapshot.
     Persisted to private storage via the GitHub Contents API (SHA-based update) — no
@@ -2375,8 +2383,12 @@ def log_history(items, terms, token=None, health=None, o=None):
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     blob = " ".join((i["title"] + " " + i.get("summary", "")).lower() for i in items)
     _bc = _body_role_counts(items)
+    _bid, _gen = build_identity(built_iso)
     row = {
         "date": today,
+        # the build that wrote the row: a later build on the same day replaces it (see below)
+        "build_id": _bid,
+        "generated_at": _gen,
         "taxonomy_version": TAXONOMY_VERSION,   # stamp the rules used, so a reset/filter is data-driven
         "total": len(items),
         # 2026-12-16: developments (events) in this build, for the Key points "typical" comparison
@@ -2384,6 +2396,8 @@ def log_history(items, terms, token=None, health=None, o=None):
         # 2.74: clinical evidence events by stored study-design label (no stated design: "Not stated")
         "clinical_designs": clinical_design_counts(items),
         "layers": {l: sum(1 for i in items if i["layer"] == l) for l in LAYERS},
+        # developments per domain (as A1), recorded from 17 Dec 2026; A9 switches to them at A9_BUILDS rows
+        "layer_events": {l: event_count([i for i in items if i["layer"] == l]) for l in LAYERS},
         # Leading word boundary (\bterm): counts the term and its natural suffixes
         # (agent→agents/agentic) but NOT embedded substrings (reagent), so ambiguous short
         # terms aren't inflated. Changed in taxonomy 1.2 — a one-time step in term history.
@@ -2429,7 +2443,7 @@ def log_history(items, terms, token=None, health=None, o=None):
             "detail": health.get("detail", {}),     # {source: {status, error_type, message}}, scrubbed
             "undated": health.get("undated", 0),
         }
-    hist = [h for h in hist if h.get("date") != today] + [row]   # one row per day, last write wins
+    hist = history_with_row(hist, row)                            # one row per day, the latest build wins
     hist = hist[-400:]                                            # ~13 months
     text_out = json.dumps(hist, indent=1)
     if not private_put("history.json", text_out, token, sha, f"history {today}"):
@@ -5352,7 +5366,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         sub="detected activity, not adoption",
         note="Developments detected in monitored sources (items in small text where they differ), not the level "
              "of AI development or adoption.") + '</div>')
-    a9 = a9_html(history)
+    a9 = a9_html(history, o, built_at)
     _status = (f'<p class="bline">{html.escape(ANALYSIS_STATUS.format(**build_status_counts(health)))} \u2014 '
                '<a href="methods.html#validation">see Methods</a></p>') if health else ""
     analysis = (
@@ -5367,35 +5381,58 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
 
 
 A9_MIN_BUILDS = 4
+A9_BUILDS = 30
+A9_EVENTS_FROM = "17 Dec 2026"
 
 
-def _svg_stack30(rows):
-    """The A9 chart: one bar per build, stacked by domain (items), without text (the axis labels are HTML, so the
-    chart can stretch to its minimum height on a narrow screen without distorting text)."""
+def a9_uses_developments(rows):
+    """A9 counts developments once every build in its window has them per domain (history rows from 17 Dec 2026)."""
+    return len(rows) >= A9_BUILDS and all(isinstance(r.get("layer_events"), dict) for r in rows[-A9_BUILDS:])
+
+
+def _a9_current_row(o, built_at=None):
+    """This build's A9 values, from the same counts as A1 (so the last bar never comes from an older history row)."""
+    d = (built_at or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+    lay = dict(o.get("layers") or {})
+    return {"date": d, "layers": lay, "layer_events": dict(o.get("layer_events") or lay),
+            "total": sum(lay.values()), "events_total": o.get("events_total", sum(lay.values()))}
+
+
+def _svg_stack30(rows, key="layers"):
+    """The A9 chart: one bar per build, stacked by domain, without text (the axis labels are HTML, so the chart can
+    stretch to its minimum height on a narrow screen without distorting text). key: "layers" (items) or
+    "layer_events" (developments, items in the tooltips)."""
     W, H = 720, 160
     n = len(rows)
     cw = W / max(n, 1)
     bw = min(cw * 0.72, 34)
-    totals = [sum(int(r.get("layers", {}).get(k, 0)) for k in LAYERS) for r in rows]
+    totals = [sum(int(r.get(key, {}).get(k, 0)) for k in LAYERS) for r in rows]
     peak = max(totals or [1]) or 1
     parts = [f'<line x1="0" y1="{H}" x2="{W}" y2="{H}" style="stroke:var(--line-2)" vector-effect="non-scaling-stroke"/>']
     for idx, r in enumerate(rows):
         x, acc = idx * cw + (cw - bw) / 2, 0.0
         for k in LAYERS:
-            v = int(r.get("layers", {}).get(k, 0))
+            v = int(r.get(key, {}).get(k, 0))
+            n_it = int(r.get("layers", {}).get(k, 0))
+            val = (f"{v} developments" + (f" ({n_it} items)" if n_it != v else "")) if key == "layer_events" \
+                else f"{v} items"
             h = v / peak * (H - 4)
             if h > 0.3:
                 parts.append(f'<rect x="{x:.1f}" y="{H - acc - h:.1f}" width="{bw:.1f}" height="{h:.1f}" '
                              f'style="fill:var(--st-{k})"><title>{html.escape(str(r.get("date", "")))} \u00b7 '
-                             f'{FIG_LAYER_LABEL[k]}: {v}</title></rect>')
+                             f'{FIG_LAYER_LABEL[k]}: {val}</title></rect>')
             acc += h
     return (f'<svg class="a9c" viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" '
-            f'aria-label="Items per build by domain, last {n} builds">{"".join(parts)}</svg>'), peak
+            f'aria-label="{"Developments" if key == "layer_events" else "Items"} per build by domain, last {n} '
+            f'builds">{"".join(parts)}</svg>'), peak
 
 
-def a9_html(history):
-    """A9: the trending terms (count first) and the items of each of the last 30 builds, stacked by domain."""
+def a9_html(history, o=None, built_at=None):
+    """A9: the trending terms (count first) and the last 30 builds stacked by domain. Items until 30 builds carry
+    developments per domain, then developments (items in the tooltips). The last bar is this build (from o)."""
     hist = [h for h in (history or []) if isinstance(h.get("layers"), dict)]
+    if o:
+        hist = history_with_row(hist, _a9_current_row(o, built_at))
     prior = (history or [])[:-1]
     if history and len(prior) >= 3:
         movers, low = trend_movers(history)
@@ -5407,28 +5444,41 @@ def a9_html(history):
     else:
         lines = (f'<p class="psub">Term trends need a few builds of history: {len(history or [])} on record so '
                  'far.</p>')
+    dev = a9_uses_developments(hist)
+    unit = "developments" if dev else "items"
     if len(hist) >= A9_MIN_BUILDS:
-        rows = hist[-30:]
-        svg, peak = _svg_stack30(rows)
+        rows = hist[-A9_BUILDS:]
+        svg, peak = _svg_stack30(rows, "layer_events" if dev else "layers")
+        last = rows[-1]
+        _n = last.get("total", sum(int(v) for v in (last.get("layers") or {}).values()))
+        _e = last.get("events_total")
+        if dev:
+            last_lbl = f"{_e} developments ({_n} items)"
+        else:
+            last_lbl = f"{_n} items" + (f" ({_e} developments)" if isinstance(_e, int) else "")
         lgd = ('<div class="lgd a9l"><span class="lgd-k">Burgundy: decision-related domains</span>'
                + "".join(f'<span><i style="background:var(--st-{k})"></i>{html.escape(FIG_LAYER_LABEL[k])}</span>'
                          for k in DECISION_LAYERS)
                + '<span class="lgd-k">Grey: other domains</span>'
                + "".join(f'<span><i style="background:var(--st-{k})"></i>{html.escape(FIG_LAYER_LABEL[k])}</span>'
                          for k in LAYERS if k not in DECISION_LAYERS) + '</div>')
-        chart = (f'<div class="a9w"><div class="a9y">{peak} items</div>{svg}<div class="a9x">'
+        chart = (f'<div class="a9w"><div class="a9y">{peak} {unit}</div>{svg}<div class="a9x">'
                  f'<span>{html.escape(str(rows[0].get("date", "")))}</span>'
-                 f'<span>{html.escape(str(rows[-1].get("date", "")))}</span></div></div>{lgd}')
+                 f'<span>{html.escape(str(rows[-1].get("date", "")))}: <span class="a9last">{html.escape(last_lbl)}'
+                 '</span></span></div></div>' + lgd)
     else:
         chart = (f'<p class="psub">The 30-build chart needs {A9_MIN_BUILDS} builds of history: {len(hist)} on '
                  'record so far.</p>')
-    return figure_html("Trending terms and items per build", f'<div class="subh">Trending terms</div>{lines}'
-                       f'<div class="subh">Items per build, by domain</div>{chart}',
-                       sub="mentions in this build vs the 28-day baseline per build; items per build over the last "
-                           "30 builds",
+    unit_note = ("The chart counts developments per build; items are in the tooltips." if dev else
+                 f"Items, because developments per domain are recorded only from {A9_EVENTS_FROM}; the figure "
+                 f"switches to developments once {A9_BUILDS} builds have them.")
+    return figure_html(f"Trending terms and {unit} per build", f'<div class="subh">Trending terms</div>{lines}'
+                       f'<div class="subh">{unit.capitalize()} per build, last {A9_BUILDS} builds</div>{chart}',
+                       sub=f"mentions in this build vs the 28-day baseline per build; {unit} per build over the last "
+                           f"{A9_BUILDS} builds",
                        note=f'Terms are ranked only with {TREND_MIN_NOW}+ mentions in this build and a baseline of '
-                            f'{TREND_MIN_BASE:.0f}+ per build. Mentions: term matches in titles and metadata. The '
-                            'chart counts items (source documents) per build.')
+                            f'{TREND_MIN_BASE:.0f}+ per build. Mentions: term matches in titles and metadata. '
+                            + unit_note)
 
 
 # --------------------------------------------------------- optional panel (disabled)
@@ -6539,14 +6589,29 @@ _MANIFEST_SOURCE_HEALTH = (("daily_sources_updated", "daily_updated"), ("daily_s
                            ("failed_sources", "failed"))
 
 
+def build_identity(built_iso=None):
+    """(build_id, generated_at) of this build: the CI run id (else the build time's digits) and the build time.
+    Every page, the manifest, the history row and both exports carry the same pair."""
+    from datetime import datetime, timezone
+    gen = built_iso or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (os.environ.get("GITHUB_RUN_ID", "") or re.sub(r"[^0-9]", "", gen)[:14]), gen
+
+
+def build_identity_meta(built_iso=None):
+    """The two <meta> tags that stamp a page with its build."""
+    bid, gen = build_identity(built_iso)
+    return f'<meta name="build-id" content="{html.escape(bid)}"><meta name="generated-at" content="{html.escape(gen)}">'
+
+
 def write_manifest(items, health, feed_log=None, built_iso=None):
     """Machine-readable build manifest (docs/build.json): build metadata for debugging,
     telemetry and any future API/export. Not user-facing. A failed QA gate aborts before
     this runs, so a manifest only ever describes a validated, published build."""
     from datetime import datetime, timezone
+    _bid, _gen = build_identity(built_iso)
     manifest = {
-        "build_id": os.environ.get("GITHUB_RUN_ID", "") or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"),
-        "generated_at": built_iso or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "build_id": _bid,
+        "generated_at": _gen,
         "taxonomy_version": TAXONOMY_VERSION,
         "git_commit": os.environ.get("GITHUB_SHA", ""),
         "items_published": len(items),
@@ -6768,6 +6833,7 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
     page = f"""<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{build_identity_meta(built_iso or None)}
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
 <title>Source coverage — AI in Health</title>
 <meta name="description" content="How deeply the AI in Health monitor covers regulators, HTA bodies and payers in each jurisdiction, and what it does not cover.">
@@ -6808,7 +6874,7 @@ Representative examples are shown; the full source list and query strings are ma
     return rows, summary
 
 
-def write_export(items):
+def write_export(items, built_iso=None):
     """Machine-readable export of the current build — docs/data/feed-latest.{json,csv}.
     One row per published item, the same deterministic, rule-classified dataset the site
     renders, so analysts and reproducible research can consume it programmatically without
@@ -6823,7 +6889,8 @@ def write_export(items):
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
             "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality",
-            "source_ref", "cluster_id", "is_primary"]
+            "source_ref", "cluster_id", "is_primary", "build_id", "generated_at"]
+    _bid, _gen = build_identity(built_iso)
 
     def row_of(i):
         _et, _str = (i.get("etype"), i.get("strength"))
@@ -6859,11 +6926,14 @@ def write_export(items):
             "source_ref": i.get("native_ref", ""),   # column renamed from native_ref (2026-12-11)
             "cluster_id": i.get("cluster_id") or ("ev-" + str(i.get("id", ""))),   # 2.72: the event it reports
             "is_primary": "yes" if i.get("is_primary", True) else "no",
+            "build_id": _bid,                    # the build this row was published in (same on every page)
+            "generated_at": _gen,
         }
 
     rows = [row_of(i) for i in items]
     payload = {
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "build_id": _bid,
+        "generated_at": _gen,
         "taxonomy_version": TAXONOMY_VERSION,
         "count": len(rows),
         "fields": cols,
@@ -7637,6 +7707,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         (DOCS / fn).write_text(f"""<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{build_identity_meta(built_iso)}
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'">
 {head_js}<title>{title}</title>
 <meta name="description" content="{html.escape(meta_desc)}">
@@ -8497,7 +8568,8 @@ def main():
           f"(new source {sum(1 for i in items if i.get('backfill') == 'new_source')}, "
           f"published >{BACKFILL_DAYS} days before detection "
           f"{sum(1 for i in items if i.get('backfill') == 'published_before_detection')})")
-    row, history = log_history(items, cfg.get("trend_terms", []), token, health, o)
+    row, history = log_history(items, cfg.get("trend_terms", []), token, health, o,
+                               built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     print(f"  history: {row['total']} items logged for {row['date']} ({len(history)} builds on record)")
     _s = {}
     try:                                     # item-level detection log — never blocks the build
@@ -8524,7 +8596,7 @@ def main():
     write_fonts()
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
-    write_export(items)   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
+    write_export(items, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
 
     # ---- post-build validation (deterministic, non-blocking) ----------------------------------
     # A second, independent pass over the SAME items + figures the pages show: recompute every Home /

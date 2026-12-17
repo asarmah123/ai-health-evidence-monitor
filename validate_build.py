@@ -1294,12 +1294,134 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             R.err("Coverage", "B03_coverage_jurisdiction_missing", "A jurisdiction is missing from the coverage page",
                   f"{len(missing)} missing: " + "; ".join(missing))
 
+    def check_build_identity():
+        """I01 (ERROR) — every page (Briefing, Analysis, Evidence, Methods, About, coverage), build.json and every CSV
+        and JSON row carry the same build_id and generated_at. I02 (ERROR) — the headline totals agree across the
+        pages and with the CSV / JSON rows: developments and items, each domain's developments and items, and the
+        formal-decision counts (developments and items)."""
+        import csv as _csv, io as _io, json as _json
+        from pathlib import Path
+        if not meta.get("docs_dir"):
+            return
+        d = Path(meta["docs_dir"])
+        bj = d / "build.json"
+        if not bj.exists():
+            R._skipped.add("I")
+            return
+        man = _json.loads(bj.read_text(encoding="utf-8"))
+        ref = (str(man.get("build_id", "")), str(man.get("generated_at", "")))
+        bad = []
+
+        def _same(where, bid, gen):
+            if (str(bid), str(gen)) != ref:
+                bad.append(f"{where}: {bid} / {gen}")
+        pages = {}
+        for fn in ("index.html", "analysis.html", "evidence.html", "methods.html", "about.html", "coverage.html"):
+            f = d / fn
+            if not f.exists():
+                bad.append(f"{fn}: missing")
+                continue
+            pages[fn] = f.read_text(encoding="utf-8")
+            b_ = re.search(r'<meta name="build-id" content="([^"]*)">', pages[fn])
+            g_ = re.search(r'<meta name="generated-at" content="([^"]*)">', pages[fn])
+            _same(fn, b_.group(1) if b_ else "(none)", g_.group(1) if g_ else "(none)")
+            bt = re.search(r'data-built="([^"]*)"', pages[fn])
+            if bt and bt.group(1) != ref[1]:
+                bad.append(f"{fn} header time: {bt.group(1)}")
+        jf, cf = d / "data" / "feed-latest.json", d / "data" / "feed-latest.csv"
+        jrows, crows = None, None
+        if jf.exists():
+            js = _json.loads(jf.read_text(encoding="utf-8"))
+            _same("feed-latest.json", js.get("build_id", "(none)"), js.get("generated_at", "(none)"))
+            jrows = js.get("items") or []
+            for r_ in {(r_.get("build_id"), r_.get("generated_at")) for r_ in jrows}:
+                _same("feed-latest.json rows", *r_)
+        else:
+            bad.append("feed-latest.json: missing")
+        if cf.exists():
+            crows = list(_csv.DictReader(_io.StringIO(cf.read_text(encoding="utf-8-sig"))))
+            for r_ in {(r_.get("build_id"), r_.get("generated_at")) for r_ in crows}:
+                _same("feed-latest.csv rows", *r_)
+        else:
+            bad.append("feed-latest.csv: missing")
+        if bad:
+            R.err("Identity", "I01_build_identity", "Pages and exports do not carry one build identity",
+                  f"build.json {ref[0]} / {ref[1]} vs " + "; ".join(bad[:8]))
+
+        # ---- I02 headline totals --------------------------------------------------------------------------
+        if not crows:
+            return
+        n = len(crows)
+        ev = lambda rows: len({r_.get("cluster_id") for r_ in rows})
+        tot = (ev(crows), n)
+        mism = []
+
+        def _cmp(where, got, want):
+            if got != want:
+                mism.append(f"{where}: {got} vs exports {want}")
+        _cmp("build.json items_published", man.get("items_published"), n)
+        if jrows is not None:
+            _cmp("JSON rows", len(jrows), n)
+            _cmp("JSON count", js.get("count"), n)
+            _cmp("JSON developments", ev(jrows), tot[0])
+        for fn, h in pages.items():
+            if fn == "coverage.html":
+                continue
+            m = re.search(r"·\s*([\d,]+)\s*(?:<[^>]+>)?developments?(?:</[^>]+>)?\s*\(([\d,]+)\s*items?\)", h)
+            if m:
+                _cmp(f"{fn} header", (int(m.group(1).replace(",", "")), int(m.group(2).replace(",", ""))), tot)
+            else:
+                mism.append(f"{fn} header: not found")
+            for t_ in set(re.findall(r'Evidence\s*<span class="tabcount">\(([\d,]+)\)</span>', h)):
+                _cmp(f"{fn} Evidence tab", int(t_.replace(",", "")), tot[0])
+        # domain counts: the Briefing legend and A1 carry data-layer / data-items / data-events
+        by = {}
+        for r_ in crows:
+            by.setdefault(r_.get("stage"), []).append(r_)
+        for fn, pat in (("index.html", r'<a class="dsl"[^>]*data-layer="(\w+)" data-items="(\d+)">.*?data-events="(\d+)"'),
+                        ("analysis.html", r'<a class="hb"[^>]*data-layer="(\w+)" data-items="(\d+)">.*?data-events="(\d+)"')):
+            hits = re.findall(pat, pages.get(fn, ""))
+            if not hits:
+                mism.append(f"{fn} domain counts: not found")
+            for k, it, e_ in hits:
+                rows = by.get(k, [])
+                _cmp(f"{fn} {k}", (int(e_), int(it)), (ev(rows), len(rows)))
+        # formal decisions: the Briefing strip (developments, items in small text) and the A6 cells
+        bym = {}
+        for r_ in crows:
+            bym.setdefault(r_.get("materiality"), []).append(r_)
+        for k in B.FORMAL_DECISIONS:
+            m = re.search(r'<li class="kf-c" data-kf="' + k + r'"><span class="kf-v">(\d+)</span>.*?</li>',
+                          pages.get("index.html", ""), re.S)
+            if not m:
+                continue
+            sm = re.search(r'class="kf-s">(\d+) items<', m.group(0))
+            rows = bym.get(k, [])
+            _cmp(f"Briefing {k}", (int(m.group(1)), int(sm.group(1)) if sm else int(m.group(1))), (ev(rows), len(rows)))
+        a6 = pages.get("analysis.html", "")
+        if 'class="dtab dtab-fit a6"' in a6:
+            body = a6.split('class="dtab dtab-fit a6"', 1)[1].split("</tbody>", 1)[0]
+            lbl2k = {_html.unescape(v): k for k, v in B.FIG_LAYER_LABEL.items()}
+            for lab, cells in re.findall(r'<tr><th scope="row">([^<]+)</th>(.*?)</tr>', body, re.S):
+                k = lbl2k.get(_html.unescape(lab))
+                if not k:
+                    continue
+                tds = re.findall(r"<td[^>]*>(.*?)</td>", cells, re.S)[1:]
+                for (mk, _l), td in zip(B.A6_COLS, tds):
+                    v = re.match(r"(\d+)(?:<span class=\"tpi\"> · (\d+) items</span>)?$", _html.unescape(td))
+                    rows = [r_ for r_ in by.get(k, []) if r_.get("materiality") == mk]
+                    if v:
+                        _cmp(f"A6 {k} {mk}", (int(v.group(1)), int(v.group(2) or v.group(1))), (ev(rows), len(rows)))
+        if mism:
+            R.err("Identity", "I02_totals_mismatch", "Headline totals differ between pages and exports",
+                  "; ".join(mism[:8]))
+
     # ---- layered execution with dependency short-circuit ----
     integrity = (check_fields, check_routes)
     scope_facets = (check_scope, check_facets, check_provenance, check_dates,
                     check_duplicates, check_classification_precision, check_boundary_queue,
                     check_eval_freshness, check_feed_log_write, check_source_health, check_source_status, check_coverage_classified,
-                    check_coverage_page)
+                    check_coverage_page, check_build_identity)
     aggregates = (check_home, check_analysis, check_coherence, check_render, check_empty_states, check_topic_tags)
 
     for fn in integrity + scope_facets:
