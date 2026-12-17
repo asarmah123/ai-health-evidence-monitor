@@ -80,6 +80,22 @@
    "facet": "Accuracy figure",
    "what": "The accuracy figure states the taxonomy it was measured on (2.59) and that re-measurement is pending.",
    "why": "The figure was quoted without the taxonomy it was measured on."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.78",
+   "page": "Briefing (key figures); Analysis (Clinical evidence by study design and record status); Evidence (Design filter, item label); export",
+   "facet": "Study design; record status",
+   "what": "A preprint or a trial registration keeps its own design where one is identified; that it is a preprint, a registration, a conference abstract, a peer-reviewed article or another record is a new facet, record status (export column record_status). 16 December build: 24 items change design (16 preprints and 5 registrations now read “Design not identified”; 3 preprints read their named design: retrospective, real-world, RCT); clinical evidence developments with “Design not identified” 15 of 46 → 30 of 46. Detection log (titles only): 603 items change design (546 now read “Design not identified”, 56 a named design, 1 no design as it is not a study). No stage, evidence type, materiality or decision type changes.",
+   "why": "Preprint and registration are publication statuses, not study designs: a preprinted randomised trial was labelled only as a preprint, and the count of studies with no identified design left out preprints and registrations that name none."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.78",
+   "page": "All pages",
+   "facet": "Wording",
+   "what": "“N clinical studies” reads “N clinical evidence developments”; a zero count reads “none identified in monitored records”; “build validated” reads “Publication checks: passed” with “Source retrieval: complete” or “partial (N of M failed)”.",
+   "why": "The clinical count includes trial registrations and preprints, not only studies; a zero is what the monitored records show, not an absence; “validated” read as a claim about the data."
   }
  ]
 }

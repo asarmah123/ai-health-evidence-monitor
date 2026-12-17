@@ -1,27 +1,27 @@
 {
-  "build_id": "50101496983",
-  "generated_at": "2026-12-17T16:33:14Z",
-  "taxonomy_version": "2.77",
-  "git_commit": "193336ac13a3b8dc064b7ed6bf1fcc9108498ff3",
-  "items_published": 119,
-  "sources_contributing": 42,
+  "build_id": "50140613530",
+  "generated_at": "2026-12-17T19:42:19Z",
+  "taxonomy_version": "2.78",
+  "git_commit": "79985092975d5e83d67f713fc778518ffe13ccb4",
+  "items_published": 129,
+  "sources_contributing": 45,
   "sources_expected": 109,
   "silent_sources": 0,
-  "errored_sources": 8,
+  "errored_sources": 0,
   "fallback_sources": 0,
-  "daily_sources_updated": 5,
+  "daily_sources_updated": 6,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 37,
+  "weekly_monthly_search_sources_updated": 39,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 37,
-  "failed_sources": 8,
+  "weekly_monthly_sources_updated": 39,
+  "failed_sources": 0,
   "undated_items": 0,
   "source_status": {
     "totals": {
-      "updated": 42,
-      "no new items": 59,
-      "failed": 8,
+      "updated": 45,
+      "no new items": 64,
+      "failed": 0,
       "fallback": 0,
       "validation failure": 0
     },
@@ -35,22 +35,22 @@
       },
       "Official feed or page": {
         "updated": 5,
-        "no new items": 12,
-        "failed": 2,
+        "no new items": 14,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "Other feed or page": {
-        "updated": 8,
+        "updated": 9,
         "no new items": 9,
-        "failed": 1,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "News search": {
-        "updated": 14,
-        "no new items": 27,
-        "failed": 5,
+        "updated": 16,
+        "no new items": 30,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       }
@@ -58,8 +58,8 @@
     "by_jurisdiction_group": {
       "United States": {
         "updated": 2,
-        "no new items": 11,
-        "failed": 1,
+        "no new items": 12,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
@@ -78,9 +78,9 @@
         "validation failure": 0
       },
       "Asia-Pacific": {
-        "updated": 1,
+        "updated": 2,
         "no new items": 7,
-        "failed": 1,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
@@ -92,16 +92,16 @@
         "validation failure": 0
       },
       "Middle East & Africa": {
-        "updated": 0,
+        "updated": 1,
         "no new items": 0,
-        "failed": 1,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "Global bodies (WHO, OECD, IMDRF, HTA networks)": {
         "updated": 0,
-        "no new items": 2,
-        "failed": 2,
+        "no new items": 4,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
@@ -113,29 +113,29 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 27,
-        "no new items": 19,
-        "failed": 3,
+        "updated": 28,
+        "no new items": 21,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 40,
-  "geography_completeness_pct": 33.6,
-  "native_url_pct": 77.3,
-  "gnews_redirect_items": 27,
+  "geography_placed": 43,
+  "geography_completeness_pct": 33.3,
+  "native_url_pct": 76.7,
+  "gnews_redirect_items": 30,
   "gnews_resolution": {
-    "attempted": 27,
+    "attempted": 30,
     "resolved": 0,
     "reasons": {
       "decode request returned no link (HTTP 200)": 6,
-      "circuit breaker (after 6 consecutive failures)": 21
+      "circuit breaker (after 6 consecutive failures)": 24
     }
   },
   "qa": {
-    "input": 119,
-    "published": 119,
+    "input": 129,
+    "published": 129,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -144,7 +144,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 1,
-    "new_backfill": 0
+    "new": 12,
+    "new_backfill": 5
   }
 }
