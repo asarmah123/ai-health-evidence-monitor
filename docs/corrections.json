@@ -96,6 +96,14 @@
    "facet": "Wording",
    "what": "“N clinical studies” reads “N clinical evidence developments”; a zero count reads “none identified in monitored records”; “build validated” reads “Publication checks: passed” with “Source retrieval: complete” or “partial (N of M failed)”.",
    "why": "The clinical count includes trial registrations and preprints, not only studies; a zero is what the monitored records show, not an absence; “validated” read as a claim about the data."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.79",
+   "page": "Analysis (Clinical evidence by study design and record status); Briefing (key figures); Methods (Classification); Evidence (item label); export",
+   "facet": "Record status",
+   "what": "The record status “peer-reviewed article” reads “Journal-indexed article” (export value “journal-indexed article”). The same items carry it: in the 16 December build 34 items change label and no other facet moves; detection log (titles only): 1,691 items change label, no other change.",
+   "why": "The rules read where an article is indexed, not whether it was peer-reviewed; the old label claimed a review status the monitor does not verify."
   }
  ]
 }
