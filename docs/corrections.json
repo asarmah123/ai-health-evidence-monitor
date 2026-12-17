@@ -1,0 +1,85 @@
+{
+ "_comment": "Corrections log: what changed in classification or counting, where and why. No source names. Published as docs/corrections.html and docs/corrections.json.",
+ "entries": [
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.76",
+   "page": "All pages",
+   "facet": "Decision type; evidence type",
+   "what": "An item that is not from the deciding body's own channel no longer carries a decision type, and a granted authorisation reported by a news site or the trade press reads \"Reported authorisation (unconfirmed)\". Detection log: 16 items previously typed as an authorisation (1 in the 16 December build), all from news sites or news searches; 206 market-access items lose a decision type (7 in the 16 December build), most of which read \"Unknown\".",
+   "why": "A report of a decision is not the decision: only the deciding body's own channel confirms it."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.76",
+   "page": "Evidence; Analysis (Activity, formal decisions and source coverage)",
+   "facet": "Evidence type",
+   "what": "\"Payment / coverage\" is replaced by Payment policy, Coverage determination, Coding and Coverage or payment (unspecified). Detection log: 27 items; 16 December build: 6 (the payer final-rule provisions now read Payment policy).",
+   "why": "A payment provision is not a coverage decision; the two were counted together."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.76",
+   "page": "Evidence; Analysis",
+   "facet": "Parent document",
+   "what": "Provisions of one official instrument now name it (\"1 of 4 provisions in ...\"); each provision is still counted as a development, and the decision figures state how many documents the developments come from. No classification changes.",
+   "why": "Several developments from one document read as independent decisions."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.76",
+   "page": "Evidence; Analysis (Regulators)",
+   "facet": "Evidence type; body role",
+   "what": "Guidance from a professional body (a national medical association, a specialty society) reads \"Professional-body guidance\" and is never counted as a regulator or a regulatory decision. Detection log: 3 items (1 in the 16 December build), previously typed as industry news or a product launch.",
+   "why": "A professional body is not a regulator."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.76",
+   "page": "Evidence; Analysis",
+   "facet": "Stage",
+   "what": "A title naming a cost model, cost-effectiveness, cost-utility, budget impact or resource use goes to HEOR & HTA, never Clinical evidence. Detection log: 1 item moved from Clinical evidence to HEOR & HTA (now typed Methodology); none in the 16 December build.",
+   "why": "Economic content belongs with health-economic evidence."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.76",
+   "page": "Analysis (Clinical evidence by study design)",
+   "facet": "Study design",
+   "what": "Trial registrations are shown on their own (\"Trial registration, no results\"), no longer under \"Prospective\". Display only; the stored maturity level is unchanged.",
+   "why": "A registration has no results and is not a prospective study."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.77",
+   "page": "Evidence; export",
+   "facet": "Decision type",
+   "what": "Items from the deciding body's own channel carry a real decision type: an official payment provision reads Payment policy (was Unknown or Payment / coding), a regulator's granted authorisation reads Authorisation. Detection log: 7 items (5 payment provisions, 2 authorisations); 16 December build: 5 payment provisions. No materiality changes. No official coverage determination or HTA-body recommendation was in the log.",
+   "why": "\"Unknown\" was shown although the rule family was identified."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.77",
+   "page": "Analysis (Clinical evidence by study design); Evidence (Design filter, item label); export",
+   "facet": "Study design",
+   "what": "Study design now comes from the indexed publication type first, then title and metadata rules, with a defined set of eleven designs, and applies to Clinical evidence and Research items only: items in other domains carry no design label (export: \"not applicable\"), and HEOR & HTA items show their subtype instead. 16 December build: clinical developments with \"Design not identified\" 21 of 46 → 15 of 46; 12 items change design label and 6 HEOR & HTA items no longer carry one. Detection log (titles only): 484 items change label and 77 HEOR & HTA items no longer carry one (22 of them the generic \"Value evidence\"); 267 Clinical evidence and Research items whose only label was the generic \"Value evidence\" now read \"Design not identified\"; items that are not studies (commentary, methods papers) no longer carry a design.",
+   "why": "Design labels mixed study designs with evidence kinds, and were shown on items that are not studies; the publication type was fetched but not used."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.77",
+   "page": "Analysis (HEOR & HTA); Evidence (filter, item label); export",
+   "facet": "HEOR & HTA subtype",
+   "what": "New facet, shown on each HEOR & HTA item in place of a design label. Detection log: 77 HEOR & HTA items get a subtype (cost-effectiveness 16, budget impact 3, resource use 4, methodology 12, HTA-body news 2, other / not identified 40); 16 December build: 6.",
+   "why": "Economic evaluations, methods papers and HTA-body news were counted together."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.77",
+   "page": "All pages",
+   "facet": "Accuracy figure",
+   "what": "The accuracy figure states the taxonomy it was measured on (2.59) and that re-measurement is pending.",
+   "why": "The figure was quoted without the taxonomy it was measured on."
+  }
+ ]
+}
