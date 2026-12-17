@@ -82,8 +82,9 @@ Since 2.74 a study whose title and summary name no design is stored as `Not stat
 as the default `Retrospective`; a study that says retrospective keeps `Retrospective`. The CSV / JSON column
 `evidence_maturity` holds the level (0 to 4) and `not_stated` for these studies; the classification history and the
 build history (clinical evidence by design) use the same value. Two labels are displayed in other words: `Discovery`
-is shown as "Preprint / early research" and `Not stated` as "Design not stated". The Evidence filter, the item label
-and the study-design breakdown use the same displayed label.
+(maturity 0, a preprint server's item) is shown as "Preprint, not peer-reviewed" and `Not stated` as "Design not
+identified (title/metadata)": the rules found no design in the title or metadata, which does not mean the study states
+none. The Evidence filter, the item label and the study-design breakdown use the same displayed label.
 
 Facets are automated triage signals, not authoritative determinations, and may contain errors.
 
@@ -94,8 +95,9 @@ Facets are automated triage signals, not authoritative determinations, and may c
 ## 5. Jurisdiction (`country`, `region`)
 
 Country read from structured metadata (a trial's location, a regulator's jurisdiction) or a
-distinctive body/geography term — never inferred from a news query's target country. Country maps to
-a macro-region:
+distinctive body/geography term — never inferred from a news query's target country or from the publisher's
+location. An item with neither is "not specified" in the exports and is counted as "Not specified" in the regions
+figure (A8). Country maps to a macro-region:
 
 **North America · Europe · Asia-Pacific · Latin America · Middle East & Africa**
 
@@ -148,7 +150,14 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   ranked"; the Home insights use the same floor (2.72).
 - **Events.** Items reporting the same development (the same body named, overlapping key terms, dates within ±3
   days) are grouped as one event led by the body's own item when there is one; counts show events, with items in
-  brackets where they differ; nothing is dropped and exports keep every item with `cluster_id` and `is_primary` (2.72).
+  brackets where they differ; nothing is dropped and exports keep every item with `cluster_id` and `cluster_lead` (yes
+  for the lead report of its development; `is_primary`, the same values, is deprecated and kept for one release) (2.72).
+- **Provenance (exports).** `source_role` says what kind of source an item comes from: official (a regulator, HTA body
+  or payer), journal, preprint or trial registry when the item is the source's own publication, else industry press or
+  other news/commentary (every item reached through Google News is one of these two). `source_ref` is the document
+  identifier the item's metadata carries (DOI, PMID, NCT, Federal Register document number, official document id),
+  else empty. `link_status` is direct, resolved (a Google News redirect decoded to the article) or unresolved via
+  Google News (the link is the redirect, marked "link via Google News"; never the publisher's homepage).
   Regulator, HTA-body and payer panels, the most-active line and the "above its recent norm" insight count events too,
   with items in brackets (2.73). The above-norm insight compares event counts only with event history, and stays off
   until 7 builds of it exist.

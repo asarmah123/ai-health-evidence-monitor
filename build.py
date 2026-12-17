@@ -2007,6 +2007,35 @@ def fetch_gnews(sources, now, default_days):
     return items, dead
 
 
+# The document identifier an item's own metadata carries (2026-12-17; export column source_ref): an official document
+# id, a ClinicalTrials.gov NCT number, a PubMed PMID, a DOI (in the link or the summary), a Federal Register document
+# number or an arXiv id. Read from the item's link, title and summary only; empty when none is there.
+_REF_NCT_RE = re.compile(r"\b(NCT\d{8})\b")
+_REF_PMID_RE = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d+)")
+_REF_DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>?#]+)", re.I)
+_REF_FR_RE = re.compile(r"federalregister\.gov/(?:documents|d)/(?:\d{4}/\d{2}/\d{2}/)?(\d{4}-\d{4,6})")
+_REF_ARXIV_RE = re.compile(r"arxiv\.org/(?:abs|pdf)/(\d{4}\.\d{4,5})")
+
+
+def document_ref(i):
+    url = i.get("url", "") or ""
+    if "news.google.com" in url:
+        url = i.get("resolved_url") or ""
+    text = (i.get("title", "") or "") + " " + (i.get("summary", "") or "")
+    if i.get("doc_id") and not _REF_FR_RE.search(url):
+        return str(i["doc_id"])
+    for rx, fmt, where in ((_REF_FR_RE, "FR:{}", url), (_REF_NCT_RE, "{}", url + " " + text),
+                           (_REF_PMID_RE, "PMID:{}", url), (_REF_DOI_RE, "DOI:{}", url),
+                           (_REF_ARXIV_RE, "arXiv:{}", url), (_REF_DOI_RE, "DOI:{}", text)):
+        m = rx.search(where)
+        if m:
+            v = m.group(1)
+            if fmt.startswith("DOI"):
+                v = re.sub(r"(v\d+)?(\.full)?[.,;:)\]]*$", "", v)
+            return fmt.format(v)
+    return ""
+
+
 def _gnews_url_from_batch(text):
     """Extract the publisher URL from a Google News batchexecute response body. Pure/parsing-only, so it
     is unit-testable without the network."""
@@ -2038,13 +2067,19 @@ def _resolve_gnews_url(url, timeout=6):
     real URL or None. NETWORK-DEPENDENT and NON-FATAL: any failure returns None and the caller keeps the
     Google URL. Runs on the build's open network; the CI sandbox blocks news.google.com, so the live path
     is validated by the next build's E12_gnews_prevalence signal, not from here."""
+    _resolve_gnews_url.last_reason = ""
     if "news.google.com/rss/articles/" not in url:
+        _resolve_gnews_url.last_reason = "not a Google News article link"
         return None
     try:
-        html = requests.get(url, headers={"User-Agent": _GNEWS_UA}, timeout=timeout).text
+        r0 = requests.get(url, headers={"User-Agent": _GNEWS_UA}, timeout=timeout)
+        html = r0.text
         sig = re.search(r'data-n-a-sg="([^"]+)"', html)
         ts = re.search(r'data-n-a-ts="([^"]+)"', html)
         if not (sig and ts):
+            # 2026-12-17: why, counted per build (build.json gnews_resolution)
+            _resolve_gnews_url.last_reason = ("consent redirect" if "consent.google" in (r0.url or "")
+                                              else f"no decoding tokens (HTTP {r0.status_code})")
             return None
         aid = url.split("/articles/")[1].split("?")[0]
         r = requests.post("https://news.google.com/_/DotsSplashUi/data/batchexecute",
@@ -2052,22 +2087,34 @@ def _resolve_gnews_url(url, timeout=6):
                           headers={"User-Agent": _GNEWS_UA,
                                    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
                           timeout=timeout)
-        return _gnews_url_from_batch(r.text)
-    except Exception:
+        out = _gnews_url_from_batch(r.text)
+        if not out:
+            _resolve_gnews_url.last_reason = f"decode request returned no link (HTTP {r.status_code})"
+        return out
+    except Exception as e:
+        _resolve_gnews_url.last_reason = ("consent redirect" if "consent.google" in str(e)
+                                          else f"network error ({type(e).__name__})")
         return None
 
 
-def resolve_gnews_urls(items, resolver=None, cache=None, max_failures=6):
+_resolve_gnews_url.last_reason = ""
+
+
+def resolve_gnews_urls(items, resolver=None, cache=None, max_failures=6, stats=None):
     """Attempt to decode news.google.com redirect URLs to the publisher ARTICLE URL. On success the decoded
     URL goes in `resolved_url` (the href prefers it); `url` ALWAYS stays the Google-News redirect — the only
     article-specific link the feed provides — and items stay flagged `gnews` so cards mark 'via Google News'.
     Three explicit states result: resolved (`resolved_url` set), unresolved gnews (`resolved_url=None`,
     `url`=redirect), native (not gnews). `publisher_url` (the homepage) is NEVER used as an article href.
     Best-effort + cached, with a CIRCUIT-BREAKER after `max_failures` consecutive failures. Returns the
-    count resolved."""
+    count resolved. `stats` (a dict), when given, receives {attempted, resolved, reasons: {why: count}}."""
     resolver = resolver or _resolve_gnews_url
     cache = cache if cache is not None else {}
     resolved, fails = 0, 0
+    reasons = {}
+
+    def _why(r):
+        reasons[r] = reasons.get(r, 0) + 1
     for i in items:
         u = i.get("url", "") or ""
         if "news.google.com/rss/articles/" not in u:
@@ -2076,16 +2123,34 @@ def resolve_gnews_urls(items, resolver=None, cache=None, max_failures=6):
         i.setdefault("resolved_url", None)
         if u in cache:
             real = cache[u]
+            if not real:
+                _why("cached failure")
         elif fails >= max_failures:
             real = None                      # circuit-breaker: endpoint looks down this run
+            _why(f"circuit breaker (after {max_failures} consecutive failures)")
         else:
             real = resolver(u)
             cache[u] = real
             fails = 0 if real else fails + 1
+            if not real:
+                _why(getattr(resolver, "last_reason", "") or "no link returned")
         if real:
             i["resolved_url"] = real          # url stays the redirect; href prefers this
             resolved += 1
+    if stats is not None:
+        stats.update({"attempted": sum(reasons.values()) + resolved, "resolved": resolved, "reasons": reasons})
     return resolved
+
+
+GNEWS_RESOLUTION = {}       # this build's resolution counts and reasons (build.json); filled by render()
+
+
+def link_status(item):
+    """direct (the item's own link) \u00b7 resolved (a Google News redirect decoded to the article) \u00b7 unresolved via
+    Google News (the link is the redirect; never the publisher homepage)."""
+    if not (item.get("gnews") or "news.google.com" in (item.get("url") or "")):
+        return "direct"
+    return "resolved" if item.get("resolved_url") else "unresolved via Google News"
 
 
 # ---- Publisher name (2026-12-09) -----------------------------------------------------------------------------------
@@ -2136,7 +2201,7 @@ def _via_gnews_html(item):
     (whose href is a Google redirect, not the publisher article). Empty for resolved or native items.
     Mirrors the client feed's inline marker so every prominent card is labeled consistently."""
     if item.get("gnews") and not item.get("resolved_url"):
-        return ' · <span class="viagn">via Google News</span>'
+        return ' · <span class="viagn">link via Google News</span>'
     return ""
 
 
@@ -3660,12 +3725,13 @@ DESIGN_NOT_STATED_VALUE, DESIGN_NOT_STATED_LABEL = "not_stated", "Not stated"   
 # Display only (2026-12-16): the stored "Discovery" reads "Preprint / early research" on every page; the stored
 # "Not stated" (2.74) reads "Design not stated". One display label per item, used by the item facet, the Evidence
 # Design filter and the study-design breakdown alike.
-DESIGN_DISPLAY = {"Discovery": "Preprint / early research", "Not stated": "Design not stated"}
+DESIGN_DISPLAY = {"Discovery": "Preprint, not peer-reviewed", "Not stated": "Design not identified (title/metadata)"}
 DESIGN_CAPTION = "From titles and metadata; not an appraisal of evidence quality."
 # 2.74: a study that names no design is stored as not_stated ("Not stated"), shown as "Design not stated".
 DESIGN_NOT_STATED = DESIGN_DISPLAY["Not stated"]
-DESIGN_NOT_STATED_NOTE = ("\u201cDesign not stated\u201d: a study whose title and abstract name no design "
-                          "(stored as not_stated).")
+DESIGN_NOT_STATED_NOTE = ("\u201cDesign not identified (title/metadata)\u201d: a study whose title and metadata "
+                          "name no design the rules recognise (stored as not_stated). \u201cPreprint, not "
+                          "peer-reviewed\u201d: a preprint server's item (maturity 0).")
 DESIGN_DISPLAY_ORDER = [DESIGN_DISPLAY.get(l, l) for l in DESIGN_ORDER]
 
 
@@ -3862,6 +3928,9 @@ _AUTHORITY_GEO_RE = re.compile(
     r"|fimea|amgros|aihta|sfda|sahpra|anvisa|conitec|cofepris|anmat|haute autorite|cnedimts")
 
 
+GEO_NOT_SPECIFIED = "not specified"       # 2026-12-17: an item with no country / region in its own content
+
+
 def region_of(i, institutional_only=False):
     """Macro-region for an item. When the TITLE names 2+ countries in DIFFERENT macro-regions
     (e.g. 'Ghana, China push AI …' → 'Middle East & Africa; Asia-Pacific'), return them '; '-joined
@@ -4034,8 +4103,27 @@ UNITS_LEGEND = ("Developments: distinct developments after grouping reports of t
 
 
 def units_html(e, n, cls="tpi"):
-    """Developments first; the item count as small secondary text where it differs."""
-    return f'{e}<span class="{cls}"> \u00b7 {n} items</span>' if e != n else f"{e}"
+    """Developments first; the item count as small secondary text where it differs. The text layer reads
+    "15 developments \u00b7 19 items" (the word "developments" is visually hidden; the separator is real text)."""
+    return (f'{e}<span class="vh"> {_dev_word(e)}</span><span class="{cls}"> \u00b7 {n} items</span>' if e != n
+            else f"{e}")
+
+
+def _dev_word(e):
+    return "development" if e == 1 else "developments"
+
+
+def dual_count_text(e, n):
+    """'15 developments \u00b7 19 items', or '15 developments' where the counts agree (aria-labels, the text layer)."""
+    return f"{e} {_dev_word(e)}" + (f" \u00b7 {n} item{'' if n == 1 else 's'}" if e != n else "")
+
+
+VH_SEP = '<span class="vh"> \u00b7 </span>'      # a separator for the text layer only (visually hidden)
+
+
+def _plain(fragment):
+    """The text of an HTML fragment (for an aria-label)."""
+    return html.unescape(re.sub(r"<[^>]+>", "", fragment or "")).strip()
 
 
 def clinical_focus(items):
@@ -4133,6 +4221,8 @@ def overview_stats(items):
     from collections import Counter
     countries = Counter(c for c in (country_of(i) for i in items) if c)
     macro = Counter(r for r in (MACRO.get(country_of(i)) for i in items) if r)
+    # 2026-12-17: items with no region in their own content (counted in A8 as "Not specified"; never inferred)
+    _ns_items = [i for i in items if not MACRO.get(country_of(i) or "")]
     # bodies by role (over all items, so ISPOR/HTAi in any layer are caught)
     bodies = _body_role_counts(items)
     # what each item reports (materiality, 2.63), derived exactly as render() derives it; no item is changed here
@@ -4159,6 +4249,7 @@ def overview_stats(items):
         "papers_events": event_count(papers), "econ_events": event_count(econ),
         "focus": clinical_focus(items),
         "countries": countries.most_common(), "macro": macro.most_common(),
+        "macro_not_specified": len(_ns_items), "macro_not_specified_events": event_count(_ns_items),
         "bodies": bodies,
         "body_events": _body_role_counts(items, events=True),    # 2.73: what the body panels and lines count
         "featured_pool": [i for i in items if i.get("is_primary", True)],   # 2026-12-16: featured candidates
@@ -4234,6 +4325,21 @@ def is_primary_source(it):
     type), not trade press, news or other secondary reports, and not reached through Google News."""
     return ((it.get("stype") or source_type(it)) in PRIMARY_SOURCE_TYPES
             and "news.google.com" not in link_url(it))
+
+
+# The role of an item's source, from the same rule (2026-12-17; export column source_role): a primary or official
+# source is official (a regulator, HTA body or payer), a journal, a preprint server or a trial registry; anything else
+# (including every item reached through Google News) is industry press or other news / commentary.
+_SOURCE_ROLE_OF_TYPE = {"Regulator": "official", "HTA / payer": "official", "Journal / evidence": "journal",
+                        "Preprint / research": "preprint", "Trial registry": "trial registry"}
+SOURCE_ROLES = ("official", "journal", "preprint", "trial registry", "industry press", "other news/commentary")
+
+
+def source_role(it):
+    st = it.get("stype") or source_type(it)
+    if is_primary_source(it):
+        return _SOURCE_ROLE_OF_TYPE[st]
+    return "industry press" if st == "Industry press" else "other news/commentary"
 
 
 # Featured slots (2026-12-16, consistency pass): up to three, one per domain. Each is the highest-ranked primary or
@@ -4638,6 +4744,8 @@ ABOUT_SECTIONS = (("purpose", "Purpose", "What it is, and is not"),
 ABOUT_AUDIENCE = "HTA and HEOR \u00b7 regulatory science \u00b7 market access"
 ABOUT_BUILT = ("Reproducible rules, no language model; dates from the source; no causal claims; open source, "
                "no tracking.")
+ABOUT_NOT_SUBSTITUTE = ("It is not a substitute for regulatory assessment, critical appraisal of evidence, HTA or "
+                        "reimbursement analysis.")
 ABOUT_LEAD = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions, for researchers and "
               "practitioners in HTA, HEOR, regulatory science and market access.")
 # old Analysis anchors -> the section panel that now holds that content
@@ -4710,8 +4818,10 @@ def toc_html(entries, cls="toc", label="On this page"):
     """Side contents ("On this page"): [(anchor, label, short label)]; the short label is used in the narrow jump row."""
     def _a(a, full, short):
         if short and short != full:
-            return (f'<a class="hs" href="#{a}"><span class="toc-f">{html.escape(full)}</span>'
-                    f'<span class="toc-s">{html.escape(short)}</span></a>')
+            # the short label (narrow screens) is CSS-generated from data-s, so the text layer reads the full label
+            # once; the accessible name is the full label on every width
+            return (f'<a class="hs" href="#{a}" aria-label="{html.escape(full)}" data-s="{html.escape(short)}">'
+                    f'<span class="toc-f">{html.escape(full)}</span></a>')
         return f'<a href="#{a}">{html.escape(full)}</a>'
     return (f'<nav class="{cls}" aria-label="{html.escape(label)}"><p class="toc-h">On this page</p><ul>'
             + "".join(f"<li>{_a(a, f, sh)}</li>" for a, f, sh in entries) + '</ul></nav>')
@@ -4722,8 +4832,8 @@ KEY_POINT_TEMPLATES = {
                      "{e} developments were detected in monitored sources{typical}."),
     "typical": " (typical: about {t})",
     "clinical": ("{c} was a clinical study.", "{c} were clinical studies."),
-    "clinical_design": ("{c} was a clinical study; {d} of these did not state a study design.",
-                        "{c} were clinical studies; {d} of these did not state a study design."),
+    "clinical_design": ("{c} was a clinical study; {d} of these had no study design identified in the title or metadata.",
+                        "{c} were clinical studies; {d} of these had no study design identified in the title or metadata."),
     # 2026-12-16: one count line; a zero reads as a count detected in monitored sources, never as absence
     "formal": "Detected in monitored sources: {parts}.",
     "payment": ("{p} coverage or payment change", "{p} coverage or payment changes"),
@@ -4821,7 +4931,7 @@ def key_figures(items, o):
         elif k == "clinical":
             v = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
             d = dict(clinical_design_breakdown(items)).get(DESIGN_NOT_STATED, 0)
-            out.append((k, lbl, v, f"{d} with design not stated"))
+            out.append((k, lbl, v, f"{d} with design not identified (title/metadata)"))
             continue
         else:
             v, m = me.get(k, 0), mc.get(k, 0)
@@ -4831,9 +4941,9 @@ def key_figures(items, o):
 
 def key_figures_html(items, o):
     cells = "".join(
-        f'<li class="kf-c" data-kf="{k}"><span class="kf-v">{v}</span><span class="kf-l">'
+        f'<li class="kf-c" data-kf="{k}"><span class="kf-v">{v}</span> <span class="kf-l">'
         + (dterm(lbl) if k == "developments" else html.escape(lbl)) + '</span>'
-        + (f'<span class="kf-s">{html.escape(sm)}</span>' if sm else "") + '</li>'
+        + (f'{VH_SEP}<span class="kf-s">{html.escape(sm)}</span>' if sm else "") + '</li>'
         for k, lbl, v, sm in key_figures(items, o))
     return f'<ul class="kf" aria-label="Key figures">{cells}</ul>'
 
@@ -4847,11 +4957,16 @@ def domain_stack_html(o):
     seg = "".join(f'<span style="width:{vals[k] / tot * 100:.2f}%;background:var(--st-{k})"></span>'
                   for k in LAYERS if vals[k])
     aria = "Developments by domain: " + ", ".join(f"{FIG_LAYER_LABEL[k]} {vals[k]}" for k in LAYERS)
-    leg = "".join(f'<a class="dsl" href="evidence.html?layer={k}" data-layer="{k}" data-items="{it.get(k, 0)}">'
-                  f'<i style="background:var(--st-{k})"></i>{html.escape(FIG_LAYER_LABEL[k])} '
-                  f'<b data-events="{vals[k]}">{vals[k]}</b></a>' for k in LAYERS)
+    def _dual(k):                 # the visible count is developments; the text layer adds the unit and the items
+        e, n = vals[k], it.get(k, 0)
+        return f'<span class="vh"> {_dev_word(e)}' + (f' \u00b7 {n} items' if e != n else "") + '</span>'
+    leg = VH_SEP.join(
+        f'<a class="dsl" aria-label="{html.escape(FIG_LAYER_LABEL[k])}: {dual_count_text(vals[k], it.get(k, 0))}" '
+        f'href="evidence.html?layer={k}" data-layer="{k}" data-items="{it.get(k, 0)}">'
+        f'<i style="background:var(--st-{k})"></i>{html.escape(FIG_LAYER_LABEL[k])} '
+        f'<b data-events="{vals[k]}">{vals[k]}</b>{_dual(k)}</a>' for k in LAYERS)
     return (f'<div class="dsbar" role="img" aria-label="{html.escape(aria)}">{seg}</div>'
-            f'<p class="dsleg">{leg}<a class="dsmore" href="analysis.html">Analysis \u2192</a></p>')
+            f'<p class="dsleg">{leg}{VH_SEP}<a class="dsmore" href="analysis.html">Analysis \u2192</a></p>')
 
 
 # Source coverage for the formal-decision columns of A6, from the coverage table: in how many of the jurisdictions the
@@ -4928,16 +5043,22 @@ def _domain_bar_rows(dims, vals, it, peak, extra):
     out = ""
     for name, _hint, ks in dims:
         out += f'<div class="fig-grp">{html.escape(name)}</div>'
-        for k in ks:
+        for j, k in enumerate(ks):
+            if j:
+                out += VH_SEP          # consecutive bars do not run together in the text layer
             e, n = vals[k], it.get(k, 0)
-            small = f'<small>{n} items</small>' if e != n else ""
-            if (extra or {}).get(k):
-                small += f'<small class="hb-d">{extra[k]}</small>'
-            out += (f'<a class="hb" href="evidence.html?layer={k}" data-layer="{k}" data-items="{n}">'
-                    f'<span class="hb-l">{html.escape(FIG_LAYER_LABEL[k])}</span>'
+            small = f'<small>{VH_SEP}{n} items</small>' if e != n else ""
+            ex = (extra or {}).get(k)
+            if ex:
+                small += f'<small class="hb-d">{VH_SEP}{ex}</small>'
+            # the text layer reads "Regulatory: 15 developments \u00b7 19 items \u00b7 \u25b22"; so does the link's name
+            name = f"{FIG_LAYER_LABEL[k]}: {dual_count_text(e, n)}" + (f" \u00b7 {_plain(ex)}" if ex else "")
+            out += (f'<a class="hb" aria-label="{html.escape(name)}" href="evidence.html?layer={k}" data-layer="{k}" '
+                    f'data-items="{n}">'
+                    f'<span class="hb-l">{html.escape(FIG_LAYER_LABEL[k])}<span class="vh">: </span></span>'
                     f'<span class="hb-t"><span class="hb-f{" dec" if k in DECISION_LAYERS else ""}" '
                     f'style="width:{e / peak * 100:.1f}%"></span></span>'
-                    f'<span class="hb-v" data-events="{e}">{e}{small}</span></a>')
+                    f'<span class="hb-v" data-events="{e}">{e}<span class="vh"> {_dev_word(e)}</span>{small}</span></a>')
     return out
 
 
@@ -5329,7 +5450,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         return section_html(k, lbl, t, body + nxt, q)
     # A1 developments by domain, with the change vs the previous builds
     a1 = figure_html("Developments by domain",
-                     domain_bars_html(o, show_items=True, extra={k: pdelta(k) + _rarity(k) for k in LAYERS}),
+                     domain_bars_html(o, show_items=True,
+                                      extra={k: VH_SEP.join(x for x in (pdelta(k), _rarity(k)) if x) for k in LAYERS}),
                      sub=dterm() + ", with items in small text where they differ; \u25b2\u25bc vs last week",
                      note="Events: reports of the same development are grouped and counted once. \u25b2\u25bc: change "
                           "vs the average of the previous 7 builds. " + html.escape(HEOR_PLACEMENT_NOTE))
@@ -5341,9 +5463,9 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         _dt = _dsum or 1
         _seg = "".join(f'<span style="width:{n / _dt * 100:.2f}%;background:{design_colour(l, k)}" '
                        f'title="{html.escape(l)}: {n}"></span>' for k, (l, n) in enumerate(_dsg))
-        _leg = "".join(f'<span class="dsg-c"><i style="background:{design_colour(l, k)}"></i>'
-                       f'<span class="dsg-l">{html.escape(l)}</span><span class="dsg-n">{n}</span></span>'
-                       for k, (l, n) in enumerate(_dsg))
+        _leg = VH_SEP.join(f'<span class="dsg-c"><i style="background:{design_colour(l, k)}"></i>'
+                           f'<span class="dsg-l">{html.escape(l)}</span><span class="vh">: </span>'
+                           f'<span class="dsg-n">{n}</span></span>' for k, (l, n) in enumerate(_dsg))
         _dbody = (f'<div class="dstack" role="img" aria-label="Clinical evidence events by study design">{_seg}</div>'
                   f'<div class="dsg">{_leg}</div>')
     else:
@@ -5391,7 +5513,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     def _rows(rows, items_of, dec=False):
         if not rows:
             return '<div class="psub">0 detected in monitored sources</div>'
-        peak = rows[0][1] or 1
+        peak = max(n for _l, n in rows[:6]) or 1
         return "".join(
             f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
             f'<div class="tb"><div class="tf{" dec" if dec else ""}" style="width:{n/peak*100:.0f}%"></div></div>'
@@ -5409,13 +5531,18 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         note=BODY_PANEL_NOTE + " Pathways are matched in titles and metadata.") + '</div>')
     _mac = _by_events(o.get("macro", []), o.get("macro_events"))
     _cty = _by_events(o.get("countries", []), o.get("country_events"))
+    _mac_items = dict(o.get("macro", []))
+    if o.get("macro_not_specified"):      # 2026-12-17: counted, last, never inferred from the publisher
+        _mac = _mac[:5] + [("Not specified", o.get("macro_not_specified_events", o["macro_not_specified"]))]
+        _mac_items["Not specified"] = o["macro_not_specified"]
     a8 = ('<div class="panel">' + figure_html(
         "Regions and top countries",
-        _subh("By region", _mac) + _rows(_mac, dict(o.get("macro", [])))
+        _subh("By region", _mac) + _rows(_mac, _mac_items)
         + _subh("By country", _cty) + _rows(_cty, dict(o.get("countries", []))),
         sub="detected activity, not adoption",
         note="Developments detected in monitored sources (items in small text where they differ), not the level "
-             "of AI development or adoption.") + '</div>')
+             "of AI development or adoption. Not specified: no country or region in the item's own content; "
+             "it is never inferred from the publisher's location.") + '</div>')
     a9 = a9_html(history, o, built_at)
     _status = (f'<p class="bline">{html.escape(ANALYSIS_STATUS.format(**build_status_counts(health)))} \u2014 '
                '<a href="methods.html#validation">see Methods</a></p>') if health else ""
@@ -5472,9 +5599,27 @@ def _svg_stack30(rows, key="layers"):
                              f'style="fill:var(--st-{k})"><title>{html.escape(str(r.get("date", "")))} \u00b7 '
                              f'{FIG_LAYER_LABEL[k]}: {val}</title></rect>')
             acc += h
-    return (f'<svg class="a9c" viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" '
-            f'aria-label="{"Developments" if key == "layer_events" else "Items"} per build by domain, last {n} '
-            f'builds">{"".join(parts)}</svg>'), peak
+    # hidden from assistive technology with its legend (a9_html); the same numbers are in the data table
+    return (f'<svg class="a9c" viewBox="0 0 {W} {H}" preserveAspectRatio="none" focusable="false" aria-hidden="true">'
+            f'{"".join(parts)}</svg>'), peak
+
+
+def _a9_table(rows, key, unit):
+    """The A9 data table: one row per build, the chart's value per domain and the total; with developments, the
+    items too. Collapsed by default."""
+    dev = key == "layer_events"
+    head = ('<tr><th scope="col">Build</th>' + "".join(f'<th scope="col">{html.escape(FIG_LAYER_LABEL[k])}</th>'
+                                                       for k in LAYERS)
+            + '<th scope="col">Total</th>' + ('<th scope="col">Items</th>' if dev else "") + '</tr>')
+    body = ""
+    for r in rows:
+        vals = [int((r.get(key) or {}).get(k, 0)) for k in LAYERS]
+        body += (f'<tr><th scope="row">{html.escape(str(r.get("date", "")))}</th>'
+                 + "".join(f"<td>{v}</td>" for v in vals) + f"<td>{sum(vals)}</td>"
+                 + (f"<td>{sum(int(v) for v in (r.get('layers') or {}).values())}</td>" if dev else "") + "</tr>")
+    return (f'<details class="a9d"><summary>Data table: {unit} per build, last {len(rows)} builds</summary>'
+            f'<div class="dtabw"><table class="dtab dtab-fit a9t"><caption>{unit.capitalize()} per build by domain'
+            f'</caption><thead>{head}</thead><tbody>{body}</tbody></table></div></details>')
 
 
 def a9_html(history, o=None, built_at=None):
@@ -5512,10 +5657,11 @@ def a9_html(history, o=None, built_at=None):
                + '<span class="lgd-k">Grey: other domains</span>'
                + "".join(f'<span><i style="background:var(--st-{k})"></i>{html.escape(FIG_LAYER_LABEL[k])}</span>'
                          for k in LAYERS if k not in DECISION_LAYERS) + '</div>')
-        chart = (f'<div class="a9w"><div class="a9y">{peak} {unit}</div>{svg}<div class="a9x">'
-                 f'<span>{html.escape(str(rows[0].get("date", "")))}</span>'
+        chart = (f'<div class="a9vis" aria-hidden="true"><div class="a9w"><div class="a9y">{peak} {unit}</div>{svg}'
+                 f'<div class="a9x"><span>{html.escape(str(rows[0].get("date", "")))}</span>'
                  f'<span>{html.escape(str(rows[-1].get("date", "")))}: <span class="a9last">{html.escape(last_lbl)}'
-                 '</span></span></div></div>' + lgd)
+                 '</span></span></div></div>' + lgd + '</div>'
+                 + _a9_table(rows, "layer_events" if dev else "layers", unit))
     else:
         chart = (f'<p class="psub">The 30-build chart needs {A9_MIN_BUILDS} builds of history: {len(hist)} on '
                  'record so far.</p>')
@@ -6022,7 +6168,6 @@ h2.sec-l{margin-bottom:var(--sp-lc)}
 .toc a{display:block;padding:4px 0 4px 12px;margin-left:-1px;border-left:2px solid transparent;color:var(--ink-2);text-decoration:none}
 .toc a:hover{color:var(--accent-ink)}
 .toc a.on{color:var(--ink);font-weight:600;border-left-color:var(--accent)}
-.toc-s{display:none}
 .card3{border-top:2px solid var(--ink);padding-top:var(--sp-card);font-size:14.5px;color:var(--ink-2);line-height:1.55}
 .card3 h3{font:600 17px/1.35 var(--serif);margin:0 0 var(--sp-lab)}
 .card3 p{margin:0}
@@ -6143,13 +6288,15 @@ p.lead{font:400 22px/1.45 var(--serif);color:var(--ink);max-width:820px;margin:0
  .toc a{display:inline;padding:0;margin:0;border:0;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
  .toc a.on{font-weight:400}
  .toc a.hs .toc-f{display:none}
- .toc a.hs .toc-s{display:inline}
+ .toc a.hs::after{content:attr(data-s)}
  .crow{grid-template-columns:minmax(0,1fr);gap:4px}
  .c-l{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
  .c-l .art-k{margin:0}
  .a9c{min-height:140px}
  .a6.dtab-fit{table-layout:auto;min-width:560px}
  .a6 th,.a6 td{overflow-wrap:normal;hyphens:auto}
+ .a9t.dtab-fit{table-layout:auto;min-width:640px}
+ .a9t th,.a9t td{overflow-wrap:normal;white-space:nowrap}
  .a6 tr.covrow th{min-width:150px}
 }
 @media(max-width:640px){
@@ -6366,7 +6513,7 @@ function render(){
   $('#feed').innerHTML = shown.map(i=>`
     <article class="card crow ${read.has(i.id)?'read':''}">
       <div class="c-l"><div class="c-d">${i.date||'date unknown'}</div>
-      <div class="c-s">${esc(i.publisher||i.source)}${i.country?` · ${esc(i.country)}`:''}${(i.gnews&&!i.resolved_url)?' <span class="viagn">via Google News</span>':''}</div>
+      <div class="c-s">${esc(i.publisher||i.source)}${i.country?` · ${esc(i.country)}`:''}${(i.gnews&&!i.resolved_url)?' <span class="viagn">link via Google News</span>':''}</div>
       <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}</div></div>
       <div class="c-r">
       <h3 class="art-t"><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
@@ -6547,8 +6694,9 @@ def _topic_row(t, count, events=None):
     return (f'<div class="tpc{zero}">'
             f'<button class="tpc-star" data-follow="{slug}" aria-label="Save {html.escape(t["label"])} in this browser">☆</button>'
             f'<span class="tpc-l" role="button" tabindex="0" data-topic="{slug}">{html.escape(t["label"])} '
-            f'<span class="tpc-n">{units_html(events, count, "ni")}</span></span>'
-            f'<a class="tpc-rss" href="feed-{slug}.xml" title="RSS feed" target="_blank" rel="noopener">RSS</a>'
+            f'<span class="tpc-n">{units_html(events, count, "ni")}</span></span>{VH_SEP}'
+            f'<a class="tpc-rss" href="feed-{slug}.xml" title="RSS feed" aria-label="RSS feed: {html.escape(t["label"])}" '
+            f'target="_blank" rel="noopener">RSS</a>'
             f'</div>')
 
 
@@ -6687,6 +6835,8 @@ def write_manifest(items, health, feed_log=None, built_iso=None):
                                            if "news.google.com" not in (i.get("url") or "")) / len(items), 1)
                            if items else 0.0),
         "gnews_redirect_items": sum(1 for i in items if "news.google.com" in (i.get("url") or "")),
+        # 2026-12-17: Google News resolution this build: attempted, resolved and why the rest failed (counts only)
+        "gnews_resolution": dict(GNEWS_RESOLUTION),
         "qa": dict(_QA_STATS),
         "qa_passed": True,
         # A-25: the private feed-log write result. write_ok false = today's new rows were NOT logged (loud: also
@@ -6939,7 +7089,9 @@ def write_export(items, built_iso=None):
     cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
             "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality",
-            "source_ref", "cluster_id", "is_primary", "build_id", "generated_at"]
+            "source_ref", "cluster_id", "is_primary", "build_id", "generated_at",
+            # 2026-12-17: provenance, appended last. cluster_lead replaces is_primary (kept this release, deprecated)
+            "cluster_lead", "source_role", "link_status"]
     _bid, _gen = build_identity(built_iso)
 
     def row_of(i):
@@ -6964,20 +7116,24 @@ def write_export(items, built_iso=None):
             "ai_modality": i.get("modality", ai_modality(i)),
             "decision_type": i.get("decision_type") or access_facets(i)[0],
             "payer_type": i.get("payer_type") or access_facets(i)[1],
-            "region": i.get("region", ""),
-            "country": i.get("country", ""),
+            "region": i.get("region") or GEO_NOT_SPECIFIED,     # 2026-12-17: explicit, never inferred
+            "country": i.get("country") or GEO_NOT_SPECIFIED,
             "date": i.get("date", ""),           # "" = date unknown (never guessed)
             "score": i.get("score", 0),
             "topics": ";".join(i.get("topics", [])),
             # A-16: 'AI-vendor / horizon' for general-AI-vendor / newsletter items (listed, never market access)
             "subclass": AI_VENDOR_SUBCLASS if is_ai_vendor(i) else "",
             "materiality": i.get("materiality") or materiality(i),   # 2.63
-            # G4: the id of the official payer item this news report is about
-            "source_ref": i.get("native_ref", ""),   # column renamed from native_ref (2026-12-11)
+            # 2026-12-17: the document identifier the item's own metadata carries (DOI, PMID, NCT, Federal Register
+            # document number, official document id), else empty
+            "source_ref": document_ref(i),
             "cluster_id": i.get("cluster_id") or ("ev-" + str(i.get("id", ""))),   # 2.72: the event it reports
-            "is_primary": "yes" if i.get("is_primary", True) else "no",
+            "is_primary": "yes" if i.get("is_primary", True) else "no",   # deprecated: same as cluster_lead
             "build_id": _bid,                    # the build this row was published in (same on every page)
             "generated_at": _gen,
+            "cluster_lead": "yes" if i.get("is_primary", True) else "no",   # the lead report of its development
+            "source_role": source_role(i),
+            "link_status": link_status(i),
         }
 
     rows = [row_of(i) for i in items]
@@ -6993,7 +7149,13 @@ def write_export(items, built_iso=None):
                    "is an article-specific Google News REDIRECT (a discovery link, not the canonical "
                    "publisher URL); `resolved_url` is the decoded publisher article when available, else "
                    "blank; `publisher_url` is the outlet homepage (provenance only — never the article). "
-                   "For non-gnews rows, `url` is the native article URL."),
+                   "For non-gnews rows, `url` is the native article URL. `link_status`: direct, resolved or "
+                   "unresolved via Google News. `cluster_lead` = yes for the lead report of a development; "
+                   "is_primary is deprecated (the same values, kept this release). `source_role`: official, "
+                   "journal, preprint, trial registry, industry press or other news/commentary. `source_ref`: the "
+                   "document identifier in the item's metadata (DOI, PMID, NCT, FR document number, official "
+                   "document id), else blank. Empty country or region: \"not specified\" (never inferred from "
+                   "the publisher's location)."),
         "items": rows,
     }
     (data_dir / "feed-latest.json").write_text(
@@ -7442,9 +7604,11 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
               "fallback": len((health or {}).get("fallback", []))}
     status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} daily sources updated"
     # 2026-12-09: counts only; source names stay in the private build history
+    failure_line = failure_breakdown_line((health or {}).get("failed_kinds"), sh["failed"])
     status_full = (f"{status_short} · {sh['failed']} failed · {sh['fallback']} served from fallback · "
                    f"{undated} undated this run"
-                   + (f" · {build_status_counts(health)['sources']} sources" if health else ""))
+                   + (f" · {build_status_counts(health)['sources']} sources" if health else "")
+                   + f". {failure_line}")
     _m1_html = (
         '<figure class="fig"><figcaption class="fig-t"><span class="fig-n">'
         f'Figure {FIG_NUM}.</span> Build health, {html.escape(built)}</figcaption>'
@@ -7489,8 +7653,10 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     # circuit-broken) so the feed publishes primary links instead of opaque google redirects. The `gnews`
     # flag is preserved, so geography/relevance gating still treats these as Google-News-sourced.
     try:
-        _up = resolve_gnews_urls(items)
-        print(f"  gnews: resolved {_up} Google-News redirect URL(s) to publisher links")
+        GNEWS_RESOLUTION.clear()
+        _up = resolve_gnews_urls(items, stats=GNEWS_RESOLUTION)
+        print(f"  gnews: resolved {_up} Google-News redirect URL(s) to publisher links; unresolved by reason: "
+              f"{GNEWS_RESOLUTION.get('reasons') or {}}")
     except Exception as e:                                       # never block the build on URL resolution
         print(f"  gnews: URL resolution skipped ({type(e).__name__})", file=sys.stderr)
 
@@ -7633,7 +7799,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                          '<ul class="principles">' + "".join(f'<li><b>{html.escape(FIG_LAYER_LABEL[k])}.</b> {html.escape(LAYER_NAV[k][1])}</li>' for k in LAYERS) + '</ul></details>'
                          '<h3 class="m-h">Materiality</h3>'
                          '<p class="abt"><b>Materiality: what an item reports.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>'
-                         f'<h3 class="m-h">Study design not stated</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>')
+                         f'<h3 class="m-h">Study design not identified</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>')
     _m_ranking = (f'<p class="abt">{html.escape(RANKING_SUMMARY)}</p>'
                   f'<p class="abt" id="featured-rule"><b>Featured items.</b> {html.escape(FEATURED_RULE_LINE)}</p>'
                   f'<details class="faqi"><summary>Full ranking rules</summary>{RANKING_RULES_HTML}</details>')
@@ -7645,7 +7811,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                      '<li><b>Source coverage.</b> <a href="coverage.html">See coverage</a>; recall measurement is exploratory.</li>'
                      f'<li>{html.escape(PERFORMANCE_NOTE)} <a href="{PRECISION_REPORT_URL}">Precision report \u2192</a></li>'
                      + (f'<li><b>Full-build audit.</b> {html.escape(_audit)}</li>' if _audit else '') + '</ul>'
-                     + '<h3 class="m-h">Build health</h3>' + _m1_html + _m2_html)
+                     + '<h3 class="m-h">Build health</h3>'
+                     + f'<p class="abt" id="failed-sources"><b>Failed sources.</b> {html.escape(failure_line)}</p>'
+                     + _m1_html + _m2_html)
     _m_limitations = """<ul class="principles">
     <li><b>No language model.</b> Classification, ranking and dating are rule-based and reproducible.</li>
     <li><b>No invented dates.</b> Dates are read from the source; when none exists the item reads “date unknown” and is excluded from date-based figures.</li>
@@ -7693,7 +7861,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                                 "It combines public signals from regulators, HTA bodies, payer organisations, trial "
                                 "registries, journals and industry sources into one daily briefing, rebuilt every morning.")
                         + _card("What it is not", "A general AI news feed, investment advice or predictive analytics. "
-                                "The monitor supports automated evidence discovery; it does not appraise evidence quality.")
+                                "The monitor supports automated evidence discovery; it does not appraise evidence quality. "
+                                + html.escape(ABOUT_NOT_SUBSTITUTE))
                         + _card("How it is built", html.escape(ABOUT_BUILT)
                                 + ' <a class="lnk" href="methods.html">Methods \u2192</a>')
                         + '</div>')
@@ -7969,6 +8138,7 @@ def diagnostics(items, cfg, dead, fallback=(), qa_dropped=None):
         "qa_dropped_by_source": {n: c for n, c in sorted((qa_dropped or {}).items()) if n in expected},
     }
     health["source_kinds"] = source_kinds(cfg, expected)
+    health["failed_kinds"] = failed_kinds(cfg, failed, health["source_kinds"])    # categories only, no names
     health["source_status"] = source_status_counts(health["source_kinds"], by_src, failed, fell_back,
                                                    health["qa_dropped_by_source"])
     _emit_ci_health(health)
@@ -8024,6 +8194,49 @@ def source_kinds(cfg, expected):
             group = JUR_GLOBAL_BODIES if stype == "Official feed or page" else JUR_NOT_SPECIFIC
         out[n] = [stype, group]
     return out
+
+
+def failed_kinds(cfg, failed, kinds):
+    """[[source type, domain]] for each failed source, sorted (no names): its type as the status tables count it and
+    the domain its configuration assigns."""
+    layer = {}
+    for v in (cfg or {}).values():
+        for e in (v if isinstance(v, list) else []):
+            if isinstance(e, dict) and e.get("name"):
+                layer.setdefault(e["name"], e.get("layer", "") or "")
+    layer.setdefault("arXiv", ((cfg or {}).get("arxiv") or {}).get("layer", "") or "")
+    layer.setdefault("FDA — AI device authorisations", ((cfg or {}).get("openfda") or {}).get("layer", "") or "")
+    return sorted([(kinds.get(n) or ["Other feed or page"])[0], layer.get(n, "")] for n in failed)
+
+
+_FAILED_TYPE_NOUN = {"Database or API": ("database or API", "databases or APIs"),
+                     "Official feed or page": ("official feed or page", "official feeds or pages"),
+                     "Other feed or page": ("other feed or page", "other feeds or pages"),
+                     "News search": ("news search", "news searches")}
+_FAILED_DOMAIN_ADJ = {"research": "research", "clinical": "clinical evidence", "regulation": "regulatory",
+                      "heor": "HEOR & HTA", "access": "market access", "industry": "industry & investment"}
+
+
+def failure_breakdown_line(kinds, n=0):
+    """'3 failed: 1 regulatory official feed or page, 2 market access news searches; the regulatory and market access
+    domains may be under-counted.' Categories only, never names. Without categories, the count alone."""
+    if not kinds:
+        return f"{n} failed." if n else "No source failed this build."
+    groups = {}
+    for t, lay in kinds:
+        groups[(lay, t)] = groups.get((lay, t), 0) + 1
+    parts, doms = [], []
+    for (lay, t), c in groups.items():
+        sing, plur = _FAILED_TYPE_NOUN.get(t, (t.lower(), t.lower()))
+        adj = _FAILED_DOMAIN_ADJ.get(lay, "")
+        parts.append(f"{c} {adj + ' ' if adj else ''}{sing if c == 1 else plur}")
+        if adj and adj not in doms:
+            doms.append(adj)
+    out = f"{len(kinds)} failed: {', '.join(parts)}"
+    if doms:
+        names = doms[0] if len(doms) == 1 else ", ".join(doms[:-1]) + " and " + doms[-1]
+        out += f"; the {names} domain{'s' if len(doms) > 1 else ''} may be under-counted"
+    return out + "."
 
 
 def source_status_of(name, by_src, failed, fell_back, qa_dropped):

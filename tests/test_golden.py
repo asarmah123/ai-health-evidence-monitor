@@ -173,7 +173,8 @@ def test_export_schema():
             "materiality",   # 2026-12-08 (taxonomy 2.63): additive, appended last
             "source_ref",    # 2026-12-08 (G4), renamed 2026-12-11: the official item a news report links to
             "cluster_id", "is_primary",   # 2026-12-14 (2.72): event clusters, additive, appended last
-            "build_id", "generated_at"]   # 2026-12-17: the build each row was published in, appended last
+            "build_id", "generated_at",   # 2026-12-17: the build each row was published in, appended last
+            "cluster_lead", "source_role", "link_status"]   # 2026-12-17: provenance, appended last
     items = [
         {"id": "e1", "title": "FDA cleared AI", "url": "https://accessdata.fda.gov/K1",
          "source": "FDA — AI device authorisations", "layer": "regulation", "date": "2026-07-20",
@@ -3225,7 +3226,7 @@ def test_key_points_templates_each_shown_only_when_its_condition_holds():
     assert "1 was a clinical study." in kp
     plain = [mk("d", "clinical", title="AI model for sepsis alerts", etype="Journal study")]
     kp = build.key_points(plain, _kp_o(plain))
-    assert "1 was a clinical study; 1 of these did not state a study design." in kp
+    assert "1 was a clinical study; 1 of these had no study design identified in the title or metadata." in kp
     # formal counts: developments by materiality, as the key-figure strip
     o = _kp_o(items)
     o["materiality_events"] = {"coverage_or_payment_change": 2, "formal_regulatory_decision": 1,
@@ -4724,12 +4725,14 @@ def test_materiality_on_items_filter_and_export_last_column():
         assert i["materiality"] == build.materiality_from(i["layer"], i["stype"], i["etype"], i["decision_type"]), i["title"]
         assert i["materiality"] in build.MATERIALITY_VALUES
     assert 'id="fmateriality"' in page and "i.materiality" in page
-    assert js["fields"][-6] == "materiality" and rows[0][-6] == "materiality"   # G4: source_ref appended after
-    assert js["fields"][-5] == "source_ref" and "native_ref" not in js["fields"] and rows[0][-5] == "source_ref"
-    assert js["fields"][-4:-2] == ["cluster_id", "is_primary"] and rows[0][-4:-2] == ["cluster_id", "is_primary"]
-    assert js["fields"][-2:] == ["build_id", "generated_at"] and rows[0][-2:] == ["build_id", "generated_at"]
+    _f = js["fields"]
+    assert _f[-9] == "materiality" and rows[0][-9] == "materiality"   # G4: source_ref appended after
+    assert _f[-8] == "source_ref" and "native_ref" not in _f and rows[0][-8] == "source_ref"
+    assert _f[-7:-5] == ["cluster_id", "is_primary"] and rows[0][-7:-5] == ["cluster_id", "is_primary"]
+    assert _f[-5:-3] == ["build_id", "generated_at"] and rows[0][-5:-3] == ["build_id", "generated_at"]
+    assert _f[-3:] == ["cluster_lead", "source_role", "link_status"] == rows[0][-3:]
     assert "Export column renamed to source_ref." in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert [r["materiality"] for r in js["items"]] == [r[-6] for r in rows[1:] if r]
+    assert [r["materiality"] for r in js["items"]] == [r[-9] for r in rows[1:] if r]
     assert {r["materiality"] for r in js["items"]} <= set(build.MATERIALITY_VALUES)
 
 
@@ -5781,8 +5784,9 @@ def test_counts_show_events_with_items_in_brackets():
     o = build.overview_stats(items)
     assert o["layers"]["regulation"] == 6 and o["layer_events"]["regulation"] == 1 and o["events_total"] == 1
     home, analysis = build.overview_html(items, None, o, [], "")
-    assert 'data-events="1">1<small>6 items</small>' in analysis            # Figure: events, items in small text
-    assert '1<span class="tpi"> \u00b7 6 items</span>' in analysis           # decision table activity column
+    assert ('data-events="1">1<span class="vh"> development</span><small><span class="vh"> \u00b7 </span>6 items'
+            '</small>') in analysis                                          # Figure: events, items in small text
+    assert '1<span class="vh"> development</span><span class="tpi"> \u00b7 6 items</span>' in analysis   # A6 column
     assert 'data-kf="developments"><span class="kf-v">1</span>' in home   # the strip counts events
 
 
@@ -5862,7 +5866,8 @@ def test_body_counts_are_events_with_items_in_brackets():
     assert dict(o["bodies"]["regulator"])["MHRA"] == 8
     assert dict(o["body_events"]["regulator"])["MHRA"] == 3
     home, analysis = build.overview_html(items, None, o, [], "")
-    assert 'MHRA</abbr></div>' in analysis and '>3<span class="tpi"> \u00b7 8 items</span></div>' in analysis
+    assert 'MHRA</abbr></div>' in analysis and \
+        '>3<span class="vh"> developments</span><span class="tpi"> \u00b7 8 items</span></div>' in analysis
     assert build.body_count_text(o, "MHRA") == "3 events, 8 items"
     # the MHRA cluster alone is one event
     one = build.assign_event_clusters(_ev_items(_MHRA_EVENT))
@@ -6158,15 +6163,17 @@ def test_clinical_evidence_breakdown_by_study_design():
     retro = {"layer": "clinical", "id": "r", "etype": "Journal study", "title": "A retrospective cohort of AI alerts"}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
     assert build.evidence_maturity(retro) == (1, "Retrospective")
-    assert build.clinical_design_breakdown([plain, retro]) == [("Retrospective", 1), ("Design not stated", 1)]
-    assert build.design_display(dict(plain, maturity_lab="Not stated")) == "Design not stated"
+    assert build.clinical_design_breakdown([plain, retro]) == [("Retrospective", 1),
+                                                               ("Design not identified (title/metadata)", 1)]
+    assert build.design_display(dict(plain, maturity_lab="Not stated")) == "Design not identified (title/metadata)"
     home, analysis = build.overview_html(items, None, o, [], "")
     assert "Clinical evidence by study design" in analysis and build.DESIGN_CAPTION_SHORT in analysis
     assert build.DESIGN_CAPTION == "From titles and metadata; not an appraisal of evidence quality."
     for lbl, n in rows:
-        assert f'<span class="dsg-l">{lbl}</span><span class="dsg-n">{n}</span>' in analysis
-    _ns = dict(rows).get("Design not stated", 0)
-    assert (f"{_ns} of these did not state a study design" in home) if _ns else ("did not state" not in home)
+        assert f'<span class="dsg-l">{lbl}</span><span class="vh">: </span><span class="dsg-n">{n}</span>' in analysis
+    _ns = dict(rows).get("Design not identified (title/metadata)", 0)
+    assert (f"{_ns} of these had no study design identified" in home) if _ns else ("no study design identified"
+                                                                                    not in home)
 
 
 def _ss_cfg():
@@ -6296,7 +6303,7 @@ def test_maturity_filter_options_and_counts_match_the_breakdown():
     items = _design_items()
     page, home, analysis, opts, page_items = _render_items(items)
     rows = dict(build.clinical_design_breakdown(items))
-    assert rows["Preprint / early research"] == 2 and rows["Design not stated"] == 2      # j1 + the j3/j4 event
+    assert rows["Preprint, not peer-reviewed"] == 2 and rows["Design not identified (title/metadata)"] == 2   # j1, j3/j4
     assert rows["Retrospective"] == 1                                                     # j2 names its design
     # every breakdown label (but Unknown) is a filter option, and every option is a display label
     assert {l for l in rows if l != "Unknown"} <= set(opts) <= set(build.DESIGN_DISPLAY_ORDER), (rows, opts)
@@ -6306,15 +6313,16 @@ def test_maturity_filter_options_and_counts_match_the_breakdown():
         sel = [i for i in page_items if i["layer"] == "clinical" and i.get("design") == opt]
         assert build.event_count(sel) == rows.get(opt, 0), (opt, build.event_count(sel), rows.get(opt))
     # both reports of one event carry its label, so the filter keeps them together
-    assert {i["design"] for i in page_items if i["id"] in ("j3", "j4")} == {"Design not stated"}
+    assert {i["design"] for i in page_items if i["id"] in ("j3", "j4")} == {"Design not identified (title/metadata)"}
     # stored values: "Discovery" stays; a study naming no design is stored not_stated / "Not stated" (2.74)
     p1 = next(i for i in items if i["id"] == "p1")
-    assert p1["maturity_lab"] == "Discovery" and p1["design"] == "Preprint / early research"
+    assert p1["maturity_lab"] == "Discovery" and p1["design"] == "Preprint, not peer-reviewed"
     j1 = next(i for i in items if i["id"] == "j1")
     assert (j1["maturity"], j1["maturity_lab"]) == ("not_stated", "Not stated")
     # the display label appears on Home and Analysis; "Discovery" appears in no rendered page
-    assert '<span class="dsg-l">Preprint / early research</span><span class="dsg-n">2</span>' in analysis
-    assert "2 with design not stated" in home                             # the strip (Design not stated)
+    assert '<span class="dsg-l">Preprint, not peer-reviewed</span><span class="vh">: </span><span class="dsg-n">2</span>' \
+        in analysis
+    assert "2 with design not identified (title/metadata)" in home                # the strip
     for text in (page, home, analysis):
         assert "Discovery" not in text
     assert "maturity_lab" not in page                                   # the page ships the display label only
@@ -6500,7 +6508,8 @@ def test_briefing_key_figure_strip_and_build_status_line():
     for fn, pg in pages.items():
         foot = _html_unescape(pg.split('<footer class="pagefoot">', 1)[1])
         assert "build validated, 1 failed" in foot, fn
-        assert "· 1 failed · 2 served from fallback · " in foot and foot.split("</details>")[0].endswith(" · 9 sources"), fn
+        assert "· 1 failed · 2 served from fallback · " in foot, fn
+        assert foot.split("</details>")[0].endswith(" · 9 sources. 1 failed."), fn      # no categories: count only
     saved = build.DOCS
     build.DOCS = Path(tempfile.mkdtemp())
     try:
@@ -6589,7 +6598,7 @@ def _html_escape(x):
 def _parse_units(txt):
     """'14 · 19 items' or '14' -> (14, 19) / (14, 14)."""
     import re as _re
-    m = _re.match(r"\s*(\d+)(?:\s*\u00b7\s*(\d+) items)?\s*$", txt)
+    m = _re.match(r"\s*(\d+)(?: developments?)?(?:\s*\u00b7\s*(\d+) items)?\s*$", txt)   # the text layer adds the unit
     assert m, txt
     return int(m.group(1)), int(m.group(2) or m.group(1))
 
@@ -6627,15 +6636,16 @@ def test_counting_units_agree_on_every_page_for_every_domain():
         chip = _re.search(r'class="dchip cat" data-layer="' + k + r'"[^>]*>.*?<span class="n">(.*?)</span></button>',
                           pages["evidence.html"], _re.S)
         assert _parse_units(_text(chip.group(1))) == want, (k, "chip")
-        leg = _re.search(r'<a class="dsl" href="evidence.html\?layer=' + k + r'" data-layer="' + k
-                         + r'" data-items="(\d+)">.*?<b data-events="(\d+)">(\d+)</b></a>', pages["index.html"], _re.S)
+        leg = _re.search(r'<a class="dsl" aria-label="[^"]*" href="evidence.html\?layer=' + k + r'" data-layer="' + k
+                         + r'" data-items="(\d+)">.*?<b data-events="(\d+)">(\d+)</b>', pages["index.html"], _re.S)
         assert (int(leg.group(2)), int(leg.group(1))) == want and int(leg.group(3)) == want[0], (k, "legend")
         for fn in ("analysis.html",):
-            bar = _re.search(r'data-layer="' + k + r'" data-items="(\d+)">.*?data-events="(\d+)">(.*?)</span>',
+            bar = _re.search(r'data-layer="' + k + r'" data-items="(\d+)">.*?data-events="(\d+)">(.*?)</span></a>',
                              pages[fn], _re.S)
             assert (int(bar.group(2)), int(bar.group(1))) == want, (k, fn)
-            shown = _re.sub(r"<small>(\d+) items</small>.*", lambda m_: " \u00b7 " + m_.group(1) + " items", bar.group(3),
-                             flags=_re.S)
+            shown = _re.sub(r'<span class="vh">.*?</span>', "", bar.group(3))        # the text-layer words
+            shown = _re.sub(r"<small>(\d+) items</small>.*", lambda m_: " \u00b7 " + m_.group(1) + " items", shown,
+                            flags=_re.S)
             assert _parse_units(_text(shown)) == want, (k, fn, "label")
     tab = _re.search(r'Evidence <span class="tabcount">(.*?)</span></a>', pages["index.html"]).group(1)
     assert tab == f'({o["events_total"]})'                    # the tab shows developments only: "Evidence (N)"
@@ -6651,7 +6661,7 @@ def test_counting_units_agree_on_every_page_for_every_domain():
     lib = build.topic_library_html(items)
     for t in build.TOPICS:
         e_, n_ = ev[t["slug"]], n[t["slug"]]
-        exp = f'{e_}<span class="ni"> \u00b7 {n_} items</span>' if e_ != n_ else f"{e_}"
+        exp = build.units_html(e_, n_, "ni")
         assert f'<span class="tpc-n">{exp}</span>' in lib.split(f'data-topic="{t["slug"]}"', 1)[1][:400], t["slug"]
     import validate_build
     _ok = lambda h: [i.code for i in validate_build.run_validation(
@@ -6745,9 +6755,11 @@ def _toc(page, cls="toc antabs", label="Analysis sections"):
     nav = _re.search(r'<nav class="' + cls + r'" aria-label="' + label + r'"><p class="toc-h">On this page</p><ul>(.*?)</ul></nav>',
                      page, _re.S).group(1)
     out = []
-    for a, inner in _re.findall(r'<a (?:class="hs" )?href="#([\w-]+)">(.*?)</a>', nav):
-        m = _re.match(r'<span class="toc-f">([^<]+)</span><span class="toc-s">([^<]+)</span>$', inner)
-        out.append((a, m.group(1), m.group(2)) if m else (a, inner, inner))
+    for a, attrs, inner in _re.findall(r'<a (?:class="hs" )?href="#([\w-]+)"([^>]*)>(.*?)</a>', nav):
+        # the short label is CSS-generated from data-s; the text layer holds the full label once
+        m = _re.match(r'<span class="toc-f">([^<]+)</span>$', inner)
+        s = _re.search(r'data-s="([^"]+)"', attrs)
+        out.append((a, m.group(1), s.group(1)) if (m and s) else (a, inner, inner))
     return out
 
 
@@ -6769,7 +6781,7 @@ def test_analysis_section_tabs_point_to_panels_on_the_page():
     css = build.CSS
     assert ".toc{position:sticky;" in css and "@media(max-width:899px)" in css
     mob = css.split("@media(max-width:899px){", 1)[1]
-    assert ".toc{position:static;" in mob and ".toc a.hs .toc-s{display:inline}" in mob
+    assert ".toc{position:static;" in mob and ".toc a.hs::after{content:attr(data-s)}" in mob
     assert ".antabs.js ul{flex-wrap:nowrap;overflow-x:auto;" in mob and ".antabs.js a.on{border-bottom-color:var(--accent)" in mob
 
 
@@ -6843,7 +6855,7 @@ def test_methods_is_a_one_open_accordion_with_six_sections_expanded_without_js()
     assert _re.findall(r"<li><b>(\w+)\.</b>", src.split('<ol class="steps5">', 1)[1].split("</ol>", 1)[0]) == [
         "Collect", "Group", "Classify", "Rank", "Validate"]
     cl = me.split('id="classification"', 1)[1].split('id="ranking"', 1)[0]
-    for want in (">Grouping</h3>", ">Domains</h3>", ">Materiality</h3>", "Design not stated"):
+    for want in (">Grouping</h3>", ">Domains</h3>", ">Materiality</h3>", "Design not identified (title/metadata)"):
         assert want in cl, want
     rk = me.split('id="ranking"', 1)[1].split('id="validation"', 1)[0]
     assert "<summary>Full ranking rules</summary>" in rk
@@ -7169,8 +7181,9 @@ def test_briefing_is_condensed_glance_featured_latest_and_no_band():
     for k in build.LAYERS:
         if (o.get("layer_events") or {}).get(k, o["layers"].get(k, 0)):
             assert f"background:var(--st-{k})" in bar, k
-        assert f'<a class="dsl" href="evidence.html?layer={k}" data-layer="{k}"' in gl, k
-    assert "items</" not in gl.split('<p class="dsleg">', 1)[1].split("</p>", 1)[0]       # developments only
+        assert f'href="evidence.html?layer={k}" data-layer="{k}"' in gl and '<a class="dsl" aria-label="' in gl, k
+    _leg = gl.split('<p class="dsleg">', 1)[1].split("</p>", 1)[0]
+    assert " items" not in _re.sub(r'<span class="vh">.*?</span>|aria-label="[^"]*"', "", _leg)  # shown: developments
     if build.of_note(items, o, []):
         assert '<p class="ofnote"><b>Of note:</b> ' in gl
     for gone in ('<section class="kp"', "Key points", 'id="b-domains"', '<section class="band"', "About this briefing",
@@ -7267,6 +7280,10 @@ def test_key_statements_each_appear_on_at_least_one_page():
         "reproducible": "Classification, ranking and dating are rule-based and reproducible.",
         "caveat": build.CAVEAT_LINE,
         "key distinction": build.ROLES_NOTE,
+        "not a substitute": build.ABOUT_NOT_SUBSTITUTE,
+        "design not identified": "Design not identified (title/metadata)",
+        "preprint": "Preprint, not peer-reviewed",
+        "failed sources": "Failed sources.",
     }
     for k, v in must.items():
         assert v in allt, k
@@ -7279,6 +7296,8 @@ def test_key_statements_each_appear_on_at_least_one_page():
     assert must["featured rule"] in sec("ranking", "validation")
     for k in ("disclaimer", "verify", "no causal claims", "no invented dates", "reproducible"):
         assert must[k] in sec("limitations", "questions"), k
+    assert must["not a substitute"] in txt["about.html"]                  # About: what it is not
+    assert must["failed sources"] in sec("validation", "limitations")     # Validation: failures by category
     # "detected" wording on every zero formal-decision figure of the Briefing strip
     for k, lbl, v, _s in build.key_figures(items, o):
         if k not in ("developments", "clinical"):
@@ -7589,6 +7608,300 @@ def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or
                           dict(pay, materiality="coverage_or_payment_change")]) == (4, 4)
     slots = build.featured_slots({"featured_pool": [dict(it, is_primary=True)]}, _dt.date(2026, 12, 17))
     assert all(x["layer"] != "regulation" for x in slots)
+
+
+# --- text layer: what a screen reader or a style-free copy reads ---------------------------------------------------
+_BLOCK_TAGS = set("p div li ul ol tr td th table thead tbody caption h1 h2 h3 h4 h5 h6 section article header footer "
+                  "nav main aside figure figcaption details summary br hr dl dt dd form label button option select"
+                  .split())
+_VOID_TAGS = {"br", "hr", "img", "input", "meta", "link", "source", "wbr"}
+
+
+def _css_free_text(page):
+    """The page's text with no CSS: text nodes in source order, a line break at each block element, inline elements
+    joined with nothing between them (what assistive technology and a style-free copy read). The <head>, scripts,
+    styles and aria-hidden subtrees are skipped; SVG <title> text is kept unless the SVG is aria-hidden."""
+    import html.parser as _hp
+    import re as _re
+
+    class _P(_hp.HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.out, self.stack, self.skip, self.in_head = [], [], 0, False
+
+        def handle_starttag(self, t, a):
+            if t == "head":
+                self.in_head = True
+            if t in _VOID_TAGS:
+                if t in _BLOCK_TAGS:
+                    self.out.append("\n")
+                return
+            hid = t in ("script", "style", "template") or dict(a).get("aria-hidden") == "true"
+            self.stack.append(hid)
+            self.skip += hid
+            if t in _BLOCK_TAGS:
+                self.out.append("\n")
+
+        def handle_endtag(self, t):
+            if t == "head":
+                self.in_head = False
+            if t in _VOID_TAGS:
+                return
+            if self.stack:
+                self.skip -= self.stack.pop()
+            if t in _BLOCK_TAGS:
+                self.out.append("\n")
+
+        def handle_data(self, d):
+            if not self.skip and not self.in_head:
+                self.out.append(d)
+    p = _P()
+    p.feed(page)
+    return "\n".join(_re.sub(r"\s+", " ", ln).strip() for ln in "".join(p.out).split("\n") if ln.strip())
+
+
+def _text_layer_defects(text, item_texts=()):
+    """Label doubling ("Institutional assessmentAssessment") and digit runs joined to words or to other figures
+    ("Regulatory1419 items", "46RSS", "8▲4"). Text that comes from the items themselves (titles, sources) and figure
+    numbers ("Figure A9.") are not page wording and are left out."""
+    import re as _re
+    for t in sorted({x for x in item_texts if x}, key=len, reverse=True):
+        text = text.replace(t, "\n")
+    text = _re.sub(r"\bFigure [A-Z]\d+\.", "", text)
+    text = _re.sub(r"@\w+", "", text)
+    out = []
+    for ln in text.split("\n"):
+        for m in _re.finditer(r"([a-z]+)([A-Z][a-z]+)", ln):
+            if m.group(2).lower() in ln[:m.start(2)].lower():
+                out.append(("doubled label", ln[max(0, m.start() - 30):m.end() + 10]))
+        for m in _re.finditer(r"[A-Za-z][0-9]|[0-9][A-Za-z]|[0-9][▲▼±]", ln):
+            out.append(("joined number", ln[max(0, m.start() - 30):m.end() + 20]))
+    return out
+
+
+def test_text_layer_check_flags_doubled_labels_and_joined_numbers():
+    flags = lambda t: [k for k, _c in _text_layer_defects(t)]
+    assert flags("Institutional assessmentAssessment") == ["doubled label"]
+    assert flags("Routes to adoptionAdoption") == ["doubled label"]
+    assert flags("Regulatory1419 items") == ["joined number"]
+    assert flags("AI clinical studies 46RSS") == ["joined number"]
+    assert flags("Research 8▲4") == ["joined number"]
+    assert flags("Regulatory: 14 developments · 19 items · ▲2") == []
+    assert flags("Figure A9. Trending terms") == [] and flags("Institutional assessment") == []
+
+
+def _site_with_history():
+    """The five pages as _render_site renders them, with 30 builds of history (A9 drawn) and two failed sources."""
+    items, o = _pipeline()
+    hist = [{"date": f"2026-11-{d:02d}", "total": 6, "layers": {"research": 2, "regulation": 3, "access": 1},
+             "terms": {"scribe": 1}, "bodies": {}} for d in range(1, 31)]
+    health = dict(_SITE_HEALTH, failed_kinds=[["News search", "access"], ["Official feed or page", "regulation"]])
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        home, analysis = build.overview_html(items, None, o, hist, "", cov_summary=_SITE_COV, health=health)
+        build.render(items, [], [], "16 Dec 2026 07:13 UTC", home, "", "", health=health, o=o, analysis_extra=analysis,
+                     built_iso="2026-12-16T07:13:00Z", history=hist,
+                     n_jurisdictions=build.coverage_jurisdiction_count(_SITE_COV))
+        return items, o, {fn: (build.DOCS / fn).read_text(encoding="utf-8") for _t, fn, _l in build.SITE_PAGES}
+    finally:
+        build.DOCS = saved
+
+
+def test_page_text_has_no_doubled_labels_or_joined_numbers():
+    items, o, pages = _site_with_history()
+    own = [x for i in items for x in (i.get("title"), i.get("source"), i.get("publisher"), build.publisher_name(i))]
+    for fn, page in pages.items():
+        bad = _text_layer_defects(_css_free_text(page), own)
+        assert not bad, (fn, bad[:6])
+    an = _css_free_text(pages["analysis.html"])
+    # the short tab labels are visual only: the full label is read once
+    assert "Institutional assessment" in an and "Institutional assessmentAssessment" not in an
+    # dual counts read as "N developments · M items"
+    e, n = o["layer_events"]["regulation"], o["layers"]["regulation"]
+    if e != n:
+        assert f"{e} developments · {n} items" in an
+
+
+def test_dual_counts_have_a_separator_and_a_label():
+    import re as _re
+    assert _css_free_text(f"<p>{build.units_html(15, 19)}</p>") == "15 developments · 19 items"
+    assert _css_free_text(f"<p>{build.units_html(7, 7)}</p>") == "7"
+    o = {"layers": {k: 19 if k == "regulation" else 4 for k in build.LAYERS},
+         "layer_events": {k: 15 if k == "regulation" else 4 for k in build.LAYERS}}
+    bars = build.domain_bars_html(o, show_items=True, extra={"regulation": '<span class="pd up">▲2</span>'})
+    reg = _re.search(r'<a class="hb"[^>]*data-layer="regulation"[^>]*>', bars).group(0)
+    assert 'aria-label="Regulatory: 15 developments · 19 items · ▲2"' in reg
+    txt = _css_free_text(bars)
+    assert "Regulatory: 15 developments · 19 items · ▲2" in txt
+    assert "Research: 4 developments" in txt
+    assert _css_free_text(f"<p>{build.units_html(1, 6)}</p>") == "1 development \u00b7 6 items"
+    # consecutive bars of one group are separated in the text layer
+    assert "Regulatory: 15 developments \u00b7 19 items \u00b7 \u25b22 \u00b7 HEOR & HTA: 4 developments" in txt
+    strip = build.domain_stack_html(o)
+    assert "Regulatory 15 developments · 19 items" in _css_free_text(strip)
+    assert 'aria-label="Regulatory: 15 developments · 19 items"' in strip
+
+
+def test_a9_chart_is_hidden_from_assistive_technology_and_has_a_data_table():
+    import re as _re
+    rows = [{"date": f"2026-11-{d:02d}", "total": 6, "layers": {"research": 2, "regulation": 3, "access": 1},
+             "terms": {}, "bodies": {}} for d in range(1, 31)]
+    a9 = build.a9_html(rows)
+    vis = a9.split('<div class="a9vis" aria-hidden="true">', 1)[1]
+    assert "<svg" in vis.split("</figure>", 1)[0]                         # the chart and its legend: hidden
+    assert 'role="img"' not in a9.split("<svg", 1)[1].split(">", 1)[0]
+    tab = a9.split('<details class="a9d">', 1)[1].split("</details>", 1)[0]
+    assert "<summary>Data table: items per build, last 30 builds</summary>" in tab
+    body = tab.split("<tbody>", 1)[1]
+    trs = _re.findall(r"<tr>(.*?)</tr>", body)
+    assert len(trs) == 30
+    cells = _re.findall(r"<td>(\d+)</td>", trs[-1])
+    head = _re.findall(r'<th scope="col">([^<]+)</th>', tab)
+    assert head[0] == "Build" and head[-1] == "Total"
+    want = [str(rows[-1]["layers"].get(k, 0)) for k in build.LAYERS] + ["6"]
+    assert cells == want
+    txt = _css_free_text(a9)
+    assert not _text_layer_defects(txt), _text_layer_defects(txt)[:4]
+
+
+# --- provenance columns ----------------------------------------------------------------------------------------------
+def test_export_provenance_columns_cluster_lead_source_role_document_ref_link_status_and_geography():
+    import json as _j, tempfile as _tf
+    base = {"layer": "clinical", "date": "2026-12-16", "topics": [], "score": 1, "summary": ""}
+    items = [
+        dict(base, id="pm", title="t", url="https://pubmed.ncbi.nlm.nih.gov/12345678/", source="PubMed",
+             stype="Journal / evidence", country="China", region="Asia-Pacific"),
+        dict(base, id="mx", title="t", url="https://www.medrxiv.org/content/10.1101/2026.01.02.12345678v1?rss=1",
+             source="medRxiv", stype="Preprint / research", is_primary=False, cluster_id="ev-pm"),
+        dict(base, id="ct", title="t", url="https://clinicaltrials.gov/study/NCT01234567", source="ClinicalTrials.gov",
+             stype="Trial registry"),
+        dict(base, id="fr", title="t", layer="access", source="Federal Register", stype="Regulator",
+             url="https://www.federalregister.gov/documents/2026/01/02/2026-12345/a-rule"),
+        dict(base, id="ax", title="t", layer="research", url="https://arxiv.org/abs/2601.01234v1", source="arXiv",
+             stype="Preprint / research"),
+        dict(base, id="jd", title="t", url="https://journal.example/articles/a1", source="A journal",
+             stype="Journal / evidence", summary="J Example. doi: 10.1000/example.0001."),
+        dict(base, id="gu", title="t", layer="industry", url="https://news.google.com/rss/articles/CBMa", gnews=True,
+             resolved_url=None, publisher_url="https://outlet.example", source="Q", stype="Industry press"),
+        dict(base, id="gr", title="t", layer="industry", url="https://news.google.com/rss/articles/CBMb", gnews=True,
+             resolved_url="https://outlet.example/a", source="Q", stype="Other"),
+    ]
+    saved = build.DOCS
+    build.DOCS = Path(_tf.mkdtemp())
+    try:
+        build.write_export(items, "2026-12-16T07:13:00Z")
+        js = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
+        head = (build.DOCS / "data" / "feed-latest.csv").read_text(encoding="utf-8-sig").splitlines()[0].split(",")
+    finally:
+        build.DOCS = saved
+    assert js["fields"][-5:] == ["build_id", "generated_at", "cluster_lead", "source_role", "link_status"]
+    assert head[-3:] == ["cluster_lead", "source_role", "link_status"] and "is_primary" in head
+    r = {x["id"]: x for x in js["items"]}
+    assert [r[k]["source_ref"] for k in ("pm", "mx", "ct", "fr", "ax", "jd", "gu")] == [
+        "PMID:12345678", "DOI:10.1101/2026.01.02.12345678", "NCT01234567", "FR:2026-12345", "arXiv:2601.01234",
+        "DOI:10.1000/example.0001", ""]
+    assert (r["pm"]["cluster_lead"], r["mx"]["cluster_lead"]) == ("yes", "no")
+    assert r["mx"]["is_primary"] == r["mx"]["cluster_lead"] == "no"            # deprecated alias, same values
+    assert [r[k]["source_role"] for k in ("pm", "mx", "ct", "fr", "gu", "gr")] == [
+        "journal", "preprint", "trial registry", "official", "industry press", "other news/commentary"]
+    assert [r[k]["link_status"] for k in ("pm", "gu", "gr")] == ["direct", "unresolved via Google News", "resolved"]
+    assert r["gu"]["resolved_url"] == "" and r["gu"]["url"].startswith("https://news.google.com/")
+    assert (r["pm"]["country"], r["pm"]["region"]) == ("China", "Asia-Pacific")
+    assert (r["mx"]["country"], r["mx"]["region"]) == ("not specified", "not specified")
+    assert "is_primary is deprecated" in js["notice"] and "cluster_lead" in js["notice"]
+    log = (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "cluster_lead" in log and "source_role" in log and "link_status" in log
+
+
+def test_document_identifier_only_from_the_item_own_metadata():
+    ref = build.document_ref
+    assert ref({"url": "https://pubmed.ncbi.nlm.nih.gov/123/"}) == "PMID:123"
+    assert ref({"url": "https://www.medrxiv.org/content/10.1101/2026.01.02.123456v2.full"}) == "DOI:10.1101/2026.01.02.123456"
+    assert ref({"url": "https://example.org/x", "summary": "see doi:10.1000/xyz123."}) == "DOI:10.1000/xyz123"
+    assert ref({"url": "https://example.org/x", "title": "Trial NCT01234567 reports"}) == "NCT01234567"
+    assert ref({"url": "https://news.google.com/rss/articles/CBMa", "gnews": True, "title": "A news report"}) == ""
+    assert ref({"url": "https://example.org/x", "doc_id": "D-7"}) == "D-7"
+
+
+def test_unresolved_google_news_links_carry_a_note_and_never_the_publisher_homepage():
+    it = {"gnews": True, "resolved_url": None, "url": "https://news.google.com/rss/articles/CBMa",
+          "publisher_url": "https://outlet.example"}
+    assert build._via_gnews_html(it) == ' · <span class="viagn">link via Google News</span>'
+    assert build._via_gnews_html(dict(it, resolved_url="https://outlet.example/a")) == ""
+    assert build.link_url(it) == it["url"] and build.link_url(it) != it["publisher_url"]
+    assert build.link_status(it) == "unresolved via Google News"
+    assert "link via Google News" in build.JS and "publisher_url" not in build.CLIENT_FIELDS
+
+
+def test_google_news_resolution_records_why_it_failed():
+    calls = []
+
+    def resolver(u):
+        calls.append(u)
+        resolver.last_reason = "consent redirect"
+        return None
+    items = [{"url": f"https://news.google.com/rss/articles/CBM{i}"} for i in range(9)] + [{"url": "https://x.org/a"}]
+    stats = {}
+    assert build.resolve_gnews_urls(items, resolver=resolver, max_failures=6, stats=stats) == 0
+    assert stats == {"attempted": 9, "resolved": 0,
+                     "reasons": {"consent redirect": 6, "circuit breaker (after 6 consecutive failures)": 3}}
+    assert len(calls) == 6
+
+
+def test_a8_counts_not_specified_and_never_reads_a_publisher_location():
+    items, o = _pipeline()
+    gn = {"id": "gx", "title": "Hospital group expands AI scribe pilot", "summary": "", "layer": "industry",
+          "url": "https://news.google.com/rss/articles/CBMx", "gnews": True, "source": "Q",
+          "publisher": "Example India Daily", "publisher_url": "https://india-daily.example",
+          "date": "2026-12-16", "tier": "daily"}
+    assert build.country_of(gn) is None and build.region_of(gn) == ""
+    o2 = build.overview_stats(items + [gn])
+    ns = o2["macro_not_specified"]
+    assert ns == sum(1 for i in items + [gn] if not build.MACRO.get(build.country_of(i) or "")) and ns >= 1
+    _home, analysis = build.overview_html(items + [gn], None, o2, [], "")
+    a8 = analysis.split("Regions and top countries", 1)[1].split("</figure>", 1)[0]
+    assert '<div class="tn">Not specified</div>' in a8
+
+
+# --- build health: failures by category, never names -----------------------------------------------------------------
+def test_failed_sources_are_described_by_category_without_names():
+    line = build.failure_breakdown_line
+    assert line([]) == "No source failed this build."
+    assert line([["Official feed or page", "regulation"], ["News search", "access"], ["News search", "access"]]) == (
+        "3 failed: 1 regulatory official feed or page, 2 market access news searches; the regulatory and market "
+        "access domains may be under-counted.")
+    assert line([["Database or API", ""]]) == "1 failed: 1 database or API."
+    assert line(None, 2) == "2 failed."
+    cfg = {"rss": [{"name": "Reg A", "layer": "regulation"}], "gnews": [{"name": "Q1", "layer": "access"}]}
+    kinds = {"Reg A": ["Official feed or page", "United Kingdom"], "Q1": ["News search", "Europe"]}
+    assert build.failed_kinds(cfg, ["Q1", "Reg A"], kinds) == [["News search", "access"],
+                                                                ["Official feed or page", "regulation"]]
+    _items, _o, pages = _site_with_history()
+    me = pages["methods.html"]
+    want = "2 failed: 1 market access news search, 1 regulatory official feed or page; the market access and " \
+           "regulatory domains may be under-counted."
+    val = me.split('id="validation"', 1)[1]
+    assert want in val.split("</section>", 1)[0]
+    for fn, pg in pages.items():
+        assert want in pg.split('<details class="discmore">', 1)[1].split("</details>", 1)[0], fn
+
+
+# --- wording ---------------------------------------------------------------------------------------------------------
+def test_design_preprint_and_about_wording():
+    assert build.DESIGN_DISPLAY == {"Discovery": "Preprint, not peer-reviewed",
+                                    "Not stated": "Design not identified (title/metadata)"}
+    pre = {"id": "p", "title": "A model", "summary": "", "layer": "research", "url": "https://arxiv.org/abs/1",
+           "source": "arXiv", "etype": "Preprint"}
+    assert build.evidence_maturity(pre) == (0, "Discovery") and build.design_display(dict(pre, maturity_lab="Discovery")) \
+        == "Preprint, not peer-reviewed"
+    assert build.ABOUT_NOT_SUBSTITUTE == ("It is not a substitute for regulatory assessment, critical appraisal of "
+                                          "evidence, HTA or reimbursement analysis.")
+    _i, _o, pages = _site_with_history()
+    assert build.ABOUT_NOT_SUBSTITUTE in pages["about.html"]
+    joined = "".join(pages.values())
+    assert "Design not stated" not in joined and "design not stated" not in joined
+    assert "Preprint / early research" not in joined
 
 
 def test_methods_validation_holds_build_health_m1_and_m2():

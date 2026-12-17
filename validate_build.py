@@ -925,7 +925,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Render", "R07_domain_units", f"Domain figure '{k}' ≠ recomputed developments / items",
                           f"rendered={m.group(2)}/{m.group(1)} vs {e_}/{n_}")
             for m in re.finditer(r'class="dchip cat" data-layer="' + k + r'"[^>]*>.*?<span class="n">(\d+)'
-                                 r'(?:<span class="ni"> \u00b7 (\d+) items</span>)?</span>', h, re.S):
+                                 r'(?:<span class="vh"> developments?</span>)?(?:<span class="ni"> \u00b7 (\d+) items</span>)?'
+                                 r'</span>', h, re.S):
                 got = (int(m.group(1)), int(m.group(2) or m.group(1)))
                 if got != (e_, n_):
                     R.err("Render", "R07_domain_units", f"Evidence chip '{k}' ≠ recomputed developments / items",
@@ -1408,7 +1409,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     continue
                 tds = re.findall(r"<td[^>]*>(.*?)</td>", cells, re.S)[1:]
                 for (mk, _l), td in zip(B.A6_COLS, tds):
-                    v = re.match(r"(\d+)(?:<span class=\"tpi\"> · (\d+) items</span>)?$", _html.unescape(td))
+                    v = re.match(r"(\d+)(?:<span class=\"vh\"> developments?</span>)?(?:<span class=\"tpi\"> · (\d+) "
+                                 r"items</span>)?$", _html.unescape(td))
                     rows = [r_ for r_ in by.get(k, []) if r_.get("materiality") == mk]
                     if v:
                         _cmp(f"A6 {k} {mk}", (int(v.group(1)), int(v.group(2) or v.group(1))), (ev(rows), len(rows)))
