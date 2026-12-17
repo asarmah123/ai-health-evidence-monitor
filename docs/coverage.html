@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="build-id" content="50065118184"><meta name="generated-at" content="2026-12-17T13:37:42Z">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
 <title>Source coverage — AI in Health</title>
 <meta name="description" content="How deeply the AI in Health monitor covers regulators, HTA bodies and payers in each jurisdiction, and what it does not cover.">
@@ -140,6 +141,10 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .art-t a:hover{text-decoration:underline;text-decoration-thickness:1px}
 .art-m{font-size:14px;color:var(--mute);margin:0 0 6px}
 .art-w,.what{font-size:15px;color:var(--ink-2);margin:0;line-height:1.55}
+.pdoc{font-size:13.5px;color:var(--mute);margin:4px 0 0;line-height:1.45}
+.geo-ns{font-size:13.5px;color:var(--mute);margin:8px 0 0;line-height:1.45}
+.a6-split{font-size:13.5px;color:var(--ink-2);margin:var(--sp-note) 0 0;line-height:1.55}
+.a6-split b{font-weight:600}
 .art-why{font-size:14px;color:var(--mute);margin:6px 0 0}
 .art-why b{color:var(--ink-2);font-weight:600}
 .art-flag{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--accent-ink)}
@@ -357,7 +362,6 @@ h2.sec-l{margin-bottom:var(--sp-lc)}
 .toc a{display:block;padding:4px 0 4px 12px;margin-left:-1px;border-left:2px solid transparent;color:var(--ink-2);text-decoration:none}
 .toc a:hover{color:var(--accent-ink)}
 .toc a.on{color:var(--ink);font-weight:600;border-left-color:var(--accent)}
-.toc-s{display:none}
 .card3{border-top:2px solid var(--ink);padding-top:var(--sp-card);font-size:14.5px;color:var(--ink-2);line-height:1.55}
 .card3 h3{font:600 17px/1.35 var(--serif);margin:0 0 var(--sp-lab)}
 .card3 p{margin:0}
@@ -478,13 +482,15 @@ p.lead{font:400 22px/1.45 var(--serif);color:var(--ink);max-width:820px;margin:0
  .toc a{display:inline;padding:0;margin:0;border:0;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
  .toc a.on{font-weight:400}
  .toc a.hs .toc-f{display:none}
- .toc a.hs .toc-s{display:inline}
+ .toc a.hs::after{content:attr(data-s)}
  .crow{grid-template-columns:minmax(0,1fr);gap:4px}
  .c-l{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
  .c-l .art-k{margin:0}
  .a9c{min-height:140px}
  .a6.dtab-fit{table-layout:auto;min-width:560px}
  .a6 th,.a6 td{overflow-wrap:normal;hyphens:auto}
+ .a9t.dtab-fit{table-layout:auto;min-width:640px}
+ .a9t th,.a9t td{overflow-wrap:normal;white-space:nowrap}
  .a6 tr.covrow th{min-width:150px}
 }
 @media(max-width:640px){
@@ -528,7 +534,7 @@ h1{font:600 28px/1.2 var(--serif);margin:0 0 8px}
 </style>
 </head><body><div class="wrap covwrap">
 <header><h1>Source coverage</h1>
-<div class="sub">Built 17 Dec 2026 00:59 UTC · 109 sources · 19 jurisdictions or regional groups with at least one source · <a href="index.html">back to the monitor</a></div>
+<div class="sub">Built 17 Dec 2026 13:37 UTC · 109 sources · 19 jurisdictions or regional groups with at least one source · <a href="index.html">back to the monitor</a></div>
 </header>
 <div class="abt">Depth varies by jurisdiction. <b>database</b>: the monitor queries an official API or database.
 <b>official feed</b>: it reads the body's own feed or news listing. <b>feed only</b>: it reads a feed that is not
