@@ -296,7 +296,13 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       not_stated (label "Not stated"; was the default Retrospective, level 1), in the item data, the classification
 #       history and the CSV / JSON exports. A study that says retrospective keeps Retrospective. No gold row changes
 #       (gold does not grade the maturity facet).
-TAXONOMY_VERSION = "2.74"
+# 2.75: (2026-12-17) the access-stream fallback (an access item with no payment, HTA-value or industry signal) no
+#       longer reads the name of an HTA or dual-role body (NICE, CDA-AMC / CADTH, G-BA, IQWiG, PBAC, MSAC,
+#       Zorginstituut, HAS) as a regulatory signal, in the title, summary or the feed's own name. An item whose only
+#       signal is such a name goes to HEOR & HTA (Market access when its title names payment, reimbursement or
+#       coverage), as news / commentary with no decision type, so it never counts as a decision. The names keep
+#       their meaning everywhere else.
+TAXONOMY_VERSION = "2.75"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -1005,8 +1011,17 @@ def refine_access_layer(items):
             # by refine_regulation_layer (access → regulation → industry, 126 double hops in the log).
             native = not (i.get("gnews") or "news.google.com" in i.get("url", ""))
             src = (i.get("source", "") or "").lower().replace("-", " ")
-            reg = _REG_SIGNAL_RE.search(text) or (native and _REG_SIGNAL_RE.search(src))
-            i["layer"] = "regulation" if reg else "industry"
+            # 2.75: an HTA or dual-role body's NAME is not a regulatory signal here (title, summary or feed name);
+            # an item whose only signal is that name is the body's news: HEOR & HTA, or Market access when its title
+            # names payment, reimbursement or coverage; news / commentary, no decision type (body_news_only)
+            reg = _REG_SIGNAL_FALLBACK_RE.search(text) or (native and _REG_SIGNAL_FALLBACK_RE.search(src))
+            if reg:
+                i["layer"] = "regulation"
+            elif _HTA_BODY_NAME_RE.search(text) or (native and _HTA_BODY_NAME_RE.search(src)):
+                i["layer"] = "access" if _BODY_NEWS_PAY_RE.search((i.get("title", "") or "").lower()) else "heor"
+                i["body_news_only"] = i["layer"]   # kept to the end of the chain (refine_body_news_domain)
+            else:
+                i["layer"] = "industry"
     return items
 
 
@@ -1163,18 +1178,24 @@ _INFRA_HOSPITAL_RE = re.compile(r"hospital (data|information|it\b|record)\w*")
 # The regulatory stream should reflect regulatory ACTIONS, not merely originate near regulation.
 # Keep items from a regulator, or carrying a regulatory / authorisation / governance / safety signal;
 # route generic policy, marketing and adoption news to industry.
-_REG_SIGNAL_RE = re.compile(
+_REG_SIGNAL_CORE = (
     r"\bfda\b|\bmhra\b|\bema\b|\btga\b|\bpmda\b|health canada|regulat|guidance|consultation|clearance|cleared"
     r"|authoris|authoriz|\bapproval\b|\bapproved\b|classification|510\(k\)|de novo|\bce mark\b|\bmdr\b|licen[sc]e"
     r"|\bai act\b|\bnist\b|governance|framework|\bstandard|\blaw\b|legislation|compliance|premarket"
     r"|medical device|notified body|marketing author|post.?market|\bhta\b"
     r"|\bsafe\b|safety|oversight|ethic|human (judgement|judgment|oversight)|responsible ai|assurance|trustworth"
-    # HTA/regulator BODY names + POLICY-instrument language are themselves regulatory signals — so a
-    # body's position/guidance/engagement on AI (e.g. "NICE Listens", CDA-AMC methods guidance, a
-    # discussion paper) is staged regulatory/HTA, not demoted to industry.
-    r"|\bnice\b|\bcadth\b|cda.?amc|\bg.?ba\b|\biqwig\b|\bpbac\b|\bmsac\b|zorginstituut|haute autorit"
+    # POLICY-instrument language is itself a regulatory signal — so a body's position/guidance/engagement on AI
+    # (e.g. "NICE Listens", CDA-AMC methods guidance, a discussion paper) is staged regulatory/HTA, not demoted
     r"|position statement|discussion paper|real.?world (evidence|data)|methods guid|reporting (guid|standard)"
     r"|request for (feedback|comment)|public (engagement|consultation)|\blistens\b|call for evidence")
+# HTA / dual-role BODY names: a regulatory signal for the regulatory stream (refine_regulation_layer keeps such a
+# body's position or engagement on AI), but not for the access fallback (2.75: an HTA body's general news is not a
+# regulatory item just because the body is named)
+_HTA_BODY_NAMES = r"\bnice\b|\bcadth\b|cda.?amc|\bg.?ba\b|\biqwig\b|\bpbac\b|\bmsac\b|zorginstituut|haute autorit"
+_REG_SIGNAL_RE = re.compile(_REG_SIGNAL_CORE + "|" + _HTA_BODY_NAMES)
+_REG_SIGNAL_FALLBACK_RE = re.compile(_REG_SIGNAL_CORE)
+_HTA_BODY_NAME_RE = re.compile(_HTA_BODY_NAMES)
+_BODY_NEWS_PAY_RE = re.compile(r"reimburs|coverage|payment|funding|\bfunded\b|\btariff")
 
 
 def refine_regulation_layer(items):
@@ -1422,7 +1443,18 @@ _CLASSIFICATION_REFINERS = (
     ("refine_news_out_of_evidence", "coherence: News/VC/commercial items leave evidence stages"),
     ("refine_industry_to_regulation", "canonical: regulatory-event stories → regulation"),
     ("refine_industry_to_access", "canonical: coverage/procurement/funding → access"),
+    ("refine_body_news_domain", "2.75: an HTA body's news reached by its name only stays HEOR & HTA / Market access"),
 )
+
+
+def refine_body_news_domain(items):
+    """2.75: an access-fallback item whose only signal was an HTA or dual-role body's name (body_news_only) ends in
+    the domain the fallback gave it (HEOR & HTA, or Market access for a payment / coverage title), whatever a later
+    refiner did; it is news / commentary with no decision type (materiality, access_facets)."""
+    for i in items:
+        if i.get("body_news_only") in ("heor", "access"):
+            i["layer"] = i["body_news_only"]
+    return items
 
 
 def apply_classification_refiners(items, trace=False):
@@ -1529,6 +1561,8 @@ def classify_for_eval(raw):
                 "evidence_type": etype, "strength": strength,
                 "decision_type": decision, "payer_type": payer, "materiality": ""}
     i = kept[0]
+    if i.get("body_news_only"):                       # 2.75: as the build: no decision type, news / commentary
+        decision, payer = access_facets(i)
     return {
         "stage": i["layer"],
         "source_type": i["stype"],
@@ -1537,8 +1571,9 @@ def classify_for_eval(raw):
         "strength": strength,
         "decision_type": decision,
         "payer_type": payer,
-        "materiality": materiality_from(i["layer"], i["stype"], etype, decision,
-                                        (i.get("title", "") or "") + " " + (i.get("summary", "") or "")),
+        "materiality": ("news_commentary" if i.get("body_news_only") else
+                        materiality_from(i["layer"], i["stype"], etype, decision,
+                                         (i.get("title", "") or "") + " " + (i.get("summary", "") or ""))),
     }
 
 
@@ -3326,6 +3361,8 @@ def materiality_from(stage, source_type, evidence_type, decision_type, text=""):
 
 
 def materiality(i):
+    if i.get("body_news_only"):
+        return "news_commentary"              # 2.75: an HTA body's news, reached by its name only: never a decision
     et = i.get("etype") or classify_evidence(i)[0]
     dt = i.get("decision_type")
     if dt is None:
@@ -3340,6 +3377,8 @@ def access_facets(i):
     if i.get("layer") != "access":
         return "", ""
     text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
+    if i.get("body_news_only"):
+        return "", _payer_type(i.get("source", "").lower(), text)   # 2.75: no decision type
     return _access_decision_type(text), _payer_type(i.get("source", "").lower(), text)
 
 
@@ -4201,6 +4240,14 @@ def is_primary_source(it):
 # official-source item of that domain dated in the last 72 hours, else in the last 7 days; a secondary report (same
 # windows) only when no primary item is dated in the last 7 days; no item in either window, no slot (no filler).
 FEATURED_SLOTS = (("regulation", "Regulatory"), ("access", "Market access"), ("clinical", "Clinical evidence"))
+# 2026-12-17: the Regulatory slot takes only an item from a regulator (its source type) or one that reports a formal
+# regulatory decision or a proposed decision; the windows and the secondary fallback are unchanged
+REGULATORY_SLOT_MATERIALITY = ("formal_regulatory_decision", "proposed_decision")
+
+
+def regulatory_slot_eligible(it):
+    return ((it.get("stype") or source_type(it)) == "Regulator"
+            or (it.get("materiality") or materiality(it)) in REGULATORY_SLOT_MATERIALITY)
 FEATURED_WINDOWS = ((FEATURED_RECENT_DAYS, "the last 72 hours"), (FEATURED_MAX_DAYS, "the last 7 days"))
 FEATURED_WHY = ("The highest-ranked primary or official-source {domain} item dated in {window}, by the published "
                 "ranking rules.",
@@ -4233,7 +4280,8 @@ def featured_slots(o, today=None):
         d = _pdate(it.get("date", "")) or datetime.min.date()
         return (-_featured_rank(it), "news.google.com" in link_url(it), -d.toordinal())
     for layer, label in FEATURED_SLOTS:
-        dom = [it for it in cands if it.get("layer") == layer and doc_key(it) not in used]
+        dom = [it for it in cands if it.get("layer") == layer and doc_key(it) not in used
+               and (layer != "regulation" or regulatory_slot_eligible(it))]
         for primary in (True, False):
             hit = None
             for days, wtxt in FEATURED_WINDOWS:
@@ -4600,7 +4648,9 @@ ANCHOR_ALIASES = {"an-landscape": "overview", "an-overview": "overview", "an-evi
                   "an-reliability": "methods.html#validation"}
 FEATURED_RULE_LINE = ("Featured, per domain: the highest-ranked primary or official-source item dated in the last 72 "
                       "hours, else the last 7 days; a secondary report only when no primary or official-source item of "
-                      "that domain is dated in the last 7 days. A domain with no item in that window has no slot.")
+                      "that domain is dated in the last 7 days. A domain with no item in that window has no slot. "
+                      "The Regulatory slot takes only an item from a regulator, or one that reports a formal "
+                      "regulatory decision or a proposed decision.")
 ANALYSIS_STATUS = "Build status: validated \u00b7 {failed} failed \u00b7 {fallback} fallback \u00b7 {sources} sources"
 A6_COLS = (("formal_regulatory_decision", "Regulatory decisions"), ("formal_hta_recommendation", "HTA recommendations"),
            ("coverage_or_payment_change", "Coverage or payment"), ("proposed_decision", "Proposals"),

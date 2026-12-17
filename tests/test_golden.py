@@ -340,7 +340,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75")
 
 
 def test_relevance_gate():
@@ -2364,10 +2364,10 @@ def test_minor_audit_fixes():
     assert build._ROUNDUP_RE.search("The Week in Health: AI, Regulation, and Infrastructure")
     # 4) paywalled headline is not featured when an open item exists
     o = {"clears": [], "econ": [], "reg": [
-        {"id": "pay", "layer": "regulation", "summary": "", "date": "2026-08-24",
+        {"id": "pay", "layer": "regulation", "summary": "", "date": "2026-08-24", "stype": "Regulator",
          "title": "STAT+: FDA digital health leader promises generative AI guidance"},
-        {"id": "open", "layer": "regulation", "summary": "", "date": "2026-08-24",
-         "title": "MHRA finalises AI medical-device guidance"}]}
+        {"id": "open", "layer": "regulation", "summary": "", "date": "2026-08-24", "stype": "Regulator",
+         "title": "MHRA finalises AI medical-device guidance"}]}     # Regulatory slot: a regulator's items
     import datetime as _dt
     feat = build.select_featured(o, today=_dt.date(2026, 8, 25))
     assert feat is not None and feat[1]["id"] == "open"
@@ -3071,11 +3071,12 @@ def test_featured_prefers_resolvable_primary_link():
     today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
     unresolved = {"id": "gn", "layer": "regulation", "summary": "", "date": today, "gnews": True,
                   "url": "https://news.google.com/rss/articles/CBMa", "resolved_url": None,
-                  "title": "FDA clears AI aneurysm detection software"}
+                  "title": "FDA clears AI aneurysm detection software", "materiality": "formal_regulatory_decision"}
     resolved = {"id": "res", "layer": "regulation", "summary": "", "date": today, "gnews": True,
                 "url": "https://news.google.com/rss/articles/CBMb",
                 "resolved_url": "https://www.prnewswire.com/news-releases/uptunity.html",
-                "title": "Bracco and Avicenna.AI announce FDA clearance for UPTUNITY"}
+                "title": "Bracco and Avicenna.AI announce FDA clearance for UPTUNITY",
+                "materiality": "formal_regulatory_decision"}       # reports a clearance: eligible for the Regulatory slot
     feat = build.select_featured({"clears": [unresolved, resolved], "econ": [], "reg": []})
     assert feat is not None and feat[1]["id"] == "res"
     assert build.link_url(feat[1]) == "https://www.prnewswire.com/news-releases/uptunity.html"
@@ -3102,8 +3103,10 @@ def test_featured_slots_one_per_domain_primary_first_72h_then_7_days_none_omitte
     prim = _feat_item("prim", 1, source="MHRA", url="https://www.gov.uk/government/news/x",
                       title="MHRA clarifies regulatory status of AI scribes")
     prim5 = _feat_item("prim5", 5, source="FDA", url="https://www.fda.gov/p5", title="FDA authorises AI ECG software")
-    sec = _feat_item("sec", 0, title="Hospitals expand AI scribes")                              # trade press, today
-    gn = _feat_item("gn", 0, gnews=True, url="https://news.google.com/rss/articles/CBM1", source="Some outlet")
+    # secondary reports of a regulatory decision (the Regulatory slot takes a regulator or a regulatory decision)
+    sec = _feat_item("sec", 0, title="Hospitals expand AI scribes", materiality="formal_regulatory_decision")
+    gn = _feat_item("gn", 0, gnews=True, url="https://news.google.com/rss/articles/CBM1", source="Some outlet",
+                    materiality="formal_regulatory_decision")
     old = _feat_item("old", 20, source="FDA", url="https://www.fda.gov/old", title="FDA authorises AI sepsis tool")
     assert build.is_primary_source(prim) and not build.is_primary_source(sec) and not build.is_primary_source(gn)
     one = lambda pool: [(x["label"], x["item"]["id"]) for x in _slots(pool)]
@@ -3158,6 +3161,7 @@ def test_mut_h04_judges_the_featured_slots():
     gn = _vmk(10, title="Bracco and Avicenna.AI announce FDA clearance for UPTUNITY", layer="regulation",
               url="https://news.google.com/rss/articles/CBMb", source="PR Newswire", date=today)
     gn["gnews"] = True
+    gn["materiality"] = "formal_regulatory_decision"      # reports the clearance: eligible for the Regulatory slot
     prim = _vmk(11, title="MHRA clarifies regulatory status of AI scribes", layer="regulation",
                 url="https://www.gov.uk/x", source="MHRA", date="2026-01-02")   # stale primary
     items = [gn, prim]
@@ -3650,10 +3654,13 @@ def test_p1_access_fallback_needs_a_regulatory_signal():
     assert items[0]["layer"] == "industry" and items[0]["_refine_hops"] == 1, items[0].get("_refine_trail")
     reg = dict(summit, title="Singapore opens consultation on AI medical device guidance", url="https://news.google.com/x2")
     assert build.apply_classification_refiners([reg])[0]["layer"] == "regulation"
-    # a native feed whose SOURCE carries the signal (NICE) keeps a regulator-news item in regulation
-    nice = {"title": "New AI tools could help spot prostate cancer more accurately", "summary": "",
-            "source": "NICE — News", "url": "https://www.nice.org.uk/news/x", "layer": "access"}
-    assert build.apply_classification_refiners([dict(nice)])[0]["layer"] == "regulation"
+    # a native feed whose SOURCE carries the signal (a regulator) keeps a regulator-news item in regulation
+    mhra = {"title": "New AI tools could help spot prostate cancer more accurately", "summary": "",
+            "source": "MHRA — News", "url": "https://www.gov.uk/government/news/x", "layer": "access"}
+    assert build.apply_classification_refiners([dict(mhra)])[0]["layer"] == "regulation"
+    # 2.75: an HTA or dual-role body's NAME (NICE) is no longer that signal: its general news goes to HEOR & HTA
+    nice = dict(mhra, source="NICE news", url="https://www.nice.org.uk/x")
+    assert build.apply_classification_refiners([dict(nice)])[0]["layer"] == "heor"
     # ... but a Google-News item is never rescued by its query/source NAME (query, not content)
     gn = dict(nice, source="NICE (UK) — news query", url="https://news.google.com/x3", gnews=True)
     assert build.apply_classification_refiners([gn])[0]["layer"] == "industry"
@@ -4631,7 +4638,7 @@ def test_trust_and_limitations_name_what_can_be_missed_and_signal_not_proof():
 def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
-    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74")
+    assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -6416,7 +6423,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION == "2.74"
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -6430,7 +6437,7 @@ def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history(
     try:
         build.write_export([it])
         exp = json.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
-        assert exp["items"][0]["evidence_maturity"] == "not_stated" and exp["taxonomy_version"] == "2.74"
+        assert exp["items"][0]["evidence_maturity"] == "not_stated" and exp["taxonomy_version"] == build.TAXONOMY_VERSION
         rows = list(_csv.DictReader(_io.StringIO((build.DOCS / "data" / "feed-latest.csv").read_text(encoding="utf-8-sig"))))
         assert rows[0]["evidence_maturity"] == "not_stated"
     finally:
@@ -7490,6 +7497,98 @@ def test_every_page_and_export_carries_one_build_identity_and_the_validator_catc
     assert "I02_totals_mismatch" in c and "Briefing formal_regulatory_decision" in c["I02_totals_mismatch"]
     c = tampered("build.json", lambda t: t.replace(f'"items_published": {len(items)}', f'"items_published": {len(items) + 1}'))
     assert "I02_totals_mismatch" in c
+
+
+def _slot_item(id_, title, stype, mat, days, url):
+    import datetime as _dt
+    d = (_dt.date(2026, 12, 17) - _dt.timedelta(days=days)).isoformat()
+    return {"id": id_, "title": title, "summary": "", "source": "x", "url": url, "layer": "regulation", "tier": "daily",
+            "stype": stype, "materiality": mat, "date": d, "is_primary": True, "topics": []}
+
+
+def test_regulatory_slot_takes_only_a_regulator_or_a_regulatory_decision_or_proposal():
+    import datetime as _dt
+    today = _dt.date(2026, 12, 17)
+    hta_news = _slot_item("n1", "AI could help NHS pathologists detect more prostate cancers", "HTA / payer",
+                          "news_commentary", 0, "https://www.nice.org.uk/a")
+    mhra = _slot_item("m1", "MHRA seeks views on software and AI medical devices improvements", "Regulator",
+                      "proposed_decision", 6, "https://www.gov.uk/government/consultations/b")
+    # today's case: the HTA body's news item is not eligible; the regulator's proposal is (7-day window)
+    sl = {x["layer"]: x for x in build.featured_slots({"featured_pool": [hta_news, mhra]}, today)}
+    assert sl["regulation"]["item"]["id"] == "m1" and sl["regulation"]["days"] == build.FEATURED_MAX_DAYS
+    assert build.regulatory_slot_eligible(mhra) and not build.regulatory_slot_eligible(hta_news)
+    # a formal regulatory decision qualifies whatever the source type; a secondary one only as the fallback
+    press = _slot_item("p1", "Regulator clears AI triage software", "Industry press", "formal_regulatory_decision", 1,
+                       "https://example.com/c")
+    assert build.regulatory_slot_eligible(press)
+    sl = {x["layer"]: x for x in build.featured_slots({"featured_pool": [hta_news, press]}, today)}
+    assert sl["regulation"]["item"]["id"] == "p1" and sl["regulation"]["primary"] is False
+    # nothing eligible: no Regulatory slot (no filler)
+    sl = {x["layer"]: x for x in build.featured_slots({"featured_pool": [hta_news]}, today)}
+    assert "regulation" not in sl
+    # other domains are unchanged: a news item still fills its own domain's slot
+    acc = dict(hta_news, id="a1", layer="access")
+    assert {x["layer"]: x for x in build.featured_slots({"featured_pool": [acc]}, today)}["access"]["item"]["id"] == "a1"
+    # the published rule says so
+    assert ("The Regulatory slot takes only an item from a regulator, or one that reports a formal regulatory decision "
+            "or a proposed decision.") in build.FEATURED_RULE_LINE
+
+
+def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regulatory_signal():
+    def fallback(source, title, url="https://www.nice.org.uk/a"):
+        it = {"id": "f", "title": title, "summary": "", "source": source, "url": url, "layer": "access"}
+        return build.refine_access_layer([it])[0]["layer"]
+    neutral = "AI could help NHS pathologists detect more prostate cancers"
+    # an HTA or dual-role body's own feed, nothing regulatory in the text: HEOR & HTA, not regulation
+    for body in ("NICE", "CADTH", "CDA-AMC", "G-BA", "IQWiG", "PBAC", "MSAC", "Zorginstituut", "Haute Autorite de Sante"):
+        assert fallback(f"{body} news", neutral) == "heor", body
+    assert fallback("x", "NICE says AI could help NHS pathologists") == "heor"           # the name in the title
+    assert fallback("NICE news", "NICE expands funding for AI tools") == "access"         # a payment / coverage title
+    assert fallback("x", "Hospitals pilot AI pathology tools") == "industry"             # no body name: unchanged
+    # a real regulatory signal still counts, from such a body too; a regulator's own feed still counts
+    assert fallback("NICE news", "NICE consultation on AI pathology tools") == "regulation"
+    assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
+    # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
+    assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
+    assert build.TAXONOMY_VERSION == "2.75"
+
+
+def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
+    import datetime as _dt
+    nice = {"id": "nn", "title": "AI could help NHS pathologists detect more prostate cancers", "summary": "",
+            "source": "NICE news", "url": "https://www.nice.org.uk/a", "layer": "access", "tier": "daily",
+            "date": "2026-12-17"}
+    # the classifier as graded: HEOR & HTA, news / commentary, no decision type
+    got = build.classify_for_eval(dict(nice, declared_layer="access"))
+    assert (got["stage"], got["materiality"], got["decision_type"]) == ("heor", "news_commentary", "")
+    # the build's chain: every later refiner run, it ends in HEOR & HTA (not Clinical, Industry or Regulatory)
+    it = build.apply_classification_refiners([dict(nice)])[0]
+    assert it["layer"] == "heor" and it["layer"] not in ("industry", "regulation", "clinical")
+    it["stype"] = build.source_type(it)
+    assert build.access_facets(dict(it, layer="access"))[0] == "" and build.materiality(it) == "news_commentary"
+    # a payment or coverage title: Market access, still news with no decision type (never a coverage change)
+    pay = build.apply_classification_refiners([dict(nice, id="np", title="NICE expands funding for AI tools")])[0]
+    assert pay["layer"] == "access" and build.access_facets(pay)[0] == "" and build.materiality(pay) == "news_commentary"
+    # counts: never a formal HTA recommendation or any decision (A6, the Briefing strip); never the Regulatory slot
+    for x in (it, pay):
+        x["materiality"] = build.materiality(x)
+        assert x["materiality"] not in build.FORMAL_DECISIONS and x["materiality"] != "proposed_decision"
+
+    def formal_counts(pool):
+        """What A6 and the key-figure strip read, indexed directly so a renamed counter fails here: A6 items
+        (decision_activity[domain][1]) and developments (decision_events[domain]); the strip (materiality,
+        materiality_events)."""
+        o = build.overview_stats([dict(x) for x in pool])
+        a6 = [o["decision_activity"][k][1][m] + o["decision_events"][k].get(m, 0)
+              for k in ("heor", "access") for m in build.FORMAL_DECISIONS]
+        strip = [o["materiality"][m] + o["materiality_events"].get(m, 0) for m in build.FORMAL_DECISIONS]
+        return sum(a6), sum(strip)
+    assert formal_counts([it, pay]) == (0, 0)
+    # control: the same items forced to a formal decision are counted, so the zero above is a real zero
+    assert formal_counts([dict(it, materiality="formal_hta_recommendation"),
+                          dict(pay, materiality="coverage_or_payment_change")]) == (4, 4)
+    slots = build.featured_slots({"featured_pool": [dict(it, is_primary=True)]}, _dt.date(2026, 12, 17))
+    assert all(x["layer"] != "regulation" for x in slots)
 
 
 def test_methods_validation_holds_build_health_m1_and_m2():
