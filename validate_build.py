@@ -720,10 +720,13 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Home", "H04_featured_secondary_over_primary",
                           f"Featured {sl['label']} item is a secondary report while a primary-source item qualified",
                           hi.get("title", "")[:90])
-                elif "news.google.com" in B.link_url(hi):
-                    R.warn("Home", "H04_featured_gnews",
-                           f"Featured {sl['label']} item uses a Google-News link (no primary-source candidate)",
-                           hi.get("title", "")[:90])
+            # guard (2026-12-17): the featured rule never picks an unresolved Google News link, so this should
+            # never fire
+            _ls = B.link_status(hi)
+            if _ls == "unresolved via Google News":
+                R.err("Home", "H04_featured_gnews",
+                      f"Featured {sl['label']} item has no direct link to the article ({_ls})",
+                      hi.get("title", "")[:90])
         exp_reg = sum(1 for i in items if i.get("layer") == "regulation")
         exp_clin = sum(1 for i in items if i.get("layer") == "clinical")
         if o["layers"].get("regulation", 0) != exp_reg:

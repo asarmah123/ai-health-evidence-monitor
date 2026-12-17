@@ -3102,6 +3102,34 @@ def _slots(pool):
     return build.featured_slots({"clears": [], "econ": [], "reg": [], "featured_pool": pool})
 
 
+def test_featured_slots_never_take_an_unresolved_google_news_link():
+    """2026-12-17 case: a Market access secondary report reached through an unresolved Google News redirect (6 days
+    old; the official items are older than 7 days) is never featured. The slot takes the next secondary report that
+    links to the article itself, or is omitted."""
+    gn = _feat_item("gn", 6, layer="access", url="https://news.google.com/rss/articles/CBMx", gnews=True,
+                    resolved_url=None, source="Example association", title="From market entry to payment: AI in health")
+    old_official = _feat_item("off", 40, layer="access", stype="HTA / payer", url="https://payer.example/rule",
+                              title="Payer final rule: payment for an AI tool")
+    direct = _feat_item("dir", 3, layer="access", title="Payers weigh AI tool reimbursement")
+    resolved = _feat_item("res", 2, layer="access", url="https://news.google.com/rss/articles/CBMy", gnews=True,
+                          resolved_url="https://outlet.example/article", title="AI payment codes explained")
+    acc = lambda pool: [s for s in _slots(pool) if s["label"] == "Market access"]
+    assert build.link_status(gn) == "unresolved via Google News" and build.is_primary_source(old_official)
+    assert acc([gn, old_official]) == []                                   # nothing else qualifies: omitted
+    got = acc([gn, old_official, direct])
+    assert len(got) == 1 and got[0]["item"]["id"] == "dir" and not got[0]["primary"]
+    assert "direct link to the article" in got[0]["why"]
+    assert acc([gn, resolved])[0]["item"]["id"] == "res"                   # a redirect resolved to the article
+    # even ranked first, the unresolved redirect never leads; other slots are unaffected
+    hi = dict(gn, materiality="coverage_or_payment_change")
+    assert all(s["item"]["id"] != "gn" for s in _slots([hi, direct]))
+    reg = _feat_item("reg", 1, stype="Regulator", url="https://regulator.example/x", title="Regulator authorises AI tool")
+    assert [s["label"] for s in _slots([gn, reg])] == ["Regulatory"]
+    # the published rule says so (Briefing info and Methods -> Ranking share the line)
+    assert ("a secondary report only when no primary or official-source item of that domain is dated in the last 7 "
+            "days, and only with a direct link to the article.") in build.FEATURED_RULE_LINE
+
+
 def test_featured_slots_one_per_domain_primary_first_72h_then_7_days_none_omitted():
     """Up to three featured slots (Regulatory, Market access, Clinical evidence): each the highest-ranked primary or
     official-source item of its domain dated in the last 72 h, else the last 7 days; a secondary report only when no
@@ -3162,7 +3190,8 @@ def test_featured_slots_render_with_their_rule_and_no_filler():
 
 def test_mut_h04_judges_the_featured_slots():
     """H04: a secondary report in a slot while a primary item of that domain is dated in the last 7 days is an
-    ERROR; a Google-News feature (no primary) WARNs; a paywalled or stale feature is an ERROR."""
+    ERROR; an unresolved Google-News link is never featured (the slot is omitted; H04 stays as a guard, an ERROR);
+    a paywalled or stale feature is an ERROR."""
     import validate_build, datetime as _dt
     today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
     gn = _vmk(10, title="Bracco and Avicenna.AI announce FDA clearance for UPTUNITY", layer="regulation",
@@ -3179,7 +3208,8 @@ def test_mut_h04_judges_the_featured_slots():
         return {(i.code, i.level) for i in validate_build.run_validation(
             pool, o, {"contributing": 1, "expected": 1, "failed": []}, {"check_links": False}, build).issues
             if i.code.startswith("H0")}
-    assert issues() == {("H04_featured_gnews", "WARN")}          # stale primary: the fresh redirect leads, warned
+    # stale primary, the only secondary an unresolved redirect: no slot (2026-12-17), so no H04
+    assert build.featured_slots(build.overview_stats(items)) == [] and issues() == set()
     gn["resolved_url"] = "https://www.prnewswire.com/news-releases/uptunity.html"
     assert issues([gn]) == set()
     gn["resolved_url"] = None
@@ -3190,7 +3220,10 @@ def test_mut_h04_judges_the_featured_slots():
                         "why": "x"}]
     try:                                                          # the rule broken
         build.featured_slots = lambda o, today=None: slot(gn)
-        assert issues() == {("H04_featured_secondary_over_primary", "ERROR")}
+        assert issues() == {("H04_featured_secondary_over_primary", "ERROR"), ("H04_featured_gnews", "ERROR")}
+        prim["date"] = "2026-01-02"
+        assert issues() == {("H04_featured_gnews", "ERROR")}      # the guard alone
+        prim["date"] = today
         build.featured_slots = lambda o, today=None: slot(dict(prim, title="STAT+: MHRA clarifies AI scribes"))
         assert ("H04_featured_paywalled", "ERROR") in issues()
         build.featured_slots = lambda o, today=None: slot(dict(prim, date="2025-01-01"))
