@@ -1347,7 +1347,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             R.err("Build health", "B01_source_health_mismatch", "Source-health numbers differ from a recomputation",
                   "; ".join(f"{k}: reported {a}, recomputed {b}" for k, (a, b) in diff.items()))
         if rendered_html:
-            m = re.search(r'bh-v">(\d+)/(\d+)</div>\s*<div class="bh-l">daily sources updated', rendered_html)
+            m = re.search(r'bh-v">(\d+)/(\d+)</div>\s*<div class="bh-l">daily sources had new items', rendered_html)
             if m and (int(m.group(1)), int(m.group(2))) != (mine["daily_updated"], mine["daily_expected"]):
                 R.err("Build health", "B01_source_health_mismatch", "Page daily-source line differs from a recomputation",
                       f"page {m.group(1)}/{m.group(2)} vs {mine['daily_updated']}/{mine['daily_expected']}")

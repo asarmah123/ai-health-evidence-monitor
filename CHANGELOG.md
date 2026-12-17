@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-17 (taxonomy 2.79: labels and description)
+
+- Record status: "peer-reviewed article" reads "Journal-indexed article" (export value `journal-indexed article`,
+  the same style as the other values), defined in Methods → Classification as indexed as a journal article in a
+  bibliographic database, with peer-review status not independently verified. The rule that assigns it is unchanged; no other facet changes.
+- Source counts: "N of M daily sources updated" reads "N of M daily sources had new items" (Build details, Methods →
+  build health); the source status table reads "Had new items", "No new items", "Failed retrieval" and "Served from
+  fallback". Failed retrieval and served from fallback stay separate counts. Methods defines the three outcomes.
+- Analysis, Regulators, HTA bodies and Payers: the data notes say that body counts are across all domains and that a
+  development is counted under each body its reports name, so body counts need not sum to a domain total.
+- Site description: the About lead, the README, the meta and social descriptions of every page, the RSS channel
+  descriptions use the new description. The social preview image is redrawn in the site's own fonts: the title, the
+  description and a bottom line with the site address, "Daily", "Rule-based" and "Open data".
+
 ## 2026-12-17 (taxonomy 2.78: study design and record status; build status)
 
 - Study design and record status are separate. `study_design` keeps the design only (RCT, prospective, retrospective,

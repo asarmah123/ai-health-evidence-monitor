@@ -344,7 +344,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79")
 
 
 def test_relevance_gate():
@@ -4144,12 +4144,12 @@ def test_page_shows_daily_health_line_not_the_all_source_ratio():
     finally:
         build.DOCS = saved
     assert "source feeds updated" not in page, "the all-source ratio reads as failure"
-    for want in (">2/3<", "daily sources updated", "weekly, monthly &amp; news-search sources", "quiet is normal",
-                 ">5<", "2 updated", ">1<", "failed", "served from fallback",
+    for want in (">2/3<", "daily sources had new items", "weekly, monthly &amp; news-search sources", "quiet is normal",
+                 ">5<", "2 had new items", ">1<", "failed", "served from fallback",
                  "Daily sources are native feeds and APIs"):
         assert want in page, want
     assert "weekly &amp; monthly sources (quiet" not in page
-    assert "Built 08 Dec 2026 07:13 UTC · 2 of 3 daily sources updated" in page
+    assert "Built 08 Dec 2026 07:13 UTC · 2 of 3 daily sources had new items" in page
 
 
 def test_build_json_carries_new_health_keys_and_keeps_old():
@@ -4192,7 +4192,7 @@ def test_validator_recomputes_source_health():
     bad["source_health"].update(daily_updated=3, daily_expected=4, weekly_monthly_search=4,
                                 weekly_monthly_search_updated=1)
     assert "B01_source_health_mismatch" in codes(bad)
-    page = ('<div class="bh-m"><div class="bh-v">3/3</div><div class="bh-l">daily sources updated</div></div>')
+    page = ('<div class="bh-m"><div class="bh-v">3/3</div><div class="bh-l">daily sources had new items</div></div>')
     assert "B01_source_health_mismatch" in codes(good, page)                  # the page disagrees
     page = page.replace("3/3", "2/3")
     assert "B01_source_health_mismatch" not in codes(good, page)
@@ -4681,7 +4681,7 @@ def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
     assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
-                                      "2.76", "2.77", "2.78")
+                                      "2.76", "2.77", "2.78", "2.79")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -5293,8 +5293,9 @@ def test_rss_feeds_apply_the_front_page_rules():
 def test_positioning_is_research_framed_without_commercial_wording():
     # 2026-12-10: header, meta / og descriptions, RSS channel description and "Who it's for" use the research framing
     import re as _re
-    lead = "An open, rule-based monitor of how AI in healthcare moves from evidence to decisions"
-    who = "For researchers and practitioners in HTA, HEOR, regulatory science and market access"
+    lead = "A public, rule-based monitor of AI in healthcare"
+    who = ("Designed for clinical AI researchers, healthcare practitioners, developers and professionals in HTA, HEOR, "
+           "regulatory science and market access")
     page = _render_page()
     # 2026-12-16: the masthead carries the wordmark only; the lead sentence is the Briefing's "About this briefing"
     assert build.ABOUT_LEAD.startswith(lead)
@@ -5352,7 +5353,7 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     assert "Guidance and consultations are not authorisations" in build.LAYER_NAV["regulation"][1]
     assert build.LAYER_NAV["heor"][1].startswith("How is the clinical, economic and broader healthcare value of AI "
                                                  "technologies assessed, and how can this evidence inform adoption")
-    assert build.ABOUT_LEAD.startswith(build.W1_WHAT.split(". ", 1)[0] + ",")       # About's lead extends W1
+    assert build.ABOUT_LEAD == build.W1_WHAT                                 # 2.79: About's lead is W1
     for perf in ("About the accuracy figure", "Decision identification (materiality).", "recall measurement is exploratory"):
         assert perf in page, perf
     assert not hasattr(build, "W2_TITLE") and not hasattr(build, "coverage_context")   # the tiles are gone
@@ -6495,7 +6496,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -7016,8 +7017,10 @@ def test_about_is_condensed_lead_three_blocks_key_distinction_and_one_row():
     import re as _re
     _items, _o, pages, _j = _render_site()
     ab = pages["about.html"]
-    assert build.ABOUT_LEAD == ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions, "
-                                "for researchers and practitioners in HTA, HEOR, regulatory science and market access.")
+    assert build.ABOUT_LEAD == ("A public, rule-based monitor of AI in healthcare, covering research and clinical "
+                                "evidence, regulatory developments, health technology assessment and market access. "
+                                "Designed for clinical AI researchers, healthcare practitioners, developers and "
+                                "professionals in HTA, HEOR, regulatory science and market access.")
     assert ab.index('<h1 class="ptitle">About</h1>') < ab.index('<p class="lead">') < ab.index('id="purpose"')
     assert [(i, l, t) for i, l, t, _q in _sections(ab)] == list(build.ABOUT_SECTIONS)
     assert [l for _i, l, _t in build.ABOUT_SECTIONS] == ["Purpose", "Key distinction", "For", "Maintained by"]
@@ -7370,6 +7373,14 @@ def test_key_statements_each_appear_on_at_least_one_page():
         "grouping validation": "Grouping of reports into developments: ",
         "accuracy taxonomy": "measured on taxonomy ",
         "corrections link": "Corrections",
+        # 2.79
+        "description": build.W5_SHORT,
+        "about lead": build.ABOUT_LEAD,
+        "journal-indexed article": "indexed as a journal article in a bibliographic database; peer-review status is "
+                                   "not independently verified.",
+        "source count definitions": "Had new items: retrieved successfully and contributed at least one item. No new "
+                                    "items: retrieved successfully, nothing new. Failed retrieval: returned an error.",
+        "daily had new items": " daily sources had new items",
     }
     for k, v in must.items():
         assert v in allt, k
@@ -7656,7 +7667,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78")
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -8380,11 +8391,11 @@ def test_trial_registrations_are_not_a_study_design():
     got = dict(build.clinical_design_breakdown(items))
     assert got == {build.DESIGN_NOT_STATED: 2, "Prospective": 1, "RCT": 1}, got        # a registration keeps its design
     assert dict(build.clinical_record_status_breakdown(items)) == {"Trial registry record": 3,
-                                                                   "Peer-reviewed article": 1}
+                                                                   "Journal-indexed article": 1}
 
 
 def test_taxonomy_276():
-    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78")
+    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79")
     import validate_build as vb
     for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
         assert et in vb._KNOWN_ETYPES, et
@@ -8497,7 +8508,7 @@ def test_design_is_exported_with_its_source_and_tags_and_defined_in_methods():
         build.DOCS = saved
     assert d["fields"][-5:] == ["study_design", "design_source", "design_tags", "heor_subtype", "record_status"]
     r = d["items"][0]
-    assert r["record_status"] == "peer-reviewed article"                                            # 2.78
+    assert r["record_status"] == "journal-indexed article"                                            # 2.78
     assert (r["study_design"], r["design_source"], r["design_tags"]) == ("rct", "pubtype", "retrospective")
     _i, _o, pages = _site_with_history()
     cls = pages["methods.html"].split('id="classification"', 1)[1].split("</section>", 1)[0]
@@ -8765,7 +8776,7 @@ def test_accuracy_states_the_taxonomy_it_was_measured_on():
 
 
 def test_taxonomy_277():
-    assert build.TAXONOMY_VERSION in ("2.77", "2.78")
+    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79")
 
 
 
@@ -8773,10 +8784,10 @@ def test_taxonomy_277():
 def test_record_status_is_separate_from_study_design():
     rs, sd = build.record_status, build.study_design
     j = _it7("AI triage in emergency departments", "clinical", "Journal / evidence", etype="Journal study")
-    assert rs(j) == "peer-reviewed article"
+    assert rs(j) == "journal-indexed article"
     for pt in (["Editorial"], ["Comment"], ["Letter"], ["News"], ["Published Erratum"], ["Retraction of Publication"]):
         assert rs(dict(j, pubtype=pt)) == "other", pt                          # notices, not articles
-    assert rs(dict(j, pubtype=["Journal Article", "English Abstract"])) == "peer-reviewed article"
+    assert rs(dict(j, pubtype=["Journal Article", "English Abstract"])) == "journal-indexed article"
     assert rs(dict(j, pubtype=["Congress"])) == "conference abstract"
     assert rs(dict(j, title="Abstract supplement: AI in imaging")) == "conference abstract"
     assert rs(dict(j, title="Proceedings of the annual meeting on AI in health")) == "conference abstract"
@@ -8794,7 +8805,7 @@ def test_record_status_is_separate_from_study_design():
     # outside a journal an abstract-like title is not a conference abstract; news is "other"
     assert rs(_it7("Abstracts: what investors heard at the AI summit", "industry", "Industry press")) == "other"
     assert rs(_it7("Agency issues AI guidance", "regulation", "Regulator")) == "other"
-    assert build.RECORD_STATUSES == ("peer-reviewed article", "preprint", "trial registry record",
+    assert build.RECORD_STATUSES == ("journal-indexed article", "preprint", "trial registry record",
                                      "conference abstract", "other")
     assert set(build.RECORD_STATUS_LABEL) == set(build.RECORD_STATUS_DEF) == set(build.RECORD_STATUSES)
     assert not {"preprint", "trial_registration"} & (set(build.STUDY_DESIGNS) | set(build.STUDY_DESIGN_LABEL))
@@ -8838,7 +8849,7 @@ def test_a2_has_a_design_part_and_a_record_status_part_and_the_validator_checks_
     # Methods: both facets defined, maturity 0 explained as publication status
     me = pages["methods.html"].split('id="classification"', 1)[1].split('id="ranking"', 1)[0]
     for r in build.RECORD_STATUSES:
-        assert f"<b>{_h_esc(build.RECORD_STATUS_LABEL[r])}.</b>" in me, r
+        assert f"<b>{_h_esc(build.RECORD_STATUS_LABEL[r])}:</b>" in me, r
     assert 'id="record-status"' in me and _h_esc(build.MATURITY_ZERO_NOTE) in me
     assert "not the research value of the work" in build.MATURITY_ZERO_NOTE
 
@@ -9018,7 +9029,11 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
 
 
 def test_taxonomy_278():
-    assert build.TAXONOMY_VERSION == "2.78"
+    assert build.TAXONOMY_VERSION in ("2.78", "2.79")
+
+
+def test_taxonomy_279():
+    assert build.TAXONOMY_VERSION == "2.79"
 
 
 def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum_to_the_total():
@@ -9030,7 +9045,7 @@ def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum
     total = len(build._clinical_event_reps(items))
     txt = build.design_not_identified_text(items, total)
     assert txt.startswith(f"{d} of {total} with design not identified (title/metadata): ")
-    shown = _re.findall(r"(\d+) (peer-reviewed articles?|preprints?|trial registry records?|conference abstracts?"
+    shown = _re.findall(r"(\d+) (journal-indexed articles?|preprints?|trial registry records?|conference abstracts?"
                         r"|other records?)\b", txt.split(": ", 1)[1])
     assert sum(int(n) for n, _w in shown) == d and len(shown) == len(parts)            # the parts sum to the total
     page, home, analysis, opts, page_items = _render_items(items)
@@ -9053,13 +9068,145 @@ def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum
            _it7("A retrospective study of AI alerts", "clinical", "Journal / evidence", id="m5", etype="Journal study")]
     got = build.design_not_identified_by_status(mix)
     assert sum(n for _r, n in got) == dict(build.clinical_design_breakdown(mix))[build.DESIGN_NOT_STATED] == 4
-    assert got == [("peer-reviewed article", 1), ("preprint", 1), ("trial registry record", 1), ("other", 1)], got
+    assert got == [("journal-indexed article", 1), ("preprint", 1), ("trial registry record", 1), ("other", 1)], got
     assert build.design_not_identified_text(mix) == ("4 of 5 with design not identified (title/metadata): 1 "
-                                                     "peer-reviewed article, 1 preprint, 1 trial registry record, 1 "
+                                                     "journal-indexed article, 1 preprint, 1 trial registry record, 1 "
                                                      "other record")
     rct = [_it7("A randomised controlled trial of AI triage", "clinical", "Journal / evidence", etype="RCT")]
     assert build.design_not_identified_by_status(rct) == [] and \
         build.design_not_identified_text(rct) == "0 of 1 with design not identified (title/metadata)"
+
+
+def test_record_status_journal_indexed_article_is_not_called_peer_reviewed():
+    # 2.79: the rules do not verify peer review, so the record status says where the article is indexed
+    assert build.RECORD_STATUSES[0] == "journal-indexed article"
+    assert build.RECORD_STATUS_LABEL["journal-indexed article"] == "Journal-indexed article"
+    assert build.RECORD_STATUS_DEF["journal-indexed article"] == ("indexed as a journal article in a bibliographic database; "
+                                                          "peer-review status is not independently verified.")
+    assert build.RECORD_STATUS_NOUN["journal-indexed article"] == ("journal-indexed article", "journal-indexed articles")
+    j = _it7("A cohort study of AI triage", "clinical", "Journal / evidence", etype="Journal study")
+    assert build.record_status(j) == "journal-indexed article"
+    assert build.record_status(dict(j, pubtype=["Editorial"])) == "other"          # the rule itself is unchanged
+    items, _o, pages, _j = _render_site()
+    me = _html_unescape(pages["methods.html"])
+    assert ("<b>Journal-indexed article:</b> indexed as a journal article in a bibliographic database; peer-review "
+            "status is not independently verified.") in me
+    assert "journal-indexed article" in build.RECORD_STATUS_NOTE
+    for fn, pg in pages.items():
+        assert "peer-reviewed article" not in pg.lower(), fn
+    # the export value, the card labels and the gold sets
+    import json as _js
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_export([j], built_iso="2026-12-17T07:00:00Z")
+        d = _js.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
+    finally:
+        build.DOCS = saved
+    assert d["items"][0]["record_status"] == "journal-indexed article"
+    assert "journal-indexed article" not in build.RECORD_STATUS_CARD
+    for g in ("classification_gold.json", "classification_gold_rolling.json"):
+        assert "peer-reviewed article" not in (_ROOT / g).read_text(encoding="utf-8"), g
+
+
+def test_source_counts_read_had_new_items_with_failed_and_fallback_counted_separately():
+    import re as _re
+    items, o = _pipeline()
+    docs = Path(tempfile.mkdtemp())
+    saved = build.DOCS
+    try:
+        build.DOCS = docs
+        home, analysis = build.overview_html(items, None, o, [], "")
+        build.render(items, [], ["D2: HTTP 500 [example.org]"], "08 Dec 2026 07:13 UTC", home, health=_ss_health(),
+                     o=o, analysis_extra=analysis)
+    finally:
+        build.DOCS = saved
+    pages = {f.name: f.read_text(encoding="utf-8") for f in docs.glob("*.html")}
+    sh = _ss_health()["source_health"]
+    assert {"index.html", "analysis.html", "evidence.html", "methods.html", "about.html"} <= set(pages)
+    for fn, pg in pages.items():
+        if "Build details" not in pg:                                  # corrections / coverage carry no footer status
+            continue
+        t = _html_unescape(pg)
+        assert f"{sh['daily_updated']} of {sh['daily_expected']} daily sources had new items" in t, fn   # Build details
+        assert "sources updated" not in t and " updated</div>" not in pg, fn
+        bd = t.split("Build details", 1)[1]
+        assert "1 source failed retrieval" in bd and f"{sh['fallback']} served from fallback" in bd, fn
+    me = _html_unescape(pages["methods.html"])
+    assert f'{sh["daily_updated"]}/{sh["daily_expected"]}</div><div class="bh-l">daily sources had new items' in me
+    assert f'{sh["weekly_monthly_search_updated"]} had new items</div>' in me
+    assert build.SOURCE_COUNT_DEFS in me and "Served from fallback: read from its backup endpoint" in me
+    m = _re.search(r'<caption>Source status by type</caption><thead><tr>(.*?)</tr>', me)
+    assert _re.findall(r'<th scope="col">([^<]*)</th>', m.group(1)) == [
+        "Source type", "Had new items", "No new items", "Failed retrieval", "Served from fallback",
+        "Validation failure", "Total"]
+    # the validator reads the new label
+    import validate_build as vb
+    good = '<div class="bh-m"><div class="bh-v">0/0</div><div class="bh-l">daily sources had new items</div></div>'
+    assert _re.search(r'bh-v">(\d+)/(\d+)</div>\s*<div class="bh-l">daily sources had new items', good)
+    assert "daily sources had new items" in Path(vb.__file__).read_text(encoding="utf-8")
+
+
+def test_body_counts_are_across_all_domains_and_the_notes_say_so():
+    # the 16 December build: CMS 5, NHSA 2, NHS England 1, with NHSA and NHS England reports outside Market access;
+    # a synthetic build with the same spread
+    mk = lambda n, src, layer, title: _it7(title, layer, "Payer", id=n, source=src, cluster_id="c-" + n)
+    items = ([mk(f"c{k}", "CMS (example)", "access", f"Payment rule item {k} for AI services") for k in range(5)]
+             + [mk("n1", "NHSA (example)", "industry", "Hospitals adopt AI under a national plan"),
+                mk("n2", "NHSA (example)", "regulation", "Agency notice on AI device pricing review"),
+                mk("e1", "NHS England (example)", "industry", "Trusts pilot an AI scheduling tool")])
+    payer = dict(build._body_role_counts(items, events=True)["payer"])
+    assert payer == {"CMS": 5, "NHSA": 2, "NHS England": 1}
+    in_access = dict(build._body_role_counts([i for i in items if i["layer"] == "access"], events=True)["payer"])
+    assert in_access == {"CMS": 5}                                   # the panel is not the Market access subset
+    by_layer = {}
+    for L in {i["layer"] for i in items}:
+        for b, n in build._body_role_counts([i for i in items if i["layer"] == L], events=True)["payer"]:
+            by_layer[b] = by_layer.get(b, 0) + n
+    assert by_layer == payer                                         # the sum over domains
+    assert build.BODY_COUNTS_NOT_EXCLUSIVE == ("Counts are across all domains, and a development is counted under "
+                                               "each body its reports name, so body counts need not sum to a domain "
+                                               "total.")
+    reg = [_it7("Regulator clears an AI device", "regulation", "Regulator", id="r1", source="FDA (example)"),
+           _it7("HTA body appraises an AI test", "heor", "HTA body", id="h1", source="IQWiG (example)")]
+    page, home, analysis, opts, page_items = _render_items(items + reg)
+    a = _html_unescape(analysis)
+    for fig in ("Regulators", "HTA bodies", "Payers, health systems and pathways"):
+        part = a.split(f"</span> {fig}</figcaption>", 1)[1].split("</figure>", 1)[0]
+        assert build.BODY_COUNTS_NOT_EXCLUSIVE in part, fig
+
+
+def test_site_description_is_one_text_everywhere_and_the_old_framing_is_gone():
+    import re as _re
+    items, _o, pages, _j = _render_site()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_corrections("2026-12-17T07:00:00Z")
+        build.write_rss([])
+        build.write_topic_feeds([])
+        extra = {f.name: f.read_text(encoding="utf-8") for f in build.DOCS.glob("*") if f.suffix in (".html", ".xml")}
+    finally:
+        build.DOCS = saved
+    assert build.W5_SHORT == ("A public, rule-based monitor of AI in healthcare, covering research and clinical "
+                              "evidence, regulatory developments, HTA and market access.")
+    allp = dict(pages, **{k: v for k, v in extra.items() if k.endswith(".html")})
+    assert "corrections.html" in allp and "methods.html" in allp
+    for fn, pg in allp.items():
+        for prop in ('name="description"', 'property="og:description"'):
+            m = _re.search(r"<meta " + prop + r' content="([^"]*)"', pg)
+            assert m and _html_unescape(m.group(1)) == build.W5_SHORT, (fn, prop)
+    assert f'<p class="lead">{_h_esc(build.ABOUT_LEAD)}</p>' in pages["about.html"]
+    readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+    assert readme.split("\n\n")[2] == build.W1_WHAT == build.ABOUT_LEAD     # README's first paragraph
+    public = list(allp.values()) + [v for k, v in extra.items() if k.endswith(".xml")]
+    public += [(_ROOT / f).read_text(encoding="utf-8") for f in ("README.md", "TAXONOMY.md", "SOURCES.md",
+                                                                  "EVALUATION.md", "CONTRIBUTING.md")
+               if (_ROOT / f).exists()]
+    for t in public:
+        assert "evidence to decisions" not in t.lower()
+    import inspect
+    assert "evidence to decisions" not in inspect.getsource(build).lower()
 
 
 if __name__ == "__main__":

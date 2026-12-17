@@ -305,18 +305,21 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # 2.78: (2026-12-17) study design and record status are separate facets. study_design keeps the design only (RCT,
 #       prospective, retrospective, diagnostic accuracy, external validation, real-world, systematic review,
 #       meta-analysis, economic evaluation, not identified); the new record_status says what kind of record it is
-#       (peer-reviewed article, preprint, trial registry record, conference abstract, other). A preprint or a trial
+#       (journal-indexed article, preprint, trial registry record, conference abstract, other). A preprint or a trial
 #       registration keeps its own design where one is identified (2.77 gave it the design "preprint" or
 #       "trial_registration"). Stage, evidence type and materiality are unchanged.
-TAXONOMY_VERSION = "2.78"
+# 2.79: (2026-12-17) labels only. The record status for a journal or bibliographic-database article is
+#       "journal-indexed article", shown as "Journal-indexed article" (was "peer-reviewed article": the rules do not verify
+#       peer review). The rule that assigns it is unchanged; no other facet moves.
+TAXONOMY_VERSION = "2.79"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
 # Canonical wording (one place): the site, the RSS feeds and the README check read these.
-W1_WHAT = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions. Which decisions "
-           "apply depends on what the technology is and how it is used and funded: authorisation, HTA, reimbursement "
-           "and provider purchasing are separate mechanisms that can apply alone or together. The monitor tracks "
-           "these decisions where they occur.")
+W1_WHAT = ("A public, rule-based monitor of AI in healthcare, covering research and clinical evidence, regulatory "
+           "developments, health technology assessment and market access. Designed for clinical AI researchers, "
+           "healthcare practitioners, developers and professionals in HTA, HEOR, regulatory science and market "
+           "access.")
 W3_JOURNEY = ("Six interconnected evidence and decision domains that technologies may encounter at different "
               "stages of development and adoption.")
 W3_NOTE = "These dimensions interact, overlap, and are not all required for every technology."
@@ -347,8 +350,8 @@ DECISION_COUNTS = (("formal_regulatory_decision", "Formal regulatory decisions")
                    ("adoption_procurement", "Adoption / procurement developments"))
 FORMAL_DECISIONS = ("formal_regulatory_decision", "formal_hta_recommendation", "coverage_or_payment_change")
 DECISION_STAGES = ("regulation", "heor", "access")
-W5_SHORT = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions: regulatory, HTA "
-            "and payer decisions where they apply.")
+W5_SHORT = ("A public, rule-based monitor of AI in healthcare, covering research and clinical evidence, regulatory "
+            "developments, HTA and market access.")
 # Short labels of the Relevance facet for the home snapshot line (facet counts only).
 RELEVANCE_SHORT = {"Direct clinical": "direct clinical", "Healthcare operations": "operations",
                    "Biomedical research": "research", "Adjacent AI": "adjacent AI", "General AI": "general AI"}
@@ -4055,24 +4058,24 @@ def study_design(i):
 
 # 2.78: record status, what kind of record an item is (separate from its study design). Read from provenance and
 # the indexed publication type: a trial registry record; a preprint; a conference abstract (indexed as a congress
-# or meeting abstract, or titled as an abstract supplement or proceedings); a peer-reviewed article (a journal or
-# bibliographic-database item that is not an editorial, comment, letter, news item, erratum or retraction notice);
-# otherwise other (news, press, an official document, a web page). The rules do not check a journal's review process.
-RECORD_STATUSES = ("peer-reviewed article", "preprint", "trial registry record", "conference abstract", "other")
-RECORD_STATUS_LABEL = {"peer-reviewed article": "Peer-reviewed article", "preprint": "Preprint (not peer-reviewed)",
+# or meeting abstract, or titled as an abstract supplement or proceedings); a journal-indexed article (2.79:
+# a journal or bibliographic-database item that is not an editorial, comment, letter, news item,
+# erratum or retraction notice); otherwise other (news, press, an official document, a web page). The rules do not
+# verify peer review.
+RECORD_STATUSES = ("journal-indexed article", "preprint", "trial registry record", "conference abstract", "other")
+RECORD_STATUS_LABEL = {"journal-indexed article": "Journal-indexed article", "preprint": "Preprint (not peer-reviewed)",
                        "trial registry record": "Trial registry record", "conference abstract": "Conference abstract",
                        "other": "Other"}
 RECORD_STATUS_DEF = {
-    "peer-reviewed article": "an article from a journal or a bibliographic database (PubMed) that is not indexed or "
-                             "titled as an editorial, comment, letter, news item, erratum or retraction notice. The "
-                             "rules do not check the journal's review process.",
+    "journal-indexed article": "indexed as a journal article in a bibliographic database; peer-review status is not "
+                       "independently verified.",
     "preprint": "posted on a preprint server; not yet peer-reviewed.",
     "trial registry record": "a trial registration; it reports a planned or ongoing study, not its results.",
     "conference abstract": "indexed as a congress or meeting abstract, or titled as an abstract supplement or "
                            "conference proceedings.",
     "other": "any other record: news and press, official documents and web pages.",
 }
-# record statuses a card shows next to the design (a peer-reviewed article and "other" show none)
+# record statuses a card shows next to the design (a journal-indexed article and "other" show none)
 RECORD_STATUS_CARD = ("preprint", "trial registry record", "conference abstract")
 _RS_ABSTRACT_PT = ("congress", "meeting abstract")
 _RS_ABSTRACT_RX = re.compile(r"^abstract supplement|^abstracts?\b|\bproceedings of\b"
@@ -4099,7 +4102,7 @@ def record_status(i):
         return "conference abstract"
     if any(p in pt for p in _RS_NOT_ARTICLE_PT) or _RS_NOT_ARTICLE_RX.search(t) or et == "Commentary":
         return "other"
-    return "peer-reviewed article"
+    return "journal-indexed article"
 
 
 def _sd_of(i):
@@ -4143,7 +4146,7 @@ def study_design_methods_html():
             + '<h3 class="m-h" id="record-status">Record status</h3><p class="abt">What kind of record an item is, '
             'separate from its study design (export column record_status). Every item has one; it is read from the '
             'source and the indexed publication type.</p><ul class="principles">'
-            + "".join(f'<li><b>{html.escape(RECORD_STATUS_LABEL[r])}.</b> {html.escape(RECORD_STATUS_DEF[r])}</li>'
+            + "".join(f'<li><b>{html.escape(RECORD_STATUS_LABEL[r])}:</b> {html.escape(RECORD_STATUS_DEF[r])}</li>'
                       for r in RECORD_STATUSES) + '</ul>'
             + f'<p class="abt" id="maturity">{html.escape(MATURITY_ZERO_NOTE)}</p>')
 
@@ -4196,7 +4199,7 @@ def clinical_design_counts(items):
 
 
 # record status nouns (singular, plural), for the design-not-identified breakdown
-RECORD_STATUS_NOUN = {"peer-reviewed article": ("peer-reviewed article", "peer-reviewed articles"),
+RECORD_STATUS_NOUN = {"journal-indexed article": ("journal-indexed article", "journal-indexed articles"),
                       "preprint": ("preprint", "preprints"),
                       "trial registry record": ("trial registry record", "trial registry records"),
                       "conference abstract": ("conference abstract", "conference abstracts"),
@@ -4226,7 +4229,7 @@ def design_not_identified_by_status(items):
 
 
 def design_not_identified_text(items, total=None):
-    """'30 of 46 with design not identified (title/metadata): 14 peer-reviewed articles, 10 preprints, 5 trial registry
+    """'30 of 46 with design not identified (title/metadata): 14 journal-indexed articles, 10 preprints, 5 trial registry
     records, 1 other record' (the key figure and A2)."""
     parts = design_not_identified_by_status(items)
     d = sum(n for _r, n in parts)
@@ -4257,7 +4260,7 @@ def record_status_reconciliation(covered, total):
     return f"Record status covers {covered} of {total} clinical evidence developments."
 
 
-RECORD_STATUS_NOTE = ("Record status is publication status (peer-reviewed article, preprint, trial registry record, "
+RECORD_STATUS_NOTE = ("Record status is publication status (journal-indexed article, preprint, trial registry record, "
                       "conference abstract or other), not a measure of research value.")
 
 
@@ -5235,6 +5238,9 @@ _KIND = {"research": "Research", "clinical": "Clinical", "regulation": "Regulato
 DESIGN_CAPTION_SHORT = "Study design as stated in the title and metadata."
 FIG_NUM = "\u00a7"          # placeholder, numbered per page view by number_figures()
 DECISION_LAYERS = ("regulation", "heor", "access")      # decision-related domains: burgundy bars
+# 2.79: the regulator, HTA-body and payer panels count bodies across all domains (A4, A5, A7)
+BODY_COUNTS_NOT_EXCLUSIVE = ("Counts are across all domains, and a development is counted under each body its reports "
+                             "name, so body counts need not sum to a domain total.")
 # Figure 5 column headers (short, so the table fits the main column)
 FIG_LAYER_LABEL = {"research": "Research", "clinical": "Clinical evidence", "regulation": "Regulatory",
                    "heor": "HEOR & HTA", "access": "Market access", "industry": "Industry & investment"}
@@ -5243,7 +5249,7 @@ CAVEAT_LINE = "Automated, rule-based classification from titles and metadata \u2
 EVENTS_NOTE = ("Events: reports of the same development are grouped and counted once. Rule-based classification "
                "from titles and metadata; not an appraisal of evidence quality.")
 BODY_PANEL_NOTE = ("Events, with the number of items in small text where several reports describe one development. "
-                   "A body is attributed by rule from the source and the title.")
+                   "A body is attributed by rule from the source and the title. " + BODY_COUNTS_NOT_EXCLUSIVE)
 CITE_AS = "Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build {date}, taxonomy {version}."
 MAINTAINER = "Archita Sarmah, PhD"
 DATELINE = "Daily briefing \u00b7 {weekday} {date} \u00b7 updated {time} UTC"
@@ -5286,8 +5292,7 @@ ABOUT_BUILT = ("Reproducible rules, no language model; dates from the source; no
                "no tracking.")
 ABOUT_NOT_SUBSTITUTE = ("It is not a substitute for regulatory assessment, critical appraisal of evidence, HTA or "
                         "reimbursement analysis.")
-ABOUT_LEAD = ("An open, rule-based monitor of how AI in healthcare moves from evidence to decisions, for researchers and "
-              "practitioners in HTA, HEOR, regulatory science and market access.")
+ABOUT_LEAD = W1_WHAT                 # 2.79: the About lead and the README's first paragraph are one text
 # old Analysis anchors -> the section panel that now holds that content
 ANCHOR_ALIASES = {"an-landscape": "overview", "an-overview": "overview", "an-evidence": "evidence-generation",
                   "an-evidence-generation": "evidence-generation", "an-decisions": "institutional-assessment",
@@ -7737,7 +7742,8 @@ def write_corrections(built_iso=""):
 {build_identity_meta(built_iso or None)}
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
 <title>Corrections — AI in Health</title>
-<meta name="description" content="Corrections to the AI in Health monitor: what changed in its classification, where, and why.">
+<meta name="description" content="{html.escape(W5_SHORT)}">
+<meta property="og:description" content="{html.escape(W5_SHORT)}">
 <style>{CSS}
 .covscroll{{overflow-x:auto;max-width:100%;margin:8px 0 22px}}
 .covscroll:focus{{outline:2px solid var(--focus);outline-offset:2px}}
@@ -7822,7 +7828,8 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 {build_identity_meta(built_iso or None)}
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
 <title>Source coverage — AI in Health</title>
-<meta name="description" content="How deeply the AI in Health monitor covers regulators, HTA bodies and payers in each jurisdiction, and what it does not cover.">
+<meta name="description" content="{html.escape(W5_SHORT)}">
+<meta property="og:description" content="{html.escape(W5_SHORT)}">
 <style>{CSS}
 .covscroll{{overflow-x:auto;max-width:100%;margin:8px 0 22px}}
 .covscroll:focus{{outline:2px solid var(--focus);outline-offset:2px}}
@@ -7882,7 +7889,8 @@ def write_export(items, built_iso=None):
             "cluster_lead", "source_role", "link_status",
             # 2.76: the official instrument a provision belongs to (title, document id), else empty
             "parent_doc", "parent_doc_id", "study_design", "design_source", "design_tags", "heor_subtype",
-            # 2.78: what kind of record the item is (appended last)
+            # 2.78: what kind of record the item is (appended last): journal-indexed article, preprint, trial
+            # registry record, conference abstract or other (2.79: "journal-indexed article" was "peer-reviewed article")
             "record_status"]
     _bid, _gen = build_identity(built_iso)
 
@@ -8462,7 +8470,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         sh = {"daily_updated": _n, "daily_expected": _n, "weekly_monthly_search": 0, "weekly_monthly_search_updated": 0,
               "failed": len((health or {}).get("failed", {failed_source_name(d) for d in dead})),
               "fallback": len((health or {}).get("fallback", []))}
-    status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} daily sources updated"
+    status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} {DAILY_HAD_NEW}"
     # 2026-12-09: counts only; source names stay in the private build history
     failure_line = failure_breakdown_line((health or {}).get("failed_kinds"), sh["failed"])
     status_full = (f"{status_short} · {failed_retrieval_text(sh['failed'])} · {sh['fallback']} served from fallback · "
@@ -8475,9 +8483,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         f'Figure {FIG_NUM}.</span> Build health, {html.escape(built)}</figcaption>'
         '<div class="bh">'
         f'<div class="bh-m"><div class="bh-v">{sh["daily_updated"]}/{sh["daily_expected"]}</div>'
-        f'<div class="bh-l">daily sources updated</div></div>'
+        f'<div class="bh-l">{DAILY_HAD_NEW}</div></div>'
         f'<div class="bh-m"><div class="bh-v">{sh["weekly_monthly_search"]}</div><div class="bh-l">weekly, monthly '
-        f'&amp; news-search sources (quiet is normal) · {sh["weekly_monthly_search_updated"]} updated</div></div>'
+        f'&amp; news-search sources (quiet is normal) · {sh["weekly_monthly_search_updated"]} had new items</div></div>'
         f'<div class="bh-m"><div class="bh-v">{sh["failed"]}</div><div class="bh-l">'
         f'{"source" if sh["failed"] == 1 else "sources"} failed retrieval</div></div>'
         f'<div class="bh-m"><div class="bh-v">{sh["fallback"]}</div><div class="bh-l">served from fallback</div></div>'
@@ -8485,9 +8493,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         f'<div class="bh-m"><div class="bh-v" style="font-size:15px">{built}</div><div class="bh-l">last built</div></div>'
         '</div>'
         '<p class="fig-note"><b>Data note.</b> Daily sources are native feeds and APIs with a daily cadence; they are expected to '
-        'update every build. Weekly and monthly feeds and news searches are often quiet for days; that is normal, '
-        'not a failure. Failed sources returned an error this '
-        'build; a fallback source was read from its backup endpoint.</p></figure>')
+        'have new items every build. Weekly and monthly feeds and news searches are often quiet for days; that is '
+        f'normal, not a failure. <span id="source-count-defs">{html.escape(SOURCE_COUNT_DEFS)}</span> Served from '
+        'fallback: read from its backup endpoint (counted separately).</p></figure>')
     _m2_html = source_status_html((health or {})["source_status"]) if (health or {}).get("source_status") else ""
     _safeguards = f'<p class="abt" id="publication-checks">{PUBLICATION_CHECKS_HTML}</p>'
 
@@ -9017,8 +9025,12 @@ def diagnostics(items, cfg, dead, fallback=(), qa_dropped=None):
 # endpoint) > updated (at least one item published this build) > validation failure (items fetched but every one
 # dropped by the publication checks) > no new items.
 SOURCE_STATUSES = ("updated", "no new items", "failed", "fallback", "validation failure")
-SOURCE_STATUS_LABEL = {"updated": "Updated", "no new items": "No new items", "failed": "Failed",
-                       "fallback": "Fallback", "validation failure": "Validation failure"}
+SOURCE_STATUS_LABEL = {"updated": "Had new items", "no new items": "No new items", "failed": "Failed retrieval",
+                       "fallback": "Served from fallback", "validation failure": "Validation failure"}
+# 2.79: the source counts say what happened ("had new items", not "updated"); one definition, in Methods
+DAILY_HAD_NEW = "daily sources had new items"
+SOURCE_COUNT_DEFS = ("Had new items: retrieved successfully and contributed at least one item. No new items: "
+                     "retrieved successfully, nothing new. Failed retrieval: returned an error.")
 SOURCE_TYPE_ORDER = ("Database or API", "Official feed or page", "Other feed or page", "News search")
 _SOURCE_TYPE_OF_DEPTH = {"database": "Database or API", "official feed": "Official feed or page",
                          "feed": "Other feed or page", "news search only": "News search"}
@@ -9155,10 +9167,11 @@ def source_status_html(ss):
             'status by type and jurisdiction group</figcaption>'
             + table("Source status by type", "Source type", ss["by_type"])
             + table("Source status by jurisdiction group", "Jurisdiction group", ss["by_jurisdiction_group"])
-            + '<p class="fig-note"><b>Data note.</b> Counts only. Each source is counted once: failed (returned an error), then fallback '
-              '(read from its backup endpoint), then updated (at least one item published this build), then '
-              'validation failure (items fetched but all withheld by the publication checks), else no new items. '
-              'Weekly and monthly feeds and news searches often have no new items; that is normal.</p></figure>')
+            + '<p class="fig-note"><b>Data note.</b> Counts only. Each source is counted once: failed retrieval (returned an '
+              'error), then served from fallback (read from its backup endpoint), then had new items (contributed at '
+              'least one item this build), then validation failure (items fetched but all withheld by the publication '
+              'checks), else no new items. Weekly and monthly feeds and news searches often have no new items; that '
+              'is normal.</p></figure>')
 
 
 def health_cadence(name, tier_of, gnews_names):
