@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-17 (data consistency checks)
+
+- Figure A9 now says what it counts: "Items per build, last 30 builds", the last bar labelled "{items} items
+  ({developments} developments)". It counts items because developments per domain are recorded only from 17 Dec
+  2026; it switches to developments automatically once 30 builds have them. The last bar is always this build.
+- Build history: each row records the build that wrote it (build id and time) and developments per domain; a later
+  build on the same day replaces that day's row.
+- Every page, the coverage page, build.json and both downloads carry the same build id and build time. Export
+  columns `build_id` and `generated_at` are appended last to the CSV and JSON; the JSON's `generated_at` is now the
+  build time (it was the time the file was written) and the JSON adds `build_id`.
+- Validation: two new error-level checks. One build identity across all pages, build.json and every CSV and JSON
+  row; and the same headline totals (developments, items, each domain, formal decisions) on the pages and in the
+  downloads.
+
 ## 2026-12-16 (uniform spacing)
 
 Display only: no data, count, rule, ranking or wording changes.

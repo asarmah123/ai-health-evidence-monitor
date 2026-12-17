@@ -172,7 +172,8 @@ def test_export_schema():
             "subclass",   # 2026-12-01 (A-16): additive, appended last — existing columns/positions unchanged
             "materiality",   # 2026-12-08 (taxonomy 2.63): additive, appended last
             "source_ref",    # 2026-12-08 (G4), renamed 2026-12-11: the official item a news report links to
-            "cluster_id", "is_primary"]   # 2026-12-14 (2.72): event clusters, additive, appended last
+            "cluster_id", "is_primary",   # 2026-12-14 (2.72): event clusters, additive, appended last
+            "build_id", "generated_at"]   # 2026-12-17: the build each row was published in, appended last
     items = [
         {"id": "e1", "title": "FDA cleared AI", "url": "https://accessdata.fda.gov/K1",
          "source": "FDA — AI device authorisations", "layer": "regulation", "date": "2026-07-20",
@@ -4716,11 +4717,12 @@ def test_materiality_on_items_filter_and_export_last_column():
         assert i["materiality"] == build.materiality_from(i["layer"], i["stype"], i["etype"], i["decision_type"]), i["title"]
         assert i["materiality"] in build.MATERIALITY_VALUES
     assert 'id="fmateriality"' in page and "i.materiality" in page
-    assert js["fields"][-4] == "materiality" and rows[0][-4] == "materiality"   # G4: source_ref appended after
-    assert js["fields"][-3] == "source_ref" and "native_ref" not in js["fields"] and rows[0][-3] == "source_ref"
-    assert js["fields"][-2:] == ["cluster_id", "is_primary"] and rows[0][-2:] == ["cluster_id", "is_primary"]   # 2.72
+    assert js["fields"][-6] == "materiality" and rows[0][-6] == "materiality"   # G4: source_ref appended after
+    assert js["fields"][-5] == "source_ref" and "native_ref" not in js["fields"] and rows[0][-5] == "source_ref"
+    assert js["fields"][-4:-2] == ["cluster_id", "is_primary"] and rows[0][-4:-2] == ["cluster_id", "is_primary"]
+    assert js["fields"][-2:] == ["build_id", "generated_at"] and rows[0][-2:] == ["build_id", "generated_at"]
     assert "Export column renamed to source_ref." in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert [r["materiality"] for r in js["items"]] == [r[-4] for r in rows[1:] if r]
+    assert [r["materiality"] for r in js["items"]] == [r[-6] for r in rows[1:] if r]
     assert {r["materiality"] for r in js["items"]} <= set(build.MATERIALITY_VALUES)
 
 
@@ -7342,7 +7344,8 @@ def test_a9_chart_has_a_minimum_height_a_labelled_legend_and_count_first_trend_l
     assert '<svg class="a9c"' in a9 and 'preserveAspectRatio="none"' in a9
     svg = a9.split("<svg", 1)[1].split("</svg>", 1)[0]
     assert "<text" not in svg                                                # labels are HTML, never stretched
-    assert '<div class="a9x"><span>2026-12-01</span><span>2026-12-08</span></div>' in a9
+    assert ('<div class="a9x"><span>2026-12-01</span><span>2026-12-08: <span class="a9last">6 items</span></span></div>'
+            in a9)
     assert "Burgundy: decision-related domains" in a9 and "Grey: other domains" in a9
     for k in build.LAYERS:
         assert build.html.escape(build.FIG_LAYER_LABEL[k]) in a9.split('class="lgd a9l"', 1)[1], k
@@ -7352,6 +7355,141 @@ def test_a9_chart_has_a_minimum_height_a_labelled_legend_and_count_first_trend_l
     assert ".a9c{min-height:140px}" in css.split("@media(max-width:899px){", 1)[1]
     few = build.a9_html(rows[:2])
     assert '<svg class="a9c"' not in few
+
+
+def _a9_rows(n, events=False, start=1):
+    import datetime as _dt
+    d0 = _dt.date(2026, 11, 1)
+    out = []
+    for k in range(n):
+        r = {"date": (d0 + _dt.timedelta(days=start - 1 + k)).isoformat(), "total": 10,
+             "layers": {"research": 4, "regulation": 6}, "terms": {}, "bodies": {}}
+        if events:
+            r.update(layer_events={"research": 3, "regulation": 5}, events_total=8)
+        out.append(r)
+    return out
+
+
+def test_history_keeps_one_row_per_day_the_latest_build_wins_and_a_rerun_replaces_its_own_row():
+    early = {"date": "2026-12-17", "build_id": "100", "generated_at": "2026-12-17T00:59:16Z", "total": 108}
+    late = {"date": "2026-12-17", "build_id": "200", "generated_at": "2026-12-17T21:00:00Z", "total": 111}
+    prev = {"date": "2026-12-16", "build_id": "90", "generated_at": "2026-12-16T21:18:11Z", "total": 120}
+    h = build.history_with_row([prev, early], late)                  # a same-day rebuild
+    assert [(r["date"], r["build_id"], r["total"]) for r in h] == [("2026-12-16", "90", 120), ("2026-12-17", "200", 111)]
+    rerun = dict(late, total=112)                                     # the same build re-run
+    assert [r["total"] for r in build.history_with_row(h, rerun)] == [120, 112]
+    # the row records developments per domain and the build that wrote it
+    import inspect
+    src = inspect.getsource(build.log_history)
+    assert '"layer_events": {l: event_count([i for i in items if i["layer"] == l]) for l in LAYERS}' in src
+    assert '"build_id": _bid,' in src and '"generated_at": _gen,' in src and "history_with_row(hist, row)" in src
+
+
+def test_a9_last_bar_is_this_build_even_when_history_holds_an_earlier_build_of_the_same_day():
+    import datetime as _dt
+    items, o = _pipeline()
+    rows = _a9_rows(6)
+    today = _dt.datetime(2026, 11, 6, 21, 0, tzinfo=_dt.timezone.utc)
+    rows[-1] = dict(rows[-1], date="2026-11-06", total=999, layers={"research": 999})   # an earlier build that day
+    a9 = build.a9_html(rows, o, today)
+    n, e = sum(o["layers"].values()), o["events_total"]
+    assert f'2026-11-06: <span class="a9last">{n} items ({e} developments)</span>' in a9 and "999" not in a9
+    for k in build.LAYERS:
+        if o["layers"].get(k):
+            assert f'2026-11-06 \u00b7 {build.FIG_LAYER_LABEL[k]}: {o["layers"][k]} items</title>' in \
+                build.html.unescape(a9), k
+    # labels: items, explicitly, with the switch-over note
+    assert "Items per build, last 30 builds</div>" in a9 and "Figure" in a9
+    assert ("Items, because developments per domain are recorded only from 17 Dec 2026; the figure switches to "
+            "developments once 30 builds have them.") in a9
+
+
+def test_a9_switches_to_developments_once_30_builds_have_them_per_domain():
+    few = build.a9_html(_a9_rows(1) + _a9_rows(29, events=True, start=2))       # 29 of 30 rows have them: items
+    assert "Items per build, last 30 builds" in few and '<div class="a9y">10 items</div>' in few
+    assert not build.a9_uses_developments(_a9_rows(1) + _a9_rows(29, events=True, start=2))
+    full = build.a9_html(_a9_rows(30, events=True))
+    assert build.a9_uses_developments(_a9_rows(30, events=True))
+    assert "Developments per build, last 30 builds</div>" in full and "Trending terms and developments per build" in full
+    assert '<div class="a9y">8 developments</div>' in full
+    assert '<span class="a9last">8 developments (10 items)</span>' in full
+    t = build.html.unescape(full)
+    assert "Research: 3 developments (4 items)</title>" in t and "Regulatory: 5 developments (6 items)</title>" in t
+    assert "The chart counts developments per build; items are in the tooltips." in full and "Items, because" not in full
+
+
+def _identity_site(tmp, built_iso="2026-12-17T00:59:16Z"):
+    items, o = _pipeline()
+    saved = build.DOCS
+    build.DOCS = tmp
+    try:
+        home, analysis = build.overview_html(items, None, o, [], "", cov_summary=_SITE_COV, health=_SITE_HEALTH)
+        build.render(items, [], [], "17 Dec 2026 00:59 UTC", home, "", "", health=_SITE_HEALTH, o=o,
+                     analysis_extra=analysis, built_iso=built_iso, n_jurisdictions=build.coverage_jurisdiction_count(_SITE_COV))
+        build.write_coverage(_COV_CFG, {"failed": []}, [], built_iso, "17 Dec 2026 00:59 UTC")
+        build.write_export(items, built_iso=built_iso)
+        build.write_manifest(items, _SITE_HEALTH, built_iso=built_iso)
+    finally:
+        build.DOCS = saved
+    return items, o
+
+
+def test_every_page_and_export_carries_one_build_identity_and_the_validator_catches_a_tampered_value():
+    import re as _re, shutil as _sh, os as _os
+    tmp = Path(tempfile.mkdtemp())
+    saved_env = _os.environ.pop("GITHUB_RUN_ID", None)
+    try:
+        items, o = _identity_site(tmp)
+    finally:
+        if saved_env is not None:
+            _os.environ["GITHUB_RUN_ID"] = saved_env
+    man = json.loads((tmp / "build.json").read_text(encoding="utf-8"))
+    assert (man["build_id"], man["generated_at"]) == ("20261217005916", "2026-12-17T00:59:16Z")
+    for fn in ("index.html", "analysis.html", "evidence.html", "methods.html", "about.html", "coverage.html"):
+        assert ('<meta name="build-id" content="20261217005916"><meta name="generated-at" '
+                'content="2026-12-17T00:59:16Z">') in (tmp / fn).read_text(encoding="utf-8"), fn
+    js = json.loads((tmp / "data" / "feed-latest.json").read_text(encoding="utf-8"))
+    assert (js["build_id"], js["generated_at"]) == (man["build_id"], man["generated_at"])
+    assert {(r["build_id"], r["generated_at"]) for r in js["items"]} == {(man["build_id"], man["generated_at"])}
+
+    def codes(d):
+        rep = validate_build.run_validation(items, o, _SITE_HEALTH, {"docs_dir": str(d), "check_links": False}, build)
+        return {i.code: i.detail for i in rep.issues if i.code.startswith("I0")}
+    assert codes(tmp) == {}
+
+    def tampered(fn, f):
+        d = Path(tempfile.mkdtemp()) / "docs"
+        _sh.copytree(tmp, d)
+        enc = "utf-8-sig" if fn.endswith(".csv") else "utf-8"
+        a = (d / fn).read_text(encoding=enc)
+        b = f(a)
+        assert a != b, fn
+        (d / fn).write_text(b, encoding=enc)
+        return codes(d)
+    bump = lambda m: m.group(1) + str(int(m.group(2)) + 1)
+    # identity: one page, the JSON header, one CSV row
+    c = tampered("about.html", lambda t: t.replace('content="20261217005916"', 'content="20261217005917"', 1))
+    assert "I01_build_identity" in c and "about.html" in c["I01_build_identity"]
+    c = tampered("coverage.html", lambda t: t.replace('content="2026-12-17T00:59:16Z"', 'content="2026-12-16T21:18:11Z"', 1))
+    assert "I01_build_identity" in c and "coverage.html" in c["I01_build_identity"]
+    c = tampered("data/feed-latest.json", lambda t: t.replace('"generated_at": "2026-12-17T00:59:16Z"',
+                                                              '"generated_at": "2026-12-17T01:00:00Z"', 1))
+    assert "I01_build_identity" in c
+    c = tampered("data/feed-latest.csv", lambda t: t.replace(",20261217005916,", ",20261216211811,", 1))
+    assert "I01_build_identity" in c and "feed-latest.csv rows" in c["I01_build_identity"]
+    # totals: a page's header, a domain count, a formal-decision count
+    c = tampered("methods.html", lambda t: _re.sub(r'(·\s*)(\d+)(\s*<span class="dterm")',
+                                                   lambda m: m.group(1) + str(int(m.group(2)) + 1) + m.group(3), t, count=1))
+    assert "I02_totals_mismatch" in c and "methods.html header" in c["I02_totals_mismatch"]
+    k = next(k for k in build.LAYERS if o["layers"].get(k))
+    c = tampered("analysis.html", lambda t: _re.sub(r'(<a class="hb"[^>]*data-layer="' + k + r'" data-items=")(\d+)',
+                                                    bump, t, count=1))
+    assert "I02_totals_mismatch" in c and f"analysis.html {k}" in c["I02_totals_mismatch"]
+    c = tampered("index.html", lambda t: _re.sub(r'(data-kf="formal_regulatory_decision"><span class="kf-v">)(\d+)',
+                                                 bump, t, count=1))
+    assert "I02_totals_mismatch" in c and "Briefing formal_regulatory_decision" in c["I02_totals_mismatch"]
+    c = tampered("build.json", lambda t: t.replace(f'"items_published": {len(items)}', f'"items_published": {len(items) + 1}'))
+    assert "I02_totals_mismatch" in c
 
 
 def test_methods_validation_holds_build_health_m1_and_m2():
