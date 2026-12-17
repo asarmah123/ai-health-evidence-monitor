@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.74**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.75**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -30,6 +30,11 @@ out-of-scope items (pharmaceutical drug approvals, veterinary/agriculture/materi
 A title that is only a conference-supplement header ("Abstract Supplement: …") names no study and is dropped (2.72).
 An economic evaluation (economic impact, cost-effectiveness, budget impact, cost-utility) is **HEOR**, even when it
 also reports clinical outcomes (2.72).
+An access item with no payment, HTA-value or industry signal goes to Regulation only when its text (or, for a body's
+own feed, the feed name) carries a regulatory signal; the name of an HTA or dual-role body (NICE, CDA-AMC, G-BA, IQWiG,
+PBAC, MSAC, Zorginstituut, HAS) is not such a signal. An item whose only signal is such a name is that body's news: it
+goes to **HEOR & HTA** (to **Market access** when its title names payment, reimbursement or coverage), with materiality
+`news_commentary` and no decision type, so it never counts as a formal HTA recommendation or any other decision (2.75).
 
 **Procurement has two perspectives.** *Provider procurement* — a hospital, health system or national purchaser decides to buy or implement a technology, or runs a tender — is **Market access** (materiality `adoption_procurement` when published by the purchasing body's own channel, 2.64). *Vendor-side commercial activity* — a company wins a contract, signs a distribution agreement or announces a partnership — is **Industry**.
 
@@ -147,6 +152,10 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   Regulator, HTA-body and payer panels, the most-active line and the "above its recent norm" insight count events too,
   with items in brackets (2.73). The above-norm insight compares event counts only with event history, and stays off
   until 7 builds of it exist.
+- **Featured.** Up to three slots (Regulatory, Market access, Clinical evidence), each the highest-ranked primary
+  or official-source item of its domain in the last 72 hours, else 7 days, else a secondary report. The Regulatory
+  slot takes only an item from a regulator (source type Regulator) or one that reports a formal regulatory decision
+  or a proposed decision (2.75).
 - **No causal or predictive claims** — the monitor reports *what changed and how unusual it is versus
   a baseline*, never *why* or *what's next*.
 

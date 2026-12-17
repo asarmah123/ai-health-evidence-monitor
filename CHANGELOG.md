@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-17 (taxonomy 2.75: regulatory slot and access fallback)
+
+- Featured: the Regulatory slot takes only an item from a regulator (source type Regulator) or one that reports a
+  formal regulatory decision or a proposed decision. The windows and the secondary fallback are unchanged (72
+  hours, then 7 days, then a secondary report); with no such item the slot is left out. The published rule
+  (Briefing and Methods) says so.
+- Classification (2.75): in the access-stream fallback, the name of an HTA or dual-role body (NICE, CDA-AMC / CADTH,
+  G-BA, IQWiG, PBAC, MSAC, Zorginstituut, HAS) is no longer read as a regulatory signal, in the title, summary or the
+  body's own feed name. An item whose only signal is such a name goes to HEOR & HTA (Market access when its title
+  names payment, reimbursement or coverage) as news / commentary with no decision type: it never counts as a formal
+  HTA recommendation or any other decision. Replayed on earlier items, a few move from Regulatory to HEOR & HTA and
+  nothing else changes; frozen and rolling gold are unchanged (100%).
+
 ## 2026-12-17 (data consistency checks)
 
 - Figure A9 now says what it counts: "Items per build, last 30 builds", the last bar labelled "{items} items
