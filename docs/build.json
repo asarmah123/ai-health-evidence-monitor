@@ -1,27 +1,27 @@
 {
-  "build_id": "50084866543",
-  "generated_at": "2026-12-17T15:13:51Z",
+  "build_id": "50101496983",
+  "generated_at": "2026-12-17T16:33:14Z",
   "taxonomy_version": "2.77",
-  "git_commit": "351c5315e3876de36c29f51fdc4f5cce05a53dd3",
-  "items_published": 126,
-  "sources_contributing": 45,
+  "git_commit": "193336ac13a3b8dc064b7ed6bf1fcc9108498ff3",
+  "items_published": 119,
+  "sources_contributing": 42,
   "sources_expected": 109,
   "silent_sources": 0,
-  "errored_sources": 3,
+  "errored_sources": 8,
   "fallback_sources": 0,
   "daily_sources_updated": 5,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 40,
+  "weekly_monthly_search_sources_updated": 37,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 40,
-  "failed_sources": 3,
+  "weekly_monthly_sources_updated": 37,
+  "failed_sources": 8,
   "undated_items": 0,
   "source_status": {
     "totals": {
-      "updated": 45,
-      "no new items": 61,
-      "failed": 3,
+      "updated": 42,
+      "no new items": 59,
+      "failed": 8,
       "fallback": 0,
       "validation failure": 0
     },
@@ -48,9 +48,9 @@
         "validation failure": 0
       },
       "News search": {
-        "updated": 17,
-        "no new items": 29,
-        "failed": 0,
+        "updated": 14,
+        "no new items": 27,
+        "failed": 5,
         "fallback": 0,
         "validation failure": 0
       }
@@ -58,8 +58,8 @@
     "by_jurisdiction_group": {
       "United States": {
         "updated": 2,
-        "no new items": 12,
-        "failed": 0,
+        "no new items": 11,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       },
@@ -78,9 +78,9 @@
         "validation failure": 0
       },
       "Asia-Pacific": {
-        "updated": 2,
+        "updated": 1,
         "no new items": 7,
-        "failed": 0,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       },
@@ -92,9 +92,9 @@
         "validation failure": 0
       },
       "Middle East & Africa": {
-        "updated": 1,
+        "updated": 0,
         "no new items": 0,
-        "failed": 0,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       },
@@ -113,29 +113,29 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 28,
-        "no new items": 20,
-        "failed": 1,
+        "updated": 27,
+        "no new items": 19,
+        "failed": 3,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 43,
-  "geography_completeness_pct": 34.1,
-  "native_url_pct": 73.8,
-  "gnews_redirect_items": 33,
+  "geography_placed": 40,
+  "geography_completeness_pct": 33.6,
+  "native_url_pct": 77.3,
+  "gnews_redirect_items": 27,
   "gnews_resolution": {
-    "attempted": 33,
+    "attempted": 27,
     "resolved": 0,
     "reasons": {
       "decode request returned no link (HTTP 200)": 6,
-      "circuit breaker (after 6 consecutive failures)": 27
+      "circuit breaker (after 6 consecutive failures)": 21
     }
   },
   "qa": {
-    "input": 126,
-    "published": 126,
+    "input": 119,
+    "published": 119,
     "dropped": 0,
     "future_dates_blanked": 0
   },
