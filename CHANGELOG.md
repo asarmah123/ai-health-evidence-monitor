@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-17 (audit corrections)
+
+- Text layer: the short labels of the Analysis section tabs (narrow screens) are drawn by CSS, so assistive technology
+  and a style-free copy read each tab's full label once. Dual counts read "15 developments · 19 items" (domain bars,
+  the Briefing legend, key figures, body and region panels, A6, topic streams, filters), with a real separator and,
+  on links, an aria-label. Figure A9's chart and legend are hidden from assistive technology; a collapsible data table
+  gives the same numbers. A test reads every page's text without CSS and fails on doubled labels or numbers joined to
+  words.
+- Exports (CSV / JSON), new columns appended last: `cluster_lead` (yes for the lead report of a development;
+  `is_primary` holds the same values, is deprecated and is kept this release), `source_role` (official, journal,
+  preprint, trial registry, industry press or other news/commentary, from the primary-source rule) and `link_status`
+  (direct, resolved, or unresolved via Google News). `source_ref` now holds the document identifier the item's
+  metadata carries (DOI, PMID, NCT, Federal Register document number, official document id), else empty. An empty
+  country or region is exported as "not specified".
+- Unresolved Google News links carry a small "link via Google News" note; the publisher's homepage is never used as
+  the article link. build.json records how many Google News links were resolved and why the others were not.
+- Figure A8 counts items with no country or region in their own content as "Not specified"; geography is never
+  inferred from the publisher's location.
+- Methods (Validation) and Build details say which kinds of source failed, without names, and which domains may be
+  under-counted.
+- Wording: "Design not stated" reads "Design not identified (title/metadata)"; maturity 0 reads "Preprint, not
+  peer-reviewed"; About adds that the monitor is not a substitute for regulatory assessment, critical appraisal of
+  evidence, HTA or reimbursement analysis.
+
 ## 2026-12-17 (taxonomy 2.75: regulatory slot and access fallback)
 
 - Featured: the Regulatory slot takes only an item from a regulator (source type Regulator) or one that reports a
