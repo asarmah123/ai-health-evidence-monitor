@@ -8490,6 +8490,74 @@ def test_design_not_identified_appears_only_on_clinical_and_research_items():
     assert "Other HEOR & HTA" not in build.HEOR_SUBTYPES and build.HEOR_SUBTYPES[-1] == "Other / not identified"
 
 
+def _written_docs():
+    """Every file the build writes under docs/: the site, feeds, export, manifest and fonts rendered into a temporary
+    folder, plus each literal docs/ name build.py writes (files only main() writes, such as validation.json)."""
+    import re as _re
+    items, o = _pipeline()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        home, analysis = build.overview_html(items, None, o, [], "")
+        build.render(items, [], [], "17 Dec 2026 07:13 UTC", home, "", "", o=o, analysis_extra=analysis,
+                     built_iso="2026-12-17T07:13:00Z")
+        build.write_rss(items)
+        build.write_export(items, built_iso="2026-12-17T07:13:00Z")
+        build.write_manifest(items, _SITE_HEALTH, built_iso="2026-12-17T07:13:00Z")
+        build.write_fonts()
+        build.write_coverage(_COV_CFG, {"failed": []}, [], "2026-12-17T07:13:00Z", "17 Dec 2026 07:13 UTC")
+        docs = build.DOCS
+        written = {"docs/" + p.relative_to(docs).as_posix() for p in docs.rglob("*") if p.is_file()}
+        pages = {p.name: p.read_text(encoding="utf-8") for p in docs.glob("*.html")}
+    finally:
+        build.DOCS = saved
+    src = (_ROOT / "build.py").read_text(encoding="utf-8")
+    static = {"docs/" + m.group(1) for m in _re.finditer(r'\(DOCS / "([^"]+)"\)\.write_text', src)}
+    return written, static, pages, docs
+
+
+def test_every_file_the_build_writes_under_docs_is_published():
+    import validate_build as vb
+    pats = vb.publish_patterns((_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8"))
+    written, static, _pages, _d = _written_docs()
+    assert {"docs/corrections.html", "docs/corrections.json", "docs/index.html", "docs/data/feed-latest.csv"} <= written
+    assert {"docs/validation.json", "docs/coverage.html", "docs/corrections.html"} <= static
+    unpublished = sorted(f for f in written | static if not vb.is_published(f, pats))
+    assert not unpublished, f"written under docs/ but not in daily.yml's git add: {unpublished}"
+    # the matcher: a folder, a glob (one level) and an exact name
+    assert vb.is_published("docs/data/x.csv", ["docs/data/"]) and vb.is_published("docs/feed-a.xml", ["docs/feed-*.xml"])
+    assert not vb.is_published("docs/feed-a/b.xml", ["docs/feed-*.xml"]) and not vb.is_published("docs/a.html", [])
+
+
+def test_every_footer_link_resolves_to_a_written_and_published_file():
+    import validate_build as vb
+    pats = vb.publish_patterns((_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8"))
+    _w, _s, pages, docs = _written_docs()
+    assert 'href="corrections.html"' in pages["index.html"].split("<footer", 1)[1]
+    assert vb.footer_link_issues(pages, docs, pats) == []
+    # an unpublished target and a missing target are both reported
+    no_corr = [p for p in pats if p != "docs/corrections.html"]
+    assert ("index.html", "corrections.html", "not in the publish list") in vb.footer_link_issues(pages, docs, no_corr)
+    # R10 in the validator: an error when the workflow does not publish a footer target, none when it does
+    items = _clean_items()
+    o = build.overview_stats(items)
+
+    def _codes(root):
+        meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
+                "check_links": False, "docs_dir": str(docs), "eval_root": str(root)}
+        return {i.code for i in vb.run_validation(items, o, {"contributing": 3, "expected": 5, "failed": []}, meta,
+                                                  build).errors}
+    bad_root = Path(tempfile.mkdtemp())
+    (bad_root / ".github" / "workflows").mkdir(parents=True)
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    (bad_root / ".github" / "workflows" / "daily.yml").write_text(
+        wf.replace(" docs/corrections.html docs/corrections.json", ""), encoding="utf-8")
+    assert "R10_footer_link" in _codes(bad_root)
+    assert "R10_footer_link" not in _codes(_ROOT)
+    (docs / "coverage.html").exists() and (docs / "coverage.html").unlink()
+    assert ("index.html", "coverage.html", "not written") in vb.footer_link_issues(pages, docs, pats)
+
+
 # B: HEOR & HTA subtype
 def test_heor_subtype_rules():
     sub = lambda t, st="Journal / evidence", **kw: build.heor_subtype(_it7(t, "heor", st, **kw))

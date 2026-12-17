@@ -64,6 +64,54 @@ def corrections_issues(log, changelog_text, version):
     return out
 
 
+def publish_patterns(workflow_text):
+    """The docs/ paths the daily workflow publishes: the docs/ arguments of its `git add` lines (a trailing "/" is a
+    folder, "*" a glob)."""
+    pats = []
+    for line in (workflow_text or "").splitlines():
+        s = line.strip()
+        if s.startswith("git add "):
+            pats += [a for a in s.split()[2:] if a.startswith("docs/")]
+    return pats
+
+
+def is_published(rel, pats):
+    """True when the repo path `rel` (docs/...) is covered by one of the workflow's publish patterns."""
+    import fnmatch
+    for p in pats:
+        if p.endswith("/"):
+            if rel.startswith(p):
+                return True
+        elif "*" in p:
+            if fnmatch.fnmatchcase(rel, p) and rel.count("/") == p.count("/"):
+                return True
+        elif rel == p:
+            return True
+    return False
+
+
+def footer_link_issues(pages, docs_dir, pats):
+    """[(page, href, problem)] for each internal footer link whose target is not written under docs_dir or not in
+    the publish list (a link the live site would answer with 404)."""
+    from pathlib import Path
+    out = []
+    for fn, h in sorted(pages.items()):
+        if "<footer" not in h:
+            continue
+        foot = h.split("<footer", 1)[1].split("</footer>", 1)[0]
+        for href in dict.fromkeys(re.findall(r'href="([^"]+)"', foot)):
+            if re.match(r"(?:[a-z][a-z0-9+.-]*:|//|#)", href, re.I):
+                continue
+            path = href.split("#", 1)[0].split("?", 1)[0]
+            if not path:
+                continue
+            if not (Path(docs_dir) / path).is_file():
+                out.append((fn, href, "not written"))
+            elif not is_published("docs/" + path, pats):
+                out.append((fn, href, "not in the publish list"))
+    return out
+
+
 _ACC_FIG_RE = re.compile(r"classification accuracy:? \d+% \(95% CI[^)]*\)", re.I)
 
 
@@ -1207,6 +1255,23 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         for code, title, detail in accuracy_taxonomy_issues(meta.get("accuracy_stats"), _txt):
             R.err("Evaluation", code, title, detail)
 
+    def check_publish_list():
+        """R10 (ERROR) — every internal footer link resolves to a file the build wrote and the daily workflow
+        publishes (a written-but-unpublished page is a 404 on the live site)."""
+        import os
+        from pathlib import Path
+        root = meta.get("eval_root") or os.path.dirname(os.path.abspath(__file__))
+        wf = Path(root) / ".github" / "workflows" / "daily.yml"
+        if not meta.get("docs_dir") or not wf.is_file():
+            R._skipped.add("R")
+            return
+        d = Path(meta["docs_dir"])
+        pages = {p.name: p.read_text(encoding="utf-8") for p in d.glob("*.html")}
+        bad = footer_link_issues(pages, d, publish_patterns(wf.read_text(encoding="utf-8")))
+        if bad:
+            R.err("Render", "R10_footer_link", "A footer link points to a file that is not written or not published",
+                  "; ".join(f"{fn}: {href} ({why})" for fn, href, why in bad[:8]))
+
     def check_feed_log_write():
         """L01 — the private detection-log write failed (A-25). Today's new rows were NOT logged; the prospective corpus
         has a hole for this date unless the write is redone. Alert-only, like every check here."""
@@ -1484,7 +1549,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
     scope_facets = (check_scope, check_facets, check_provenance, check_dates,
                     check_duplicates, check_classification_precision, check_boundary_queue,
                     check_eval_freshness, check_feed_log_write, check_source_health, check_source_status, check_coverage_classified,
-                    check_coverage_page, check_build_identity)
+                    check_coverage_page, check_build_identity, check_publish_list)
     aggregates = (check_home, check_analysis, check_coherence, check_render, check_empty_states, check_topic_tags)
 
     for fn in integrity + scope_facets:
