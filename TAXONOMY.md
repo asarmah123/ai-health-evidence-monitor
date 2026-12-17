@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.75**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.76**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -47,8 +47,9 @@ then study-design / regulatory / commercial signals.
 
 - **Study / evidence:** `Journal study` · `Preprint` (arXiv/medRxiv/bioRxiv provenance only) · `Review` · `Systematic review` · `Meta-analysis` · `RCT` · `Trial registry` · `Real-world evidence` · `Study protocol`
 - **Value / HEOR:** `Economic evaluation` · `HEOR / value` · `HTA report` · `HTA perspective` · `Value framework` · `Budget impact` · `Methodology`
-- **Regulatory:** `Regulatory authorisation` · `Regulatory guidance` · `Regulatory programme` · `Rule / legislation` · `Enforcement / safety` · `Consultation / policy` · `AI governance`
-- **Access:** `Payment / coverage` · `Market access`
+- **Regulatory:** `Regulatory authorisation` · `Reported authorisation (unconfirmed)` (2.76) · `Regulatory guidance` · `Regulatory programme` · `Rule / legislation` · `Enforcement / safety` · `Consultation / policy` · `AI governance`
+- **Access:** `Payment policy` · `Coverage determination` · `Coding` · `Coverage or payment (unspecified)` (2.76; was `Payment / coverage`) · `Market access`
+- **Professional bodies:** `Professional-body guidance` (2.76)
 - **Industry:** `Deployment` · `Product launch` · `Partnership` · `Executive move` · `Acquisition` · `Funding round` · `Company strategy` · `Industry news` · `Industry analysis`
 - **Cross-cutting:** `News` · `Legal / litigation` · `Commentary` (commentary is excluded from the feed)
 
@@ -58,6 +59,32 @@ means a granted authorisation; an authorisation that is proposed, sought, planne
 is `Consultation / policy` (2.72), and a news report of it stays news commentary. At a regulator's own channel, formal-decision
 materiality is for granted authorisations and decisions: a call for applications or a service, tool or portal notice
 decides nothing (2.73).
+
+*2.76 rules.*
+
+1. **Reported is not confirmed.** An item that is not from the deciding body's own channel cannot carry a decision type
+   or a decision evidence type. A granted authorisation read anywhere but at a regulator's own channel (source type
+   Regulator) is `Reported authorisation (unconfirmed)`; an access item from the press, a news search or any other
+   publisher has an empty `decision_type` (only a regulator or an HTA body / payer channel carries one). Materiality
+   is unchanged: it already required the body's own channel.
+2. **Payment is not coverage.** `Payment / coverage` is split by what the item records: `Payment policy` (a payment
+   rule or fee schedule, a payment rate or payment classification, separate or add-on payment), `Coverage
+   determination` (a national or local coverage determination, a coverage decision), `Coding` (a code assignment),
+   else `Coverage or payment (unspecified)`. A provision of an official payer rule document is typed from the rule's
+   title and its own. Figure A6 shows the split.
+3. **Parent document.** The provisions of one official instrument carry it: `parent_doc` (its title) and
+   `parent_doc_id` (the Federal Register document number where the item's own link carries one, else the document
+   id). Evidence and the Briefing read "1 of 4 provisions in …"; Figures A6 and A7 note "N developments from M
+   documents". Each provision remains a development.
+4. **Professional bodies** (the AMA, specialty societies and colleges) issuing guidance, principles, a policy, a
+   statement or a framework: `Professional-body guidance`. Never a regulator in Figure A4 and never a regulatory
+   decision (materiality `news_commentary` when the trade press reports it, else `other`).
+5. **Economic content.** A title naming a cost model, cost-effectiveness, cost-utility, budget impact or resource use
+   puts a clinical or research item in HEOR & HTA, typed `Economic evaluation` (`Budget impact` keeps its own type),
+   or `Methodology` when the title is about a method (method, framework, estimation, forecasting, prediction). Never
+   Clinical evidence.
+6. **Trial registrations** (`Trial registry`) are stored with maturity label `Trial registration` (level 2, as
+   before) and shown as "Trial registration, no results": their own bar in Figure A2, never under a study design.
 
 ---
 
@@ -75,7 +102,7 @@ How much weight the item's content carries.
 |---|---|
 | **Healthcare relevance** (`healthcare_relevance`) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
-| **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74) (stored labels; displayed wording below) |
+| **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74); `Trial registration` (2.76) (stored labels; displayed wording below) |
 | **Materiality** (`materiality`, 2.63; rule 2.64; 2.67) | `formal_regulatory_decision` · `formal_hta_recommendation` · `coverage_or_payment_change` · `proposed_decision` · `adoption_procurement` · `new_evidence` · `news_commentary` · `other` |
 
 Since 2.74 a study whose title and summary name no design is stored as `Not stated` (value `not_stated`), no longer
@@ -113,7 +140,7 @@ decision).
 | Regulator | FDA, EMA, MHRA, PMDA, NMPA, TGA, MFDS, HSA, CDSCO, SFDA, SAHPRA, BfArM*, MOHAP, Swissmedic, Health Canada, Fimea, ANVISA, COFEPRIS, ANMAT |
 | HTA body | NICE*, IQWiG, HAS, CADTH, PBAC, MSAC, NECA, HITAP, ACE, ICER, KCE, NCPE, HIQA, AOTMiT, RedETS, CONITEC*, Zorginstituut*, TLV*, NoMA* |
 | Payer / health system | CMS, NHS England, Chuikyo, NHSA, Amgros, G-BA*, HIRA*, AIFA* |
-| Professional society | ISPOR, HTAi, INAHTA |
+| Professional society | ISPOR, HTAi, INAHTA, AMA (2.76) |
 
 A body is shown under its main function. Per item, a coverage, payment or procurement change (materiality `coverage_or_payment_change` or `adoption_procurement`) counts a regulator — e.g. a DiGA directory listing — or a body with both functions as payer / health system, and an HTA recommendation (`formal_hta_recommendation`) counts a body with both functions as an HTA body. The source type of an official HTA or payer channel stays `HTA / payer` (shown as "HTA body or payer"); BfArM's own channel is typed Regulator. Ranking is unchanged. Matched by source and, for distinctive acronyms only, free text. NHS England's own channel counts as HTA / payer (England's payer / commissioner, 2.65); DHSC is
 government policy (source type Other), never a formal decision. Official payer rule documents (2.66) are HTA / payer, and final decisions are kept apart from proposals: a final decision is Payment / coverage; a proposal is Consultation / policy (materiality `proposed_decision`, 2.67), never a decision. A news report of the same decision links to the official item and never leads the featured slot.
