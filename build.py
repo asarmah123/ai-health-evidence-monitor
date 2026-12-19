@@ -2358,15 +2358,12 @@ def link_url(item):
     return item.get("resolved_url") or item.get("url", "")
 
 
-def _via_gnews_html(item, quiet=False):
-    """The 'via Google News' badge for a SERVER-rendered card — shown only for UNRESOLVED gnews items
+def _via_gnews_html(item):
+    """The "(via Google News)" note for a SERVER-rendered card — shown only for UNRESOLVED gnews items
     (whose href is a Google redirect, not the publisher article). Empty for resolved or native items.
-    Mirrors the client feed's inline marker so every prominent card is labeled consistently. quiet: the Briefing's
-    featured and Latest rows, a plain "(via Google News)" in secondary text (2026-12-19)."""
+    Mirrors the client feed's inline marker so every prominent card is labeled consistently."""
     if item.get("gnews") and not item.get("resolved_url"):
-        if quiet:
-            return ' <span class="viagn-q">(via Google News)</span>'
-        return ' · <span class="viagn">link via Google News</span>'
+        return ' <span class="viagn-q">(via Google News)</span>'
     return ""
 
 
@@ -3566,7 +3563,7 @@ WHAT_THIS_IS = {
     "adoption_procurement": "Adoption, procurement or funding notice from an official body; check scope and timing at "
                             "the source.",
     "new_evidence": "Study or review detected from title and metadata; not an appraisal of its quality.",
-    "news_commentary": "",                  # 2026-12-20: the "secondary report" tag says it, on every secondary item
+    "news_commentary": "",                  # the badge says "Secondary report", on every secondary item
     "other_official": "Notice from an official body that records no decision; see the source for what it covers.",
     "other": "Not a decision, study or news report; see the source for what it covers.",
 }
@@ -3582,7 +3579,7 @@ def badge_of(i):
     return BADGE_OF_MATERIALITY.get(_materiality_of(i), "other")
 
 
-SECONDARY_TAG = "secondary report"
+SECONDARY_TAG = "Secondary report"
 
 
 def is_secondary(i):
@@ -3595,10 +3592,6 @@ def is_secondary(i):
     return not own
 
 
-def secondary_tag_html(i):
-    return f'{VH_SEP}<span class="sectag">{SECONDARY_TAG}</span>' if is_secondary(i) else ""
-
-
 def what_this_is(i):
     """The fixed "what this is" line for an item: from its materiality, and for "other" its body role."""
     m = _materiality_of(i)
@@ -3607,14 +3600,14 @@ def what_this_is(i):
     return WHAT_THIS_IS.get(m, WHAT_THIS_IS["other"])
 
 
-def briefing_tag_html(i):
-    """The one tag of a Briefing item (Featured, Latest): "Secondary report", or a primary item's type."""
-    return (f'<span class="bdg bdg-secondary">{SECONDARY_TAG.capitalize()}</span>' if is_secondary(i) else badge_html(i))
+def badge_text(i):
+    """The one badge of an item, the same on every page and in RSS: its type, and for a secondary report
+    "News / commentary \u00b7 Secondary report"."""
+    return BADGE_LABEL[badge_of(i)] + (f" \u00b7 {SECONDARY_TAG}" if is_secondary(i) else "")
 
 
 def badge_html(i):
-    k = badge_of(i)
-    return f'<span class="bdg bdg-{k}">{html.escape(BADGE_LABEL[k])}</span>'
+    return f'<span class="bdg bdg-{badge_of(i)}">{html.escape(badge_text(i))}</span>'
 
 
 _MAT_OPINION_ET = {"Commentary", "HTA perspective"}
@@ -6157,8 +6150,7 @@ def key_figures(items, o):
     return out
 
 
-# a key figure whose count is zero reads "<name>: none identified, not none made"
-KEY_FIGURE_ZERO = "none identified, not none made"
+# a key figure whose count is zero reads "<name>: none identified in monitored records"
 KEY_FIGURE_NAME = {"clinical": "Clinical evidence developments",
                    "coverage_or_payment_change": "Coverage or payment changes",
                    "formal_regulatory_decision": "Regulatory decisions",
@@ -6169,7 +6161,7 @@ def key_figures_html(items, o):
     def _cell(k, lbl, v, sm):
         if not v and k in KEY_FIGURE_NAME:
             return (f'<li class="kf-c" data-kf="{k}" data-v="0"><span class="kf-l">'
-                    f'{html.escape(KEY_FIGURE_NAME[k])}:</span> <span class="kf-z">{KEY_FIGURE_ZERO}</span></li>')
+                    f'{html.escape(KEY_FIGURE_NAME[k])}:</span> <span class="kf-z">{NONE_IDENTIFIED}</span></li>')
         return (f'<li class="kf-c" data-kf="{k}" data-v="{v}"><span class="kf-v">{v}</span> <span class="kf-l">'
                 + (dterm(lbl) if k == "developments" else html.escape(lbl)) + '</span>'
                 + (f'{VH_SEP}<span class="kf-s">{html.escape(sm)}</span>' if sm else "") + '</li>')
@@ -6478,7 +6470,7 @@ def entry_html(e, lead=False, why=None, flag="Featured"):
     if why:
         _lbl = "Why featured" if lead else "Why it matters"
         why_html = f'<p class="art-why"><b>{_lbl}:</b> {html.escape(WHY_TEXT.get(why, why))}</p>'
-    return (f'<article class="art{" lead" if lead else ""}"><div class="art-k">{badge_html(i)}{secondary_tag_html(i)}'
+    return (f'<article class="art{" lead" if lead else ""}"><div class="art-k">{badge_html(i)}'
             + (f'{VH_SEP}<span class="art-flag">{html.escape(flag)}</span>' if lead else "") + '</div>'
             f'<h3 class="art-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
             f'<div class="art-m">{_DOT.join(meta)}{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src_link}</div>'
@@ -6511,8 +6503,8 @@ def featured_card_html(e, label):
            if e["group"] else "")
     return (f'<article class="fc"><p class="fc-k"><span class="art-flag">{html.escape(label)}</span></p>'
             f'<h3 class="fc-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
-            f'<div class="fc-m">{briefing_tag_html(i)}{VH_SEP}<span class="fc-s">{_DOT.join(meta)}'
-            f'{_via_gnews_html(i, quiet=True) if not e["group"] else ""}{also_t}{src}</span></div></article>')
+            f'<div class="fc-m">{badge_html(i)}{VH_SEP}<span class="fc-s">{_DOT.join(meta)}'
+            f'{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src}</span></div></article>')
 
 
 def latest_row_html(e):
@@ -6520,8 +6512,8 @@ def latest_row_html(e):
     i = e["lead"]
     href, term, meta = _compact_parts(e)
     return (f'<article class="lr"><h3 class="lr-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
-            f'<div class="lr-m">{briefing_tag_html(i)}{VH_SEP}<span class="lr-s">{_DOT.join(meta)}'
-            f'{_via_gnews_html(i, quiet=True) if not e["group"] else ""}</span></div></article>')
+            f'<div class="lr-m">{badge_html(i)}{VH_SEP}<span class="lr-s">{_DOT.join(meta)}'
+            f'{_via_gnews_html(i) if not e["group"] else ""}</span></div></article>')
 
 
 def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, health=None, built_at=None):
@@ -7342,7 +7334,6 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .kf-c{padding:12px 12px 12px 0;border-right:1px solid var(--line);margin-right:12px}
 .kf-c:last-child{border-right:0;margin-right:0}
 .kf-v{display:block;font:600 30px/1.1 var(--serif);color:var(--ink);font-variant-numeric:lining-nums tabular-nums}
-.sectag{display:inline-block;font:500 12px/1.4 var(--sans);color:var(--mute);border:1px solid var(--line-2);padding:0 5px;white-space:nowrap}
 .zfoot{font-size:13px;line-height:1.5;color:var(--mute);margin:6px 0 0}
 .cntlink{white-space:nowrap}
 .kf-z{display:block;margin-top:4px;font:500 14px/1.35 var(--sans);color:var(--ink-2)}
@@ -7497,7 +7488,6 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .card.read{opacity:.55}
 .meta,.art-f{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--mute);margin:var(--sp-line) 0 0}
 .src{font-size:14px;color:var(--mute)}
-.viagn{font-size:12px;color:var(--mute);border:1px solid var(--line-2);padding:0 5px;white-space:nowrap}
 .viagn-q{font-size:12px;color:var(--mute);white-space:nowrap}
 .ev,.mat,.geo,.mod,.rel,.tag{font-size:13px;color:var(--mute)}
 .mat{color:var(--ink-2)}
@@ -7626,6 +7616,7 @@ h2.sec-l{margin-bottom:var(--sp-lc)}
 .c-l{font-size:13.5px;color:var(--mute);line-height:1.5}
 .c-d{font-weight:600;color:var(--ink-2)}
 .c-l .art-k{margin:var(--sp-line) 0 0}
+.c-l .bdg{white-space:normal}
 .tpc-lib{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tpc-col{min-width:0}
 .tpc-grp{margin:0 0 12px}
@@ -7967,8 +7958,8 @@ function render(){
   $('#feed').innerHTML = shown.map(i=>`
     <article class="card crow ${read.has(i.id)?'read':''}">
       <div class="c-l"><div class="c-d">${i.date||'date unknown'}</div>
-      <div class="c-s">${esc(i.publisher||i.source)}${i.country?` · ${esc(i.country)}`:''}${(i.gnews&&!i.resolved_url)?' <span class="viagn">link via Google News</span>':''}</div>
-      <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}${i.sec?'<span class="vh"> · </span><span class="sectag">secondary report</span>':''}</div></div>
+      <div class="c-s">${esc(i.publisher||i.source)}${i.country?` · ${esc(i.country)}`:''}${(i.gnews&&!i.resolved_url)?' <span class="viagn-q">(via Google News)</span>':''}</div>
+      <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b]+(i.sec?' · '+SECONDARY:''))}</span>`;})()}</div></div>
       <div class="c-r">
       <h3 class="art-t"><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
       ${whatOf(i)?`<div class="what">${esc(whatOf(i))}</div>`:''}
@@ -8201,8 +8192,7 @@ def _rss_xml(title, desc, subset):
         link = safe_url(e["url"])
         lead = e.get("lead") or {}
         _what = what_this_is(lead)
-        dsc = html.escape(BADGE_LABEL[badge_of(lead)] + (": " + _what if _what else "")
-                          + (sep + SECONDARY_TAG if is_secondary(lead) else "") + sep
+        dsc = html.escape(badge_text(lead) + (": " + _what if _what else "") + sep
                           + e["publisher"] + sep + (e.get("date") or "date unknown")
                           + (sep + also_reported_text(e.get("also")) if e.get("also") else ""))
         title_html = html.escape(e["title"])
@@ -9432,7 +9422,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     # trace) so nothing internal ships to the client
     # 2026-12-09: only the fields the page script reads ship (CLIENT_FIELDS); `source` is the publisher name
     _client_items = [{**{k: i[k] for k in CLIENT_FIELDS if k in i}, "source": publisher_name(i),
-                      "publisher": publisher_name(i), **({"sec": 1} if is_secondary(i) else {})}   # sec: "secondary report"
+                      "publisher": publisher_name(i), **({"sec": 1} if is_secondary(i) else {})}   # sec: a secondary report
                      for i in items]
     items_json = (json.dumps(_client_items).replace("<", "\\u003c").replace(">", "\\u003e")
                   .replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
@@ -9645,7 +9635,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     _title = "AI in Health \u2014 Clinical, Regulatory &amp; Market Access Evidence Monitor"
     footnav = '<span class="fdot">&#160;\u00b7&#160;</span>'.join(f'<a href="{fn}">{lbl}</a>' for _t, fn, lbl in SITE_PAGES)
     data_js = (f"const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};"
-               f"const BADGE={json.dumps(BADGE_LABEL)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
+               f"const BADGE={json.dumps(BADGE_LABEL)};const SECONDARY={json.dumps(SECONDARY_TAG)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
                f"const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};"
                "const whatOf=i=>{const m=i.materiality||'other';return (m==='other'&&OFFICIAL_ST.includes(i.stype))"
                "?WHAT.other_official:(m in WHAT?WHAT[m]:WHAT.other);};")

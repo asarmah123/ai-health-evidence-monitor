@@ -1033,7 +1033,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         _kf_expect = {"developments": _ev_all, "clinical": _events("clinical"),
                       **{k: len(_mat.get(k, ())) for k in B.FORMAL_DECISIONS}} if hasattr(B, "KEY_FIGURES") else {}
         for k, expect in _kf_expect.items():
-            # 2026-12-17: each cell states its count (data-v); a zero cell reads "none identified, not none made"
+            # 2026-12-17: each cell states its count (data-v); a zero cell reads "none identified in monitored records"
             m = re.search(r'data-kf="' + k + r'" data-v="(\d+)">(.*?)</li>', home, re.S)
             if not m:
                 R.warn("Render", "R00_parse", f"could not read the key figure '{k}'")
@@ -1043,7 +1043,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             if v != expect:
                 R.err("Render", "R05_key_figure", f"Rendered key figure '{k}' ≠ recomputed",
                       f"rendered={v} vs expected={expect}")
-            elif (int(shown.group(1)) != v) if shown else (v != 0 or getattr(B, "KEY_FIGURE_ZERO", "") not in inner):
+            elif (int(shown.group(1)) != v) if shown else (v != 0 or getattr(B, "NONE_IDENTIFIED", "") not in inner):
                 R.err("Render", "R05_key_figure", f"Key figure '{k}' shows a different count than it states",
                       f"data-v={v}, shown={shown.group(1) if shown else _html.unescape(re.sub('<[^>]+>', '', inner))}")
         # R07 — every domain count on every page: developments first, items in small text where they differ

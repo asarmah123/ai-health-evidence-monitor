@@ -310,7 +310,7 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   other news/commentary (every item reached through Google News is one of these two). `source_ref` is the document
   identifier the item's metadata carries (DOI, PMID, NCT, Federal Register document number, official document id),
   else empty. `link_status` is direct, resolved (a Google News redirect decoded to the article) or unresolved via
-  Google News (the link is the redirect, marked "link via Google News"; never the publisher's homepage).
+  Google News (the link is the redirect, marked "(via Google News)"; never the publisher's homepage).
   Regulator, HTA-body and payer panels, the most-active line and the "above its recent norm" insight count events too,
   with items in brackets (2.73). The above-norm insight compares event counts only with event history, and stays off
   until 7 builds of it exist.
