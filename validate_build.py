@@ -1224,6 +1224,15 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                    "declared_layer": g.get("declared_layer", ""), "gnews": bool(g.get("gnews")),
                    "pubtype": g.get("pubtype") or []}
             got = B.classify_for_eval(raw)
+            # 2.80: graded as run_precision grades it: the relevance gate, then the Adjacent AI gate, read with the
+            # row's summary terms (a row without them is graded on its title-decidable test only)
+            _txt = " ; ".join(g.get("summary_terms") or [])
+            if hasattr(B, "relevance_gate") and not B.relevance_gate([dict(raw, layer=raw["declared_layer"],
+                                                                          summary=_txt)]):
+                got = dict(got, stage="(excluded)")
+            elif hasattr(B, "graded_adjacent_reason") and B.graded_adjacent_reason(raw, got.get("stage"), _txt,
+                                                                                    title_only=not _txt):
+                got = dict(got, stage="(excluded)")
             for dim, exp_key, always, _floor in DIMS:
                 exp = g.get(exp_key, "")
                 if not always and not exp:

@@ -8,7 +8,7 @@ dates every item by transparent rule (no language model); renders docs/index.htm
 Run:  python build.py            (full build)
 """
 
-import argparse, hashlib, html, json, os, re, sys, time
+import argparse, functools, hashlib, html, json, os, re, sys, time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -311,7 +311,20 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # 2.79: (2026-12-17) labels only. The record status for a journal or bibliographic-database article is
 #       "journal-indexed article", shown as "Journal-indexed article" (was "peer-reviewed article": the rules do not verify
 #       peer review). The rule that assigns it is unchanged; no other facet moves.
-TAXONOMY_VERSION = "2.79"
+# 2.80: (2026-12-19) relevance gate, vendor press and ranking. (1) Adjacent AI (a Research or Industry item that is
+#       health without AI, AI without health, or a basic-biology title with no health
+#       term) is not published; it stays in the private detection log. A care channel alone (telehealth, virtual care)
+#       is not a technology signal; nor is digital health without an AI term, except a named digital-health reimbursement
+#       pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO digital-health pilot). (2) Geography keys match whole tokens (with demonym endings): "ema " no longer
+#       matches the end of "CagriSema ", "g-ba" no longer matches "learning-based". (3) A press-release wire item about
+#       a company's own product is excluded in every domain (read from the feed name, the publisher and the link host),
+#       including a regulator approval reported only in such a release; so is investor content (stock tips, stock
+#       lists, buy / sell ratings; read from the title). (3b) A journal-indexed article is never a news round-up, and the
+#       clinical areas, anatomy and diseases count as health terms in every relevance test. (4) Ranking: a trial registration -1 (was +1
+#       for a registered trial); an education or training-only news item or page -1; at equal score an official formal
+#       decision ranks first and a trial registration or a preprint last; the Clinical evidence featured slot prefers a
+#       journal-indexed article, then a preprint, then a registration.
+TAXONOMY_VERSION = "2.80"
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -697,7 +710,7 @@ _SOFTWARE_DIAG_RE = re.compile(r"\bdiagnos\w*\s+(?:the\s+)?(?:failures?|bugs?|er
 def _health_relevant(title, summary=""):
     text = (title + " " + (summary or "")).lower().replace("-", " ")
     text = _SOFTWARE_DIAG_RE.sub(" ", text)
-    return _HEALTH_RE.search(text) is not None
+    return _HEALTH_RE.search(text) is not None or has_clinical_term(text)
 
 
 # Category-1 health-SPECIFICITY gate (title-level, clearly-biomedical terms; deliberately excludes bare
@@ -1253,14 +1266,68 @@ def _is_news_item(i):
     return bool(i.get("gnews")) or "news.google.com" in (i.get("url") or "") or i.get("stype") == "Industry press"
 
 
+_PR_WIRE_HOST_RE = re.compile(r"(?:^|\.)(?:prnewswire|businesswire|globenewswire|prweb|accesswire|einpresswire"
+                              r"|newswire|newsfilecorp)\.(?:com|ca|co\.uk)$", re.I)
+# a release whose issuer is a public, academic or professional body is not a vendor release (title names the issuer)
+_NONCOMMERCIAL_ISSUER_RE = re.compile(r"\buniversit|\bassociation\b|\bsociety\b|\bfoundation\b|\binstitute\b"
+                                      r"|\bministry\b|\bgovernment\b|\bcouncil\b|\bnhs\b|\bacademy\b|\bcollege of\b",
+                                      re.I)
+
+
+def is_wire_release(i):
+    """2.80: carried by a press-release wire: the feed name, the publisher (a news search names it) or the link host."""
+    from urllib.parse import urlparse
+    names = (i.get("source", "") or "", i.get("publisher", "") or "")
+    if any(_PR_WIRE_SRC_RE.search(n) for n in names):
+        return True
+    hosts = [urlparse(u).netloc.lower() for u in (i.get("resolved_url") or "", i.get("url") or "") if u]
+    return any(_PR_WIRE_HOST_RE.search(h) for h in hosts)
+
+
+def is_vendor_release(i):
+    """2.80: a wire release about a company's own product (every wire release unless its title names a public,
+    academic or professional issuer)."""
+    return is_wire_release(i) and not _NONCOMMERCIAL_ISSUER_RE.search(i.get("title", "") or "")
+
+
+# 2.80: investor content, read from the title: stocks (or shares) to buy or watch, stocks for a year, "best" or
+# numbered stock lists, buy / sell ratings and stock price targets, and lists of exchange tickers. A supply ("vaccine
+# stocks", "blood stocks") is not a share. A company report that only mentions its share price or its ticker stays.
+_SUPPLY_STOCK_RE = re.compile(r"\b(?:vaccines?|blood|medicines?|medications?|antibiotics?|insulin|opioids?|ppe|masks?"
+                              r"|kits?|suppl(?:y|ies)|cell|tissue|organ|fish|buffer|emergency)\s+stocks?\b", re.I)
+_STOCK_LIST_RE = re.compile(
+    r"\bstocks\s+for\s+(?:20\d\d|the\s+(?:next|coming|long)\b)"
+    r"|\b(?:best|top|hot(?:test)?)\b[^.:;|?]{0,60}\bstocks\b"
+    r"|^\W*(?:\d{1,3}|two|three|four|five|six|seven|eight|nine|ten)\b[^.:;|?]{0,60}\bstocks\b", re.I)
+_STOCK_TIP_RE = re.compile(
+    r"\b(?:stocks?|shares)\s+to\s+(?:buy|sell|watch|own|hold|consider|avoid)\b"
+    r"|\bstocks?\s+(?:picks?|tips?)\b|\bstocks\s+for\s+investors?\b"
+    r"|\b(?:stocks?|shares)\b.{0,60}\b(?:price targets?|(?:buy|sell|hold|strong.buy) rating|a (?:buy|sell)\b)"
+    r"|\b(?:price targets?|(?:buy|sell|hold|strong.buy) rating)\b.{0,60}\b(?:stocks?|shares)\b"
+    r"|\bshould you (?:buy|sell)\b.{0,60}\b(?:stocks?|shares)\b", re.I)
+_TICKER_RE = re.compile(r"\((?:NYSE(?: American)?|NASDAQ|Nasdaq|ASX|TSXV?|LSE|AIM|HKEX|SEHK|KOSDAQ|KRX)\s*:\s*[A-Z0-9.]{1,8}\)")
+
+
+def is_stock_tip(title):
+    """2.80: investor content (a stock tip, a stock list, a buy / sell rating, two or more exchange tickers)."""
+    t = title or ""
+    return (bool(_STOCK_TIP_RE.search(t) or _STOCK_LIST_RE.search(_SUPPLY_STOCK_RE.sub(" ", t)))
+            or len(_TICKER_RE.findall(t)) >= 2)
+
+
 def _is_out_of_scope(i):
     src = i.get("source", "")
     ti = i.get("title", "")
     # (a) FDA-Sentinel case-definition 'algorithm' — an epidemiological computable phenotype, not an AI device
     if "sentinel" in src.lower() and _SENTINEL_ALGO_RE.search(ti):
         return True
-    # (b) a coverage/payment CLAIM carried only by a press-release wire is not a primary payer record (golden rule)
-    if _PR_WIRE_SRC_RE.search(src) and i.get("layer") in ("access", "regulation"):
+    # (b) 2.80: a vendor press release (a company's release about its own product on a press-release wire) is
+    #     excluded in every domain, as Methods states; a regulator approval reported only in such a release is
+    #     excluded too, not kept as an unconfirmed report. (Was: coverage / regulatory claims only, by feed name.)
+    if is_vendor_release(i):
+        return True
+    #     2.80: investor content (stock tips, stock lists, buy / sell ratings) is excluded in every domain
+    if is_stock_tip(ti):
         return True
     # (c) lightweight 'quick review' format — not a substantive evidence contribution
     if _QUICK_REVIEW_RE.search(ti):
@@ -1388,11 +1455,13 @@ def refine_roundups_out_of_evidence(items):
     editorial compilation of many stories, not a single discrete evidence item — it must not sit in an
     evidence or regulatory stage. Route any roundup-titled item in a non-industry stage to industry
     (deterministic, keyed on _ROUNDUP_RE, which is precise). A ClinicalTrials record is never a
-    roundup and is guarded out."""
+    roundup and is guarded out; nor (2.80) is a journal-indexed article, whatever its title ("A round-up of
+    developments in real-world evidence ...: part 29" is a journal's own review column)."""
     for i in items:
         if i.get("layer") == "industry":
             continue
-        if "clinicaltrials" in i.get("url", ""):
+        if "clinicaltrials" in i.get("url", "") or (
+                record_status(i) == "journal-indexed article" and "news.google.com" not in i.get("url", "")):
             continue
         if _ROUNDUP_RE.search(i.get("title", "")):
             i["layer"] = "industry"
@@ -2196,7 +2265,7 @@ _PUBLISHER_BY_SOURCE = {}
 CLIENT_FIELDS = ("id", "title", "url", "resolved_url", "source", "publisher", "gnews", "date", "summary", "why", "layer",
                  "tier", "topics", "score", "region", "country", "stype", "etype", "strength", "relevance", "modality",
                  "materiality", "maturity", "design", "cluster_id", "is_primary", "pdoc", "heor_subtype",
-                 "record_status")
+                 "record_status", "tb")
 
 
 def set_publishers(cfg):
@@ -3854,14 +3923,125 @@ _REL_CLIN = re.compile(r"clinical|patient|diagnos|treatment|therap|\bdisease\b|\
                        r"|sepsis|\bstroke\b|tumou?r|cancer|mental health|colonoscop|endoscop|patholog"
                        r"|echocard|retina|dementia|depress|arrhythmia|diabet|behavio(u)?ral health"
                        r"|\bkidney\b|renal|\bhospital\b|clinician")
-_REL_ADJ = re.compile(r"\bagentic\b|foundation model|general.purpose|frontier model|coding agent|gui agent"
-                      r"|world model|open weights|reasoning model|\brobotics\b|scientific computing")
+
+
+HEALTH_SYSTEM_LAYERS = ("clinical", "regulation", "access", "heor")
+# 2.80: Methods → Classification → Scope
+SCOPE_NOTE = ("Published items are about AI in health. A Research or Industry item that is health without AI (digital "
+              "health without an AI term counts only through a named digital-health pathway: DiGA, "
+              "digital therapeutics, PECAN, FDA's TEMPO pilot), AI without health, or basic biology with no health focus "
+              "(healthcare relevance: Adjacent AI) is not published: it is in no page, count, featured slot, RSS feed or "
+              "export. A press release on a press-release wire about a company's own product is not published in any "
+              "domain; a regulatory approval reported only in such a release is not counted as a report. Investor content (stock tips, "
+              "stock lists, buy or sell ratings) is not published either.")
+ADJACENT_AI = "Adjacent AI"
+# 2.80: the technology test of the relevance facet: an AI term, an AI method or a paired "algorithm". Digital health
+# without an AI term (an app, a wearable, telehealth, "digital health") is not a technology signal for a Research or
+# Industry item; a named digital-health pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot) is.
+_REL_AI_TERMS_RE = re.compile(
+    r"\b(?:ai|ml|nlp|llms?)\b|artificial intelligence|machine learning|deep learning|neural network"
+    r"|large language model|language models?|foundation model|\bgenerative\b|computer vision"
+    r"|natural language processing|predictive model|predictive analytics?|clinical decision support|decision support"
+    r"|computer aided|autonomous|ambient voice|radiomics|automated (?:detection|diagnosis|triage)|chatbot|chatgpt"
+    r"|\bgpt\b|\bagents?\b|agentic|\brobot\w*|information extraction|digital twin")
+_REL_DIGITAL_PATHWAY_RE = re.compile(r"\bdiga\b|digitale gesundheitsanwendung|digital health application"
+                                     r"|digital therap\w*|prescription digital|\bdtx\b|\bpecan\b|\btempo\b")
+# 2.80: a basic-biology title (proteins, genes, cells, molecules) with no health term in the title is AI without health:
+# the title, not a motivating sentence in the abstract, says what the work is about. Drug discovery and drug design
+# are health.
+_REL_BASIC_BIO_TITLE_RE = re.compile(r"\bprotein|\bgen(?:e|es|etic|omic\w*|ome)\b|single.cell|\bcell(?:s|ular)?\b"
+                                     r"|molecul|\bomics\b|sequencing|transcript", re.I)
+_REL_HEALTH_TITLE_RE = re.compile(
+    r"\bmedic(?:al|ines?)?\b|\bclinic(al)?\b|\bpatient|healthcare|health care|\bhealth\b|\bdisease|oncolog|cancer|tumou?r"
+    r"|cardio|cardiac|radiolog|retina|ophthalm|patholog|dermat|dental|surge(?:on|ry)|surgic|\bicu\b|hospital|\bdrug|pharma"
+    r"|therapeut|\bwearable\b|nurs|physician|\behr\b|screening|psychiat|mental health|sepsis|stroke|diabet"
+    r"|epidemi|colonoscop|endoscop|mammograph|biopsy|echocardi|\bmri\b|ultrasound|\bx.ray\b|lesion|dementia"
+    r"|arrhythmia|fibrillation|comorbid|prognos|readmission|vaccine|immuno|antibod|\btriage\b|rehabilit"
+    r"|prosthes|implant|neuroimag|histopath|cytolog|glucose|diagnos|syndrome|disorder|infect|antimicrob"
+    r"|variant interpretation|pathogenic|angiograph|\bct\b|\bmr\b|\bbrain\b|aneurysm|vascular|\bheart|\becgs?\b|\bekgs?\b"
+    r"|electrocardiog|electroencephalog|\beeg\b|myocard|emergency (?:room|department)|older adults|geriatric|prescri"
+    r"|\bhedis\b|biologics?\b|life sciences?|lab(?:oratory)? (?:tests?|results)|\btest results\b|\bblood\b|\blungs?\b"
+    r"|\bliver\b|\bkidneys?\b|renal|hepat|pulmon|malignan|biomed|ligand|degrader|\bdna\b.{0,40}\bvariant", re.I)
+# health-operations terms (revenue cycle, the health record, care coordination, clinicians, patients, providers, payers)
+_REL_HEALTH_OPS_RE = re.compile(r"revenue cycle|\brcm\b|prior auth|\bscribes?\b|ambient (?:voice|scribe|documentation|ai)"
+                                r"|documentation burden|electronic health record|\behrs?\b|health plans?|care cost"
+                                r"|patient throughput|care coordination|\bclinicians?\b|\bpatients?\b|\bproviders?\b"
+                                r"|\bpayers?\b", re.I)
+# named organisations (capitalised): the major electronic-health-record vendors and health-AI organisations already
+# named in this code or its tests; a story about them is health
+_EHR_VENDOR_RE = re.compile(r"\b(?:Epic|Cerner|Oracle Health|MEDITECH|athenahealth|CHAI|Coalition for Health AI"
+                            r"|Hippocratic AI|Tempus|Aidoc|Viz\.ai|Waystar|Doctronic)\b")
+
+
+def has_health_signal(title, summary=""):
+    """2.80: a health term in the title or summary (the gate's vocabulary), a health term in the title (the wider
+    title vocabulary), a health-operations term, or a named electronic-health-record vendor or health-AI
+    organisation. The gate's vocabulary includes the clinical areas, anatomy and diseases (has_clinical_term)."""
+    t = _FIGURATIVE_CLINICAL_RE.sub(" ", (title or "") + " " + (summary or ""))
+    return (_health_relevant(title, summary) or bool(_REL_HEALTH_TITLE_RE.search(t))
+            or bool(_REL_HEALTH_OPS_RE.search(t)) or bool(_EHR_VENDOR_RE.search(t)))
+
+
+def has_tech_signal(i):
+    """2.80: an AI term, AI method or paired "algorithm" in the title or summary, a named digital-health reimbursement
+    pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot), or an AI-native source (arXiv, NEJM AI)."""
+    t = (i.get("title", "") + " " + (i.get("summary", "") or "")).lower().replace("-", " ")
+    if (_REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t)
+            or _REL_DIGITAL_PATHWAY_RE.search(t)):
+        return True
+    return has_role(i, "ai_native")
+
+
+def adjacent_reason(i, title_only=False):
+    """2.80: why an item is Adjacent AI, or '' when it is not. Only Research and Industry items can be Adjacent AI;
+    an item in a health-system domain (clinical, regulatory, HEOR & HTA, market access) is health by its domain.
+    'health without AI': no AI term (digital health counts only as a named reimbursement pathway); 'AI without health': no health term;
+    'basic biology': a title about proteins, genes or cells with no health term.
+    With title_only (a graded gold row that stores no summary text) only the title-decidable test runs: the absence of
+    an AI or a health signal cannot be read from a title alone."""
+    if i.get("layer", "") in HEALTH_SYSTEM_LAYERS:
+        return ""
+    title, summary = i.get("title", "") or "", i.get("summary", "") or ""
+    if not title_only and not has_tech_signal(i):
+        return "health without AI"
+    if not title_only and not has_health_signal(title, summary):
+        return "AI without health"
+    if (_REL_BASIC_BIO_TITLE_RE.search(title.replace("-", " ")) and not _REL_HEALTH_TITLE_RE.search(title)):
+        return "basic biology"
+    return ""
+
+
+def graded_adjacent_reason(raw, stage, summary="", title_only=False):
+    """2.80: the relevance gate for a graded row (the gold grader and tests): the row classified to `stage`, read
+    with the summary text it stores; '' when it is published."""
+    if not stage or stage == "(excluded)":
+        return ""
+    return adjacent_reason(dict(raw, layer=stage, summary=summary or ""), title_only=title_only)
+
+
+def is_adjacent(i):
+    """2.80: Adjacent AI items are not published: not on any page, in no count, featured slot, RSS feed or export.
+    They stay in the private detection log."""
+    return bool(adjacent_reason(i))
+
+
+def split_adjacent(items):
+    """(published, adjacent): the relevance gate of 2.80, applied after the refiner chain and deduplication."""
+    pub, adj = [], []
+    for i in items:
+        (adj if is_adjacent(i) else pub).append(i)
+    return pub, adj
 
 
 def healthcare_relevance(i):
-    """Direct clinical / Healthcare operations / Biomedical research / Adjacent AI / General AI."""
+    """Direct clinical / Healthcare operations / Biomedical research / Adjacent AI / General AI.
+    2.80: Adjacent AI is decided by adjacent_reason (health without AI, AI without health, basic biology). A Research or
+    Industry item with both signals and no more specific match is Direct clinical (Research) or Healthcare operations
+    (Industry)."""
     t = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
     layer = i.get("layer", "")
+    if is_adjacent(i):
+        return ADJACENT_AI
     if _REL_OPS.search(t):
         return "Healthcare operations"
     if _REL_BIO.search(t):
@@ -3870,11 +4050,9 @@ def healthcare_relevance(i):
         return "Direct clinical"
     # a health-system-stage item is Direct clinical by default — checked BEFORE the 'adjacent'
     # net, so a clinical model that merely says 'agentic'/'foundation model' isn't demoted.
-    if layer in ("clinical", "regulation", "access", "heor"):
+    if layer in HEALTH_SYSTEM_LAYERS:
         return "Direct clinical"
-    if _REL_ADJ.search(t):
-        return "Adjacent AI"
-    return "Adjacent AI"
+    return "Healthcare operations" if layer == "industry" else "Direct clinical"
 
 
 # --- AI-modality metadata ----------------------------------------------------
@@ -4299,6 +4477,21 @@ _CTGOV_GEO = {"Korea, Republic of": "South Korea", "Iran, Islamic Republic of": 
               "Czechia": "Czechia", "Taiwan": "Taiwan", "Hong Kong": "Hong Kong"}
 
 
+@functools.lru_cache(maxsize=None)
+def _geo_key_re(key):
+    """2.80: a geography key matches as a whole token, never inside a longer word: "ema " (the EMA) must not match
+    the end of a drug name ("CagriSema "), "g-ba" not "learning-based", "india" not "Indiana". A key that starts with a
+    letter or digit needs a non-alphanumeric character before it; one that ends with a letter or digit may take a
+    demonym ending ("Korean", "Japanese", "Indian") and then needs a non-alphanumeric character after it. An edge that
+    is a space or punctuation is unchanged."""
+    pat = re.escape(key)
+    if key[:1].isalnum():
+        pat = r"(?<![a-z0-9])" + pat
+    if key[-1:].isalnum():
+        pat = pat + r"(?:n|ns|ese|ian|ians|an|ans|i|is)?(?![a-z0-9])"
+    return re.compile(pat)
+
+
 def country_of(i, find_all=False):
     """Best-effort country/jurisdiction for an item. Structured metadata (a trial's location country
     from ClinicalTrials.gov) wins; then unambiguous source substrings; then content; then source name.
@@ -4375,7 +4568,7 @@ def country_of(i, find_all=False):
 
     def _match(text):
         for label, keys in checks:
-            if any(k in text for k in keys):
+            if any(_geo_key_re(k).search(text) for k in keys):
                 return label
         named = _names(text)                   # no institutional/explicit token → first country NAMED
         return min(named)[1] if named else None
@@ -4384,7 +4577,7 @@ def country_of(i, find_all=False):
         title = (i.get("title", "") or "").lower()
         hits = list(_names(title))
         for label, keys in checks:
-            positions = [title.find(k) for k in keys if k in title]
+            positions = [m.start() for m in (_geo_key_re(k).search(title) for k in keys) if m]
             if positions:
                 hits.append((min(positions), label))
         ordered = []
@@ -4533,6 +4726,35 @@ SPECIALTIES = [
     ("Endocrine / diabetes", ["diabet", "endocrin", "glucose", "insulin"]),
     ("Pulmonology", ["pulmonar", "lung", "respirator", "copd"]),
 ]
+
+# 2.80: the clinical vocabulary of the relevance tests (the fetch-time gate, the Adjacent AI gate and the validator's
+# scope check read the same one): the clinical-area keywords above, read from a word's start, plus anatomy and disease
+# terms they leave out. Figurative uses ("AI brain drain", "at the heart of", "AI anxiety") are not clinical.
+_CLINICAL_AREA_TERMS = tuple(re.escape(k).replace(r"\-", ".") + (r"(?:s|osis|ectomy)?\b" if k == "polyp" else r"\b" if k in ("cbt", "mri", "ecg") else "")
+                             for _label, _keys in SPECIALTIES for k in _keys)
+_ANATOMY_DISEASE_TERMS = (
+    "myocard", "pericard", "aort", "valvular", "angina", "angiogra", "angioplast", "aneurysm", "vascular", "thrombo",
+    "embolism", "h(?:a)?emorrhag", "isch(?:a)?emi", "infarct", r"stent(?:s|ing)?\b", "hypertensi", r"sepsis\b", r"septic\b",
+    r"kidneys?\b", r"renal\b", "nephro", "dialysis", r"livers?\b", "hepat", "cirrhos", "pancrea", r"bowel\b", "colorectal",
+    "prostat", "breast cancer", "cervical", "ovarian", "uter(?:us|ine)", "obstetric", "gyn(?:a)?ecolog", "pregnan", "preterm",
+    "neonat", "p(?:a)?ediatric", "geriatric", "leuk(?:a)?emi", "lymphom", "myelom", "sarcom", "gliom", "neoplas", "metasta",
+    "parkinson", "multiple sclerosis", "neuropath", "dementia", "autis", r"adhd\b", "schizophren", "bipolar disorder", "suicid",
+    "orthop(?:a)?edic", "arthrit", "arthroplast", "osteopor", r"fractures?\b", "spinal", "musculoskeletal", "asthma", "pneumon",
+    "tubercul", r"hiv\b", "malaria", "influenza", "covid", "infectious disease", "an(?:a)?emi[ac]", "obes(?:e|ity)", "thyroid",
+    "dental", "dentist", "cornea", "cataract", "an(?:a)?esthe", "intensive care", "emergency department", "amyloid",
+    "rheumat", r"lupus\b", "cystic fibrosis", "ultrasound", "tomograph",
+    r"trauma(?:tic)?\b", r"(?:peri|pre|post|intra)[ \-]?operative", "missense")
+_CLINICAL_TERM_RE = re.compile(r"\b(?:" + "|".join(_CLINICAL_AREA_TERMS + _ANATOMY_DISEASE_TERMS) + ")", re.I)
+_FIGURATIVE_CLINICAL_RE = re.compile(
+    r"\bbrain (?:drain|rot|power|trust|teaser)\b|\bbrain(?:storm|child|power)\w*|\bgoogle brain\b|\bai brains?\b"
+    r"|\b(?:at|to|in) the (?:very )?heart of\b|\bheartland\b|\bheart of (?:the|a)\b"
+    r"|\b(?:ai|job|investor|market|worker|workplace) anxiety\b|\banxiety (?:about|over) (?:ai|jobs?|automation)\b", re.I)
+
+
+def has_clinical_term(text):
+    """2.80: the text names a clinical area, an anatomical site or a disease."""
+    return bool(_CLINICAL_TERM_RE.search(_FIGURATIVE_CLINICAL_RE.sub(" ", text or "")))
+
 
 # Reimbursement-pathway lexicon — module-level so it is the single source of truth for BOTH the
 # per-item dataset field (reimbursement_pathway_of) and the Overview pathway tally (overview_stats).
@@ -4885,9 +5107,11 @@ def featured_slots(o, today=None):
         d = _pdate(it.get("date", ""))
         return (today - d).days if d else None
 
-    def order(it):          # rank, then an open link before a Google-News redirect, then the newer
+    def order(it, layer=""):   # rank, then (2.80) the tie-break, then an open link before a redirect, then the newer
         d = _pdate(it.get("date", "")) or datetime.min.date()
-        return (-_featured_rank(it), "news.google.com" in link_url(it), -d.toordinal())
+        # 2.80: the Clinical evidence slot prefers a journal-indexed article, then a preprint, then a registration
+        pref = (CLINICAL_SLOT_PREF.get(it.get("record_status") or record_status(it), 0.5),) if layer == "clinical" else ()
+        return pref + (-_featured_rank(it), tie_rank(it), "news.google.com" in link_url(it), -d.toordinal())
     for layer, label in FEATURED_SLOTS:
         dom = [it for it in cands if it.get("layer") == layer and doc_key(it) not in used
                and (layer != "regulation" or regulatory_slot_eligible(it))]
@@ -4897,7 +5121,7 @@ def featured_slots(o, today=None):
                 win = [it for it in dom if age(it) is not None and age(it) <= days
                        and is_primary_source(it) == primary and featured_link_ok(it)]
                 if win:
-                    hit = (sorted(win, key=order)[0], days, wtxt)
+                    hit = (sorted(win, key=lambda it: order(it, layer))[0], days, wtxt)
                     break
             if hit:
                 pick, days, wtxt = hit
@@ -4962,6 +5186,43 @@ TERM_DISPLAY = {"coverage": "Coverage (reimbursement)", "agent": "AI agent"}
 # Transparent, rules-based importance score. Every point is attributable to a named
 # reason (shown to the user), so ranking is explainable — never a black box.
 MAJOR_BODIES = ("FDA", "CMS", "EMA", "NICE", "MHRA", "G-BA", "HAS", "CADTH", "PMDA")
+TRIAL_REG_POINTS, TRAINING_POINTS = "\u22121", "\u22121"      # 2.80 (display; rank_score applies -1 / -1)
+# 2.80: education or training only: the title names a course, programme, webinar or training, and no decision,
+# evidence or commercial signal (the relevance gate already drops pure programmes with no commercial signal)
+_TRAINING_TITLE_RE = re.compile(r"\btraining\b|\beducation(?:al)?\b|\bwebinars?\b"
+                                r"|\b(?:online|short|free|certificate|training) courses?\b|\bcourses? (?:on|in|for)\b"
+                                r"|\bupskill\w*|\bcurricul\w*|\bmasterclass\w*|\bbootcamps?\b"
+                                r"|\bfellowships?\b|\bacademy\b", re.I)
+_TRAINING_NOT_ONLY_RE = re.compile(r"\btrial\b|\bstudy\b|randomi[sz]ed|cohort|evaluat|\breview\b|\bapprov|clearance|authori[sz]|recommend"
+                                   r"|guidance|reimburs|coverage|\bfunding\b|raises?\b|acqui|partnership|model training"
+                                   r"|training data|trained on|training set", re.I)
+
+
+def is_training_only(i):
+    """2.80: an item about education or training only (title-based): a news item or web page (record status other)
+    about a course, programme or training. A study of an education intervention is evidence, not training-only."""
+    t = i.get("title", "") or ""
+    if not _TRAINING_TITLE_RE.search(t) or _TRAINING_NOT_ONLY_RE.search(t):
+        return False
+    return (i.get("record_status") or record_status(i)) == "other"
+
+
+# 2.80: at equal score, an official formal decision (formal materiality, read at the deciding body's own channel)
+# ranks first and a trial registration or a preprint last. Used as the tie-break of every ranked list (Top updates,
+# RSS, featured slots, the Evidence importance sort).
+def tie_rank(i):
+    """0 official formal decision · 1 other · 2 trial registration or preprint."""
+    rs = i.get("record_status") or record_status(i)
+    if rs in ("trial registry record", "preprint"):
+        return 2
+    mat = i.get("materiality") or materiality(i)
+    if mat in FORMAL_DECISIONS and source_role(i) == "official":
+        return 0
+    return 1
+
+
+# 2.80: the Clinical evidence featured slot prefers a journal-indexed article, then a preprint, then a registration
+CLINICAL_SLOT_PREF = {"journal-indexed article": 0, "preprint": 1, "trial registry record": 2}
 
 
 def rank_score(i):
@@ -4989,8 +5250,12 @@ def rank_score(i):
 
     if _econ_endpoint(i):
         s += 4; reasons.append("Trial with an economic endpoint")
-    if "clinicaltrials" in url:
-        s += 1; reasons.append("Registered trial")
+    # 2.80: a trial registration reports a planned or ongoing study, not results: -1 (was +1 for a registered trial)
+    if "clinicaltrials" in url or record_status(i) == "trial registry record":
+        s -= 1; reasons.append(f"Trial registration (planned or ongoing study): {TRIAL_REG_POINTS}")
+    # 2.80: an item about education or training only (a course, programme or webinar) -1
+    if is_training_only(i):
+        s -= 1; reasons.append(f"Education or training only: {TRAINING_POINTS}")
     if layer == "heor":
         s += 2; reasons.append("HEOR / value evidence")
 
@@ -5032,7 +5297,8 @@ RANKING_SUMMARY = "Every item gets an additive score from named rules; each item
 RANKING_RULES_HTML = f"""<ul class="principles">
     <li>New FDA device authorisation: +5. Major regulator or HTA body (FDA, CMS, EMA, NICE, MHRA, G-BA, HAS, CADTH, PMDA): +3.</li>
     <li>Reimbursement / coverage: +3, and +1 more for a formal payer or coverage decision. Regulatory / authorisation: +2. A court case earns neither.</li>
-    <li>Trial with an economic endpoint: +4. Registered trial: +1. HEOR / value evidence: +2. High-cadence (daily) source: +1.</li>
+    <li>Trial with an economic endpoint: +4. HEOR / value evidence: +2. High-cadence (daily) source: +1.</li>
+    <li>Trial registration (a planned or ongoing study, not results): {TRIAL_REG_POINTS}. Education or training only: {TRAINING_POINTS}.</li>
     <li>Published in the last 2 days: +2; in the last 7 days: +1.</li>
     <li><b>On the front page only</b> (Top updates): published more than {RECENCY_DAYS} days ago: −{RECENCY_PENALTY}; an undated item gets no penalty. The list shows one entry per source document (the AI items of one Federal Register rule appear as one entry) and at most {TOP_PER_SOURCE} of the top {TOP_N} from the same source. The RSS feeds use the same order.</li>
     <li>Evidence, its filters and the CSV / JSON exports use the score without the front-page penalty, unchanged.</li>
@@ -5128,7 +5394,7 @@ def select_top_updates(items, n=TOP_N, per_source=TOP_PER_SOURCE, today=None, sc
     score = score or (lambda i: front_score(i, today)[0])
     items = [i for i in items if i.get("is_primary", True)]     # 2.72: one entry per event
     ents = [front_entry(m, score) for m in doc_groups(items).values()]
-    ents.sort(key=lambda e: -e["score"])
+    ents.sort(key=lambda e: (-e["score"], tie_rank(e["lead"])))      # 2.80: tie-break
     out, per = [], {}
     for e in ents:
         if per.get(e["source"], 0) >= per_source:
@@ -5145,7 +5411,8 @@ def rss_entries(items, n=40, today=None):
     penalty), at most TOP_PER_SOURCE of the first TOP_N entries from one source; the rest follow by score."""
     score = lambda i: front_score(i, today)[0]
     items = [i for i in items if i.get("is_primary", True)]     # 2.72: one entry per event
-    ents = sorted((front_entry(m, score) for m in doc_groups(items).values()), key=lambda e: -e["score"])
+    ents = sorted((front_entry(m, score) for m in doc_groups(items).values()),
+                  key=lambda e: (-e["score"], tie_rank(e["lead"])))          # 2.80: tie-break
     head, per = [], {}
     for e in ents:
         if len(head) == TOP_N:
@@ -7147,7 +7414,7 @@ function render(){
   const list=ITEMS.filter(matches);
   const byDateDesc=(a,b)=>(b.date||'').localeCompare(a.date||'');
   const cmp={
-    importance:(a,b)=>((b.score||0)-(a.score||0))||byDateDesc(a,b),
+    importance:(a,b)=>((b.score||0)-(a.score||0))||((a.tb??1)-(b.tb??1))||byDateDesc(a,b),
     newest:byDateDesc,
     geography:(a,b)=>(a.country||'zzz').localeCompare(b.country||'zzz')||((b.score||0)-(a.score||0)),
     source:(a,b)=>(a.publisher||a.source).localeCompare(b.publisher||b.source)||byDateDesc(a,b),
@@ -8516,6 +8783,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["decision_type"], i["payer_type"] = access_facets(i)   # market-access normalisation
         i["materiality"] = materiality(i)                         # 2.63: derived from the fields above
         i["heor_subtype"] = heor_subtype(i)                        # 2.77
+        i["tb"] = tie_rank(i)                                      # 2.80: tie-break at equal score
     assign_designs(items)                                         # display label of the maturity facet (2026-12-16)
     assign_parent_docs(items)                                     # 2.76: provisions carry their parent document
 
@@ -8668,6 +8936,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                          f'<p class="abt">{html.escape(DEVELOPMENTS_DEF)}</p><p class="abt">{html.escape(UNITS_LEGEND)}</p>'
                          f'<h3 class="m-h">Domains</h3><details class="faqi"><summary>The {len(LAYERS)} domains</summary>'
                          '<ul class="principles">' + "".join(f'<li><b>{html.escape(FIG_LAYER_LABEL[k])}.</b> {html.escape(LAYER_NAV[k][1])}</li>' for k in LAYERS) + '</ul></details>'
+                         f'<h3 class="m-h" id="scope">Scope</h3><p class="abt">{html.escape(SCOPE_NOTE)}</p>'
                          '<h3 class="m-h">Materiality</h3>'
                          '<p class="abt"><b>Materiality: what an item reports.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>'
                          f'<h3 class="m-h">Study design not identified</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>'
@@ -9685,12 +9954,18 @@ def main():
     items = link_native_items(items)         # G4: news reports of a native CMS decision link to it
     items = validate_or_abort(items)   # QA gate: drop unusable items; abort on systemic corruption
     items = tag_topics(items)   # attach Follow-topic slugs to each item
+    # 2.80: relevance gate. Adjacent AI (health without AI, AI without health, basic biology) is not published: it is
+    # in no page, count, featured slot, RSS feed or export. It stays in the private detection log (all_items below).
+    items, adjacent = split_adjacent(items)
+    print(f"  relevance: {len(adjacent)} adjacent item(s) not published")
     items = assign_event_clusters(items)   # 2.72: group reports of the same development (nothing dropped)
+    assign_event_clusters(adjacent)
+    all_items = items + adjacent
     # HEOR lens removed: it was LLM-generated, which conflicts with the site's
     # deterministic, no-model positioning. Cache retained only for the "seen" timestamp.
     cache, cache_sha = load_cache(token)
     now = datetime.now(timezone.utc)
-    for i in items:
+    for i in all_items:
         cache[i["id"]] = {"seen": cache.get(i["id"], {}).get("seen", now.isoformat())}
     save_cache(cache, token, cache_sha)
 
@@ -9698,6 +9973,8 @@ def main():
     cov_pub = load_coverage_public()
     have_cov = bool(cov_pub)   # disabled panel → always None → False
 
+    # source health counts published items, as the validator recounts them (B01/B04): a source whose new items are
+    # all Adjacent AI had no new published items, as with an item the fetch-time relevance gate drops (2.80)
     health = diagnostics(items, cfg, dead, fallback, qa_dropped=dict(_QA_DROPPED_BY_SRC))
 
     o = overview_stats(items)
@@ -9711,7 +9988,7 @@ def main():
     _fl = (None, None)
     try:
         _fl = read_feed_log(token)
-        mark_backfill(items, _fl[0], now.strftime("%Y-%m-%d"))
+        mark_backfill(all_items, _fl[0], now.strftime("%Y-%m-%d"))
     except Exception as e:
         print(f"  backfill: not marked ({type(e).__name__})", file=sys.stderr)
         _fl = None
@@ -9724,7 +10001,7 @@ def main():
     print(f"  history: {row['total']} items logged for {row['date']} ({len(history)} builds on record)")
     _s = {}
     try:                                     # item-level detection log — never blocks the build
-        _s = log_detections(items, token, preloaded=_fl)
+        _s = log_detections(all_items, token, preloaded=_fl)   # 2.80: Adjacent AI stays in the private log
         print(f"  detection log: +{_s['new']} new (+{_s['new_backfill']} backfill), {_s['reclassified']} reclassified")
     except Exception as e:
         print(f"  detection log: skipped ({type(e).__name__})", file=sys.stderr)

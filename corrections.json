@@ -104,6 +104,54 @@
    "facet": "Record status",
    "what": "The record status “peer-reviewed article” reads “Journal-indexed article” (export value “journal-indexed article”). The same items carry it: in the 16 December build 34 items change label and no other facet moves; detection log (titles only): 1,691 items change label, no other change.",
    "why": "The rules read where an article is indexed, not whether it was peer-reviewed; the old label claimed a review status the monitor does not verify."
+  },
+  {
+   "date": "2026-12-19",
+   "taxonomy": "2.80",
+   "page": "All pages; RSS; export",
+   "facet": "Healthcare relevance (scope)",
+   "what": "A Research or Industry item that is health without AI, AI without health, or basic biology with no health term in its title (healthcare relevance: Adjacent AI) is no longer published: it is in no page, count, featured slot, RSS feed or export, and stays in the private detection log. Digital health without an AI term (an app, a wearable, telehealth, “digital health”) does not count as AI, except a named digital-health pathway (DiGA, digital therapeutics, PECAN, FDA’s TEMPO pilot). 16 December build: 8 items not published (6 health without AI, 2 AI without health); 18 December build: 9 (4 AI without health, 4 health without AI, 1 basic biology). Items that were labelled Adjacent AI but are about AI in health stay, relabelled Healthcare operations or Direct clinical (12 in the 16 December build, 8 in the 18 December build). Detection log, titles only: 4 items are basic biology on their title; the other two tests need the summary, which the log does not keep.",
+   "why": "The monitor covers AI in health. A drug approval or a digital-health programme with no AI, or an AI story with no health focus, is outside it, and counting it inflated the industry figures."
+  },
+  {
+   "date": "2026-12-19",
+   "taxonomy": "2.80",
+   "page": "All pages; export",
+   "facet": "Jurisdiction (country, region)",
+   "what": "A geography key matches only as a whole token (a demonym such as Korean or Japanese still counts). Keys no longer match inside longer words: a drug name ending in “sema” no longer reads as the EMA, “learning-based” no longer reads as the G-BA (Germany), “edema” no longer reads as the EMA, “relevance” no longer reads as a US payer. Detection log, titles only: 76 items change country (66 no longer Germany); 18 December build: 1 published item changes (European Union to not specified); 16 December build: none.",
+   "why": "A jurisdiction is read from a named body or country, never from letters inside another word."
+  },
+  {
+   "date": "2026-12-19",
+   "taxonomy": "2.80",
+   "page": "All pages; RSS; export",
+   "facet": "Scope (vendor press); evidence type",
+   "what": "A press release carried by a press-release wire about a company's own product is excluded in every domain, read from the feed name, the publisher and the link; a regulatory approval reported only in such a release is excluded rather than shown as a reported authorisation (unconfirmed). 18 December build: 1 regulatory item excluded (it was an unconfirmed report); 16 December build and detection log: none.",
+   "why": "Methods states that vendor press releases are excluded; the rule applied only to coverage and regulatory claims and only by feed name, so a release found through a news search could stay."
+  },
+  {
+   "date": "2026-12-19",
+   "taxonomy": "2.80",
+   "page": "All pages; RSS; export",
+   "facet": "Scope (investor content)",
+   "what": "Stock tips and stock lists (stocks to buy or watch, stocks for a year, best or numbered stock lists, buy or sell ratings, ticker lists) are excluded in every domain, read from the title. 19 December build: 1 regulatory item excluded; 16 and 18 December builds and detection log: none.",
+   "why": "An investment tip that mentions medical AI reports no evidence, decision or policy."
+  },
+  {
+   "date": "2026-12-19",
+   "taxonomy": "2.80",
+   "page": "Evidence; Analysis; export (domain)",
+   "facet": "Domain (round-ups)",
+   "what": "The rule that moves news round-ups to Industry no longer applies to a journal-indexed article. One 19 December article (a journal's review of real-world evidence in health technology assessment) moves from Market access to HEOR & HTA.",
+   "why": "A journal review that calls itself a round-up is literature, not a news digest."
+  },
+  {
+   "date": "2026-12-19",
+   "taxonomy": "2.80",
+   "page": "Briefing (top updates, featured); Evidence (importance sort); RSS; export (score)",
+   "facet": "Ranking",
+   "what": "A trial registration scores −1 (was +1 as a registered trial); a news item or page about education or training only −1. At equal score an official formal decision ranks first and a trial registration or a preprint last. The Clinical evidence featured slot prefers a journal-indexed article, then a preprint, then a registration. 16 December build: 5 registrations change score and the Clinical evidence slot moves from a registration to a journal-indexed article; 18 December build: 11 registrations change score, the top-ranked registration moves from first to fifth place, and the Clinical evidence slot moves from a registration to a journal-indexed article. No item in either build is education or training only.",
+   "why": "For readers deciding on adoption and funding, a formal decision matters more than a planned study, and a registration reports no results."
   }
  ]
 }

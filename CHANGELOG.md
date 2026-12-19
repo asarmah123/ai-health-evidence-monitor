@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-19 (taxonomy 2.80: relevance gate, vendor press and ranking)
+
+- Relevance gate: a Research or Industry item that is health without AI, AI without health, or basic biology with
+  no health term in its title (healthcare relevance "Adjacent AI") is not published. It is in no page, count,
+  featured slot, RSS feed or export, and stays in the private detection log. Digital health without an AI term
+  (telehealth, an app, a wearable) is not a technology signal, except a named digital-health pathway (DiGA, digital
+  therapeutics, PECAN, FDA's TEMPO pilot); "predictive analytics" is an AI term. Health-operations terms (revenue
+  cycle, EHR, care coordination, clinician, patient, provider, payer) and named health-AI organisations are health
+  signals, and so are the clinical areas, anatomy and diseases (cardiac, myocardial, tumour, stroke, sepsis…), in the
+  fetch-time gate, the Adjacent AI gate and the validator alike. A Clinical, Regulatory, HEOR & HTA or Market-access
+  item is never Adjacent AI. Methods → Classification → Scope says so. The gold grader and the validator's precision
+  check read each row's summary terms for the gate; gold has rows for the 18 December cases, and one
+  frozen row (a funding round described only as digital health) is now expected excluded.
+- Geography: keys match whole tokens (with demonym endings), so a drug name, "learning-based" or "edema" no longer
+  places an item in the EU or Germany.
+- Vendor press: a press-release wire item about a company's own product is excluded in every domain, read from the
+  feed name, the publisher and the link host; a regulatory approval reported only in such a release is excluded, not
+  kept as an unconfirmed report.
+- Investor content: stock tips and stock lists ("stocks to buy", "stocks for 2027", "best … stocks", buy / sell ratings,
+  ticker lists) are excluded in every domain, read from the title; gold has a row for the 18 December case.
+- Round-ups: the news round-up rule no longer moves a journal-indexed article out of its domain.
+- Ranking: a trial registration −1 (was +1); an education or training-only news item −1. At equal score an official
+  formal decision ranks first and a trial registration or a preprint last (Top updates, RSS, featured slots, Evidence
+  importance sort). The Clinical evidence featured slot prefers a journal-indexed article, then a preprint, then a
+  trial registration. Methods → Ranking lists the new rules.
+- Corrections: six 2.80 entries (relevance, jurisdiction, vendor press, investor content, round-ups, ranking).
+
 ## 2026-12-17 (taxonomy 2.79: labels and description)
 
 - Record status: "peer-reviewed article" reads "Journal-indexed article" (export value `journal-indexed article`,

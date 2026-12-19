@@ -168,6 +168,12 @@ def grade(gold, summaries=None, gate=True):
                 gate_drop = True
                 dropped.append((g.get("title", ""), how))
                 got = dict(got, stage="(excluded)")
+            # 2.80: Adjacent AI is not published (health without AI, AI without health, basic biology). A row that
+            # stores no summary text is graded on the title-decidable test only.
+            elif build.graded_adjacent_reason(raw, got.get("stage"), text, title_only=(how == "title only")):
+                gate_drop = True
+                dropped.append((g.get("title", ""), how))
+                got = dict(got, stage="(excluded)")
         for f in FACETS:
             exp = g.get("expect_" + f, "")
             if f in SPARSE and not exp:
