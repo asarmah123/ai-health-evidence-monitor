@@ -2325,7 +2325,7 @@ _PUBLISHER_BY_SOURCE = {}
 CLIENT_FIELDS = ("id", "title", "url", "resolved_url", "source", "publisher", "gnews", "date", "summary", "why", "layer",
                  "tier", "topics", "score", "region", "country", "stype", "etype", "strength", "relevance", "modality",
                  "materiality", "maturity", "design", "cluster_id", "is_primary", "pdoc", "heor_subtype",
-                 "record_status", "tb")
+                 "record_status", "tb", "sec")
 
 
 def set_publishers(cfg):
@@ -3566,7 +3566,7 @@ WHAT_THIS_IS = {
     "adoption_procurement": "Adoption, procurement or funding notice from an official body; check scope and timing at "
                             "the source.",
     "new_evidence": "Study or review detected from title and metadata; not an appraisal of its quality.",
-    "news_commentary": "Secondary report; see the primary source where linked.",
+    "news_commentary": "",                  # 2026-12-20: the "secondary report" tag says it, on every secondary item
     "other_official": "Notice from an official body that records no decision; see the source for what it covers.",
     "other": "Not a decision, study or news report; see the source for what it covers.",
 }
@@ -3582,12 +3582,34 @@ def badge_of(i):
     return BADGE_OF_MATERIALITY.get(_materiality_of(i), "other")
 
 
+SECONDARY_TAG = "secondary report"
+
+
+def is_secondary(i):
+    """A secondary report: not published by the body, journal, registry or preprint server itself. A research document
+    linked directly on its publisher's own site (a society's good-practice report) is not a report about another source."""
+    if is_primary_source(i):
+        return False
+    own = (_materiality_of(i) == "new_evidence" and (i.get("stype") or source_type(i)) != "Industry press"
+           and "news.google.com" not in link_url(i))
+    return not own
+
+
+def secondary_tag_html(i):
+    return f'{VH_SEP}<span class="sectag">{SECONDARY_TAG}</span>' if is_secondary(i) else ""
+
+
 def what_this_is(i):
     """The fixed "what this is" line for an item: from its materiality, and for "other" its body role."""
     m = _materiality_of(i)
     if m == "other" and (i.get("stype") or source_type(i)) in _MAT_OFFICIAL_ST:
         return WHAT_THIS_IS["other_official"]
     return WHAT_THIS_IS.get(m, WHAT_THIS_IS["other"])
+
+
+def briefing_tag_html(i):
+    """The one tag of a Briefing item (Featured, Latest): "Secondary report", or a primary item's type."""
+    return (f'<span class="bdg bdg-secondary">{SECONDARY_TAG.capitalize()}</span>' if is_secondary(i) else badge_html(i))
 
 
 def badge_html(i):
@@ -4325,15 +4347,17 @@ DESIGN_NOT_STATED_VALUE, DESIGN_NOT_STATED_LABEL = "not_stated", "Not stated"   
 # Display only (2026-12-16): the stored "Discovery" reads "Preprint / early research" on every page; the stored
 # "Not stated" (2.74) reads "Design not stated". One display label per item, used by the item facet, the Evidence
 # Design filter and the study-design breakdown alike.
-DESIGN_DISPLAY = {"Discovery": "Preprint, not peer-reviewed", "Not stated": "Design not identified (title/metadata)",
+DESIGN_DISPLAY = {"Discovery": "Preprint, not peer-reviewed", "Not stated": "Design not stated in title or summary",
                   "Trial registration": "Trial registration, no results"}
 DESIGN_CAPTION = "From titles and metadata; not an appraisal of evidence quality."
 # 2.74: a study that names no design is stored as not_stated ("Not stated"), shown as "Design not stated".
 DESIGN_NOT_STATED = DESIGN_DISPLAY["Not stated"]
-DESIGN_NOT_STATED_NOTE = ("\u201cDesign not identified (title/metadata)\u201d: a study whose title and metadata "
-                          "name no design the rules recognise (stored as not_stated). A preprint or a trial "
-                          "registration keeps its own design where one is identified; that it is a preprint or a "
-                          "registration is its record status.")
+# A2 and Methods share the definition; Methods adds how it is stored and what a preprint or a registration shows
+DESIGN_NOT_STATED_DEF = ("\u201cDesign not stated in title or summary\u201d: no design the rules recognise in the title, "
+                         "the short summary or the indexed publication type.")
+DESIGN_NOT_STATED_NOTE = (DESIGN_NOT_STATED_DEF + " It is stored as not_stated. A preprint or a trial registration keeps "
+                          "its own design where one is stated; that it is a preprint or a registration is its record "
+                          "status.")
 DESIGN_DISPLAY_ORDER = [DESIGN_DISPLAY.get(l, l) for l in DESIGN_ORDER]   # the maturity facet's labels
 
 
@@ -4343,7 +4367,7 @@ def _design_display_order():
 
 
 # 2.77: study design from structured metadata. Publication type (NLM, PubMed items) > title / metadata rules >
-# "Design not identified (title/metadata)". 2.78: a preprint or a trial registration is a record status
+# "Design not stated in title or summary". 2.78: a preprint or a trial registration is a record status
 # (record_status), not a design: it keeps its own design where one is identified.
 STUDY_DESIGNS = ("rct", "prospective", "retrospective", "diagnostic_accuracy", "external_validation", "real_world",
                  "systematic_review", "meta_analysis", "economic_evaluation")
@@ -4605,7 +4629,7 @@ def _clinical_event_reps(items):
 
 
 def design_not_identified_by_status(items):
-    """[(record status, events)]: the clinical evidence developments with design not identified, by the record status
+    """[(record status, events)]: the clinical evidence developments with no design stated, by the record status
     of the same report; the parts sum to the design-not-identified count."""
     from collections import Counter
     c = Counter(x.get("record_status") or record_status(x) for x in _clinical_event_reps(items).values()
@@ -4614,20 +4638,21 @@ def design_not_identified_by_status(items):
 
 
 def design_not_identified_text(items, total=None):
-    """'30 of 46 with design not identified (title/metadata): 14 journal-indexed articles, 10 preprints, 5 trial registry
-    records, 1 other record' (the key figure and A2)."""
+    """'about two-thirds (30 of 46) with design not stated in title or summary: 14 journal-indexed articles, 10
+    preprints, 5 trial registry records, 1 other record' (A2)."""
     parts = design_not_identified_by_status(items)
     d = sum(n for _r, n in parts)
     total = len(_clinical_event_reps(items)) if total is None else total
-    out = f"{d} of {total} with design not identified (title/metadata)"
+    out = f"{share_text(d, total)} with design not stated in title or summary"
     return out + (": " + ", ".join(f"{n} {RECORD_STATUS_NOUN[r][n != 1]}" for r, n in parts) if parts else "")
 
 
 def design_not_identified_short(items, total=None):
-    """'42 of 60 with design not identified' (the Briefing key figure; the record-status breakdown is in Analysis A2)."""
+    """'about 70% (42 of 60) with design not stated in title or summary' (the Briefing key figure; the record-status
+    breakdown is in Analysis A2)."""
     d = sum(n for _r, n in design_not_identified_by_status(items))
     total = len(_clinical_event_reps(items)) if total is None else total
-    return f"{d} of {total} with design not identified"
+    return f"{share_text(d, total)} with design not stated in title or summary"
 
 
 def clinical_record_status_breakdown(items):
@@ -5475,7 +5500,7 @@ def tie_rank(i):
 
 
 # The Clinical evidence featured slot prefers, within its window, a journal-indexed article with an identified study
-# design, then one whose design is not identified (2026-12-20), then a preprint, then a trial registration (2.80)
+# design, then one whose design is not stated (2026-12-20), then a preprint, then a trial registration (2.80)
 CLINICAL_SLOT_PREF = {"journal-indexed article": 0, "preprint": 3, "trial registry record": 4}
 
 
@@ -5791,24 +5816,23 @@ _KIND = {"research": "Research", "clinical": "Clinical", "regulation": "Regulato
 
 
 # ---- 2026-12-16 visual refresh: numbered figures, key points, article-style entries -------------------------------
-DESIGN_CAPTION_SHORT = "Study design as stated in the title and metadata."
 FIG_NUM = "\u00a7"          # placeholder, numbered per page view by number_figures()
 DECISION_LAYERS = ("regulation", "heor", "access")      # decision-related domains: burgundy bars
 # 2.79: the regulator, HTA-body and payer panels count bodies across all domains (A4, A5, A7)
-BODY_COUNTS_NOT_EXCLUSIVE = ("Counts are across all domains, and a development is counted under each body its reports "
+BODY_COUNTS_NOT_EXCLUSIVE = ("Body counts are across all domains, and a development is counted under each body its reports "
                              "name, so body counts need not sum to a domain total.")
 # Figure 5 column headers (short, so the table fits the main column)
 FIG_LAYER_LABEL = {"research": "Research", "clinical": "Clinical evidence", "regulation": "Regulatory",
                    "heor": "HEOR & HTA", "access": "Market access", "industry": "Industry & investment"}
 HEADER_COUNTS = "{e} developments ({n} items)"     # masthead; the same counts as the first Key point
 CAVEAT_LINE = "Automated, rule-based classification from titles and metadata \u2014 not an appraisal of evidence quality."
-EVENTS_NOTE = ("Events: reports of the same development are grouped and counted once. Rule-based classification "
-               "from titles and metadata; not an appraisal of evidence quality.")
-BODY_PANEL_NOTE = ("Events, with the number of items in small text where several reports describe one development. "
-                   "A body is attributed by rule from the source and the title. " + BODY_COUNTS_NOT_EXCLUSIVE)
+# 2026-12-20: said once per page, in "How to read the counts"; a figure links there ("How counts work")
+BODY_PANEL_NOTE = "Bodies: attributed by rule from the source and the title. " + BODY_COUNTS_NOT_EXCLUSIVE
+COUNTS_ID = "how-counts"
+COUNTS_LINK = f'<a class="cntlink" href="#{COUNTS_ID}">How counts work</a>'
 CITE_AS = "Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build {date}, taxonomy {version}."
 MAINTAINER = "Archita Sarmah, PhD"
-DATELINE = "Daily briefing \u00b7 {weekday} {date} \u00b7 updated {time} UTC"
+DATELINE = "Daily briefing \u00b7 {weekday} {date}"       # the time is in the header only
 BRIEFING_TITLE = "AI in healthcare today: evidence, regulation, HTA and coverage"
 # Page sections: (anchor, label, h2 title, guiding question, short label for the narrow jump row). The guiding
 # question is shown on the Briefing and Analysis only.
@@ -5829,7 +5853,7 @@ ANALYSIS_SECTIONS = (("overview", "Overview", "Developments by domain", "Where i
                      ("over-time", "Over time", "Trends over 30 builds", "What is shifting?", "Over time"))
 # Methods: one-open accordion, (id, title, description)
 METHODS_SECTIONS = (("sources", "Sources", "Coverage, collection frequency and data handling"),
-                    ("classification", "Classification", "Taxonomy, grouping and materiality"),
+                    ("classification", "Classification", "Taxonomy, grouping and item types"),
                     ("ranking", "Ranking", "Prioritisation rules"),
                     ("validation", "Validation", "Accuracy, quality checks and build health"),
                     ("limitations", "Limitations", "Coverage gaps, uncertainty and known biases"),
@@ -5864,7 +5888,7 @@ FEATURED_RULE_LINE = ("Featured, per domain. Regulatory and Market access: the h
                       "that domain is dated in the last 7 days, and only with a direct link to the article. A domain with "
                       "no item in its window has no slot, and with fewer than two slots filled the section is not shown. "
                       "Clinical evidence prefers a journal-indexed article with an identified study design, then one "
-                      "whose design is not identified, then a preprint, then a trial registration. An item the relevance "
+                      "whose design is not stated, then a preprint, then a trial registration. An item the relevance "
                       "check could read only by its title (no abstract or registry description available) is not featured. "
                       "The Regulatory slot takes only an item from a regulator, or one that reports a formal "
                       "regulatory decision or a proposed decision.")
@@ -5873,7 +5897,18 @@ A6_COLS = (("formal_regulatory_decision", "Regulatory decisions"), ("formal_hta_
            ("adoption_procurement", "Adoption / procurement"))
 A6_COVERAGE = {"formal_regulatory_decision": "authorisations", "formal_hta_recommendation": "hta",
                "coverage_or_payment_change": "payer"}
-A6_ZERO_NOTE = "A zero means none identified in monitored records, not none made."
+ZERO_MARK = "0\u2020"                  # a zero in a table; one footnote under the table explains it
+ZERO_FOOTNOTE = "\u2020 None identified in monitored records, not none made."
+
+
+def zero_footnote_html(table):
+    """The one footnote under a table that has a marked zero, else ''."""
+    return f'<p class="zfoot">{ZERO_FOOTNOTE}</p>' if ZERO_MARK in table else ""
+
+
+def table_count_html(e, n):
+    """A table cell's count: units_html, or the marked zero."""
+    return ZERO_MARK if not e and not n else units_html(e, n)
 
 
 def design_reconciliation(covered, total, record_covered=None):
@@ -5931,12 +5966,12 @@ def section_html(sid, label, title, body, question="", beside=""):
             + (f'<p class="sec-q">{html.escape(question)}</p>' if question else "") + body + '</section>')
 
 
-def info_toggle(label, lines, cls=""):
+def info_toggle(label, lines, cls="", tid=""):
     """A small expandable note ("ⓘ How to read the counts"): native details/summary, keyboard accessible; without
     JavaScript it works the same."""
     body = ('<ul>' + "".join(f"<li>{html.escape(x)}</li>" for x in lines) + '</ul>') if len(lines) > 1 else \
         f'<p>{html.escape(lines[0])}</p>'
-    return (f'<details class="howto{(" " + cls) if cls else ""}"><summary><span class="howto-i" aria-hidden="true">'
+    return (f'<details class="howto{(" " + cls) if cls else ""}"{f" id={chr(34)}{tid}{chr(34)}" if tid else ""}><summary><span class="howto-i" aria-hidden="true">'
             f'\u24d8</span> {html.escape(label)}</summary><div class="howto-b">{body}</div></details>')
 
 
@@ -5946,7 +5981,8 @@ def counts_lines(extra=()):
 
 
 def counts_toggle(extra=()):
-    return info_toggle("How to read the counts", [x if x.endswith(".") else x + "." for x in counts_lines(extra)])
+    return info_toggle("How to read the counts", [x if x.endswith(".") else x + "." for x in counts_lines(extra)],
+                       tid=COUNTS_ID)
 
 
 def dterm(word="developments"):
@@ -5973,8 +6009,8 @@ KEY_POINT_TEMPLATES = {
                      "{e} developments were detected in monitored sources{typical}."),
     "typical": " (typical: about {t})",
     "clinical": ("{c} was a clinical evidence development.", "{c} were clinical evidence developments."),
-    "clinical_design": ("{c} was a clinical evidence development; {d} of these had no study design identified in the title or metadata.",
-                        "{c} were clinical evidence developments; {d} of these had no study design identified in the title or metadata."),
+    "clinical_design": ("{c} was a clinical evidence development, with no study design stated in the title or summary.",
+                        "{c} were clinical evidence developments; {d} had no study design stated in the title or summary."),
     # 2026-12-16: one count line; a zero reads as a count detected in monitored sources, never as absence
     "formal": "Detected in monitored sources: {parts}.",
     "formal_none": "{names}: none identified in monitored records.",
@@ -5993,6 +6029,35 @@ def _and_list(xs):
     """'a', 'a and b', 'a, b and c'."""
     xs = list(xs)
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+SHARE_WORDS = ((1, 2, "half"), (1, 3, "a third"), (2, 3, "two-thirds"), (1, 4, "a quarter"), (3, 4, "three-quarters"))
+
+
+SHARE_MIN_N, SHARE_MIN_TOTAL, SHARE_WORD_MIN_TOTAL = 5, 10, 20
+
+
+def share_text(n, total):
+    """A share in a prose sentence (never in a chart, table or export), the exact figure always given: 'about a third
+    (26 of 79)'. A fraction word only within 3 percentage points of the true share and for a total of 20 or more
+    ('about 25% (5 of 19)'), else the nearest 5%; a total under 10 or a count under 5 as the exact count ('4 of 5',
+    '1 of 19'); 'none' and 'all' only when exactly true. Integer arithmetic, so no float edge."""
+    if total < SHARE_MIN_TOTAL:
+        return f"{n} of {total}"
+    if n == 0 or n == total:
+        return "all" if n else "none"
+    if n < SHARE_MIN_N:
+        return f"{n} of {total}"
+    exact = f"({n} of {total})"
+    # |n/total - p/q| <= 3/100, the nearest word first
+    near = sorted((abs(n * q - p * total) / (total * q), w) for p, q, w in SHARE_WORDS
+                  if total >= SHARE_WORD_MIN_TOTAL and 100 * abs(n * q - p * total) <= 3 * total * q)
+    if near:
+        return f"about {near[0][1]} {exact}"
+    pct = 5 * ((40 * n + total) // (2 * total))                     # the nearest 5%, halves up
+    if pct in (0, 100):                                             # not zero, not all: never "about 0%" or "about 100%"
+        return f"{'under 5%' if pct == 0 else 'over 95%'} {exact}"
+    return f"about {pct}% {exact}"
 
 
 def _pl(n, pair):
@@ -6029,7 +6094,7 @@ def key_points(items, o, history=None):
     c = (o.get("layer_events") or {}).get("clinical", o["layers"].get("clinical", 0))
     if c:
         d = dict(clinical_design_breakdown(items)).get(DESIGN_NOT_STATED, 0)
-        out.append(_pl(c, T["clinical_design"] if d else T["clinical"]).format(c=c, d=d))
+        out.append(_pl(c, T["clinical_design"] if d else T["clinical"]).format(c=c, d=share_text(d, c)))
     mc = o.get("materiality_events") or o.get("materiality") or {}      # developments, as the key-figure strip
     p, r, h = (mc.get("coverage_or_payment_change", 0), mc.get("formal_regulatory_decision", 0),
                mc.get("formal_hta_recommendation", 0))
@@ -6093,7 +6158,8 @@ def key_figures(items, o):
     return out
 
 
-# 2026-12-17: a key figure whose count is zero reads "<name>: none identified in monitored records"
+# a key figure whose count is zero reads "<name>: none identified, not none made"
+KEY_FIGURE_ZERO = "none identified, not none made"
 KEY_FIGURE_NAME = {"clinical": "Clinical evidence developments",
                    "coverage_or_payment_change": "Coverage or payment changes",
                    "formal_regulatory_decision": "Regulatory decisions",
@@ -6104,7 +6170,7 @@ def key_figures_html(items, o):
     def _cell(k, lbl, v, sm):
         if not v and k in KEY_FIGURE_NAME:
             return (f'<li class="kf-c" data-kf="{k}" data-v="0"><span class="kf-l">'
-                    f'{html.escape(KEY_FIGURE_NAME[k])}:</span> <span class="kf-z">{NONE_IDENTIFIED}</span></li>')
+                    f'{html.escape(KEY_FIGURE_NAME[k])}:</span> <span class="kf-z">{KEY_FIGURE_ZERO}</span></li>')
         return (f'<li class="kf-c" data-kf="{k}" data-v="{v}"><span class="kf-v">{v}</span> <span class="kf-l">'
                 + (dterm(lbl) if k == "developments" else html.escape(lbl)) + '</span>'
                 + (f'{VH_SEP}<span class="kf-s">{html.escape(sm)}</span>' if sm else "") + '</li>')
@@ -6263,8 +6329,9 @@ def a6_direct_note_html(cov_summary):
         return ""
     tot = coverage_jurisdiction_count(cov_summary)
     reg, hta, pay = (coverage_official_count(cov_summary, c) for c in ("authorisations", "hta", "payer"))
-    return (f'<p class="a6-direct">Formal decisions are monitored directly in {reg} of {jurisdictions_text(tot)} for '
-            f'regulatory decisions, {hta} for HTA and {pay} for payers; elsewhere through news searches.</p>')
+    return (f'<p class="a6-direct">Of {jurisdictions_text(tot)}, formal decisions are monitored directly in '
+            f'{share_text(reg, tot)} for regulatory decisions, {share_text(hta, tot)} for HTA and {share_text(pay, tot)} '
+            'for payers; elsewhere through news searches.</p>')
 
 
 # 2026-12-17: the build status is two statuses. "Publication checks: passed" (a published build passed every check that
@@ -6288,8 +6355,16 @@ def source_retrieval_status(health):
 
 
 def build_status_line(health):
-    """The build's two statuses, as every page states them (2026-12-17)."""
+    """The build's two statuses, as Build details (every page's footer) states them."""
     return f"{PUBLICATION_CHECKS} \u00b7 {source_retrieval_status(health)}"
+
+
+def last_update_status(health):
+    """The status line (footer, Analysis), without a time (the header has the one timestamp): 'Last update: all sources
+    retrieved' or 'Last update: partial (1 source failed)'. The two detailed statuses are in Build details."""
+    n = build_status_counts(health)["failed"]
+    return ("Last update: all sources retrieved" if not n else
+            f"Last update: partial ({n} source{'' if n == 1 else 's'} failed)")
 
 
 def failed_retrieval_text(n):
@@ -6297,30 +6372,16 @@ def failed_retrieval_text(n):
     return f"{n} source failed retrieval" if n == 1 else f"{n} sources failed retrieval"
 
 
-_SMALL_ITEMS_RE = re.compile(r'(?:<small>' + re.escape('<span class="vh"> \u00b7 </span>')
-                             + r'|<span class="[a-z]+"> \u00b7 )\d+ items?</')
-# the phrases that explain the small item counts; a figure without small item counts does not carry them (2026-12-19)
-_SMALL_ITEMS_PHRASES = (" (items in small text where they differ)", ", with items in small text where they differ")
-
-
-def _drop_small_items_phrase(text, body):
-    """`text` without the small-item-count phrase when `body` shows no small item count."""
-    if not text or _SMALL_ITEMS_RE.search(body or ""):
-        return text
-    for ph in _SMALL_ITEMS_PHRASES:
-        text = text.replace(ph, "")
-    return text
-
-
-def figure_html(title, body, note="", sub="", fid="", num=None):
-    """A numbered figure: 'Figure n. Title', an optional subtitle, the body, and a 'Data note.' line. The note and the
+def figure_html(title, body, note="", sub="", fid="", num=None, counts=False):
+    """A numbered figure: 'Figure n. Title', an optional subtitle, the body, and a 'Data note.' line with what is
+    specific to the figure (none when nothing is). counts=True adds the "How counts work" link. The note and the
     subtitle mention small item counts only when the body shows one."""
     n = FIG_NUM if num is None else str(num)
-    note, sub = _drop_small_items_phrase(note, body), _drop_small_items_phrase(sub, body)
     return (f'<figure class="fig"{f" id={chr(34)}{fid}{chr(34)}" if fid else ""}>'
             f'<figcaption class="fig-t"><span class="fig-n">Figure {n}.</span> {title}</figcaption>'
             + (f'<div class="fig-s">{sub}</div>' if sub else "") + body
-            + (f'<p class="fig-note"><b>Data note.</b> {note}</p>' if note else "") + '</figure>')
+            + (f'<p class="fig-note"><b>Data note.</b> {note}{" " + COUNTS_LINK if counts else ""}</p>' if note else
+               f'<p class="fig-note">{COUNTS_LINK}</p>' if counts else "") + '</figure>')
 
 
 FIG_PREFIX = {"overview": "B", "feed": "E", "analysis": "A", "sources": "M", "about": "C"}
@@ -6418,11 +6479,11 @@ def entry_html(e, lead=False, why=None, flag="Featured"):
     if why:
         _lbl = "Why featured" if lead else "Why it matters"
         why_html = f'<p class="art-why"><b>{_lbl}:</b> {html.escape(WHY_TEXT.get(why, why))}</p>'
-    return (f'<article class="art{" lead" if lead else ""}"><div class="art-k">{badge_html(i)}'
+    return (f'<article class="art{" lead" if lead else ""}"><div class="art-k">{badge_html(i)}{secondary_tag_html(i)}'
             + (f'{VH_SEP}<span class="art-flag">{html.escape(flag)}</span>' if lead else "") + '</div>'
             f'<h3 class="art-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
             f'<div class="art-m">{_DOT.join(meta)}{_via_gnews_html(i) if not e["group"] else ""}{also_t}{src_link}</div>'
-            f'<p class="art-w">{html.escape(what_this_is(i))}</p>{why_html}</article>')
+            + (f'<p class="art-w">{html.escape(what_this_is(i))}</p>' if what_this_is(i) else "") + f'{why_html}</article>')
 
 
 def _compact_parts(e):
@@ -6451,7 +6512,7 @@ def featured_card_html(e, label):
            if e["group"] else "")
     return (f'<article class="fc"><p class="fc-k"><span class="art-flag">{html.escape(label)}</span></p>'
             f'<h3 class="fc-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
-            f'<div class="fc-m">{badge_html(i)}{VH_SEP}<span class="fc-s">{_DOT.join(meta)}'
+            f'<div class="fc-m">{briefing_tag_html(i)}{VH_SEP}<span class="fc-s">{_DOT.join(meta)}'
             f'{_via_gnews_html(i, quiet=True) if not e["group"] else ""}{also_t}{src}</span></div></article>')
 
 
@@ -6460,7 +6521,7 @@ def latest_row_html(e):
     i = e["lead"]
     href, term, meta = _compact_parts(e)
     return (f'<article class="lr"><h3 class="lr-t"><a href="{href}"{term}>{html.escape(e["title"])}</a></h3>'
-            f'<div class="lr-m">{badge_html(i)}{VH_SEP}<span class="lr-s">{_DOT.join(meta)}'
+            f'<div class="lr-m">{briefing_tag_html(i)}{VH_SEP}<span class="lr-s">{_DOT.join(meta)}'
             f'{_via_gnews_html(i, quiet=True) if not e["group"] else ""}</span></div></article>')
 
 
@@ -6544,7 +6605,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     _da = o.get("decision_activity") or {}
     def _act(k):            # developments, with the item count as small secondary text where it differs
         n, e = o["layers"].get(k, 0), (o.get("layer_events") or {}).get(k, o["layers"].get(k, 0))
-        return units_html(e, n)
+        return table_count_html(e, n)
 
     _de = o.get("decision_events") or {}
 
@@ -6581,7 +6642,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                   'regulatory actions today. A quiet day.</div></details>')
 
     # --- shared bar-panel builder ---
-    def bar_panel(title, sub, rows, empty, color="", items_of=None, dec=False, note=""):
+    def bar_panel(title, sub, rows, empty, color="", items_of=None, dec=False, note="", counts=False):
         # 2026-12-16: a numbered figure; events with "N items" as small secondary text (no wrapping)
         if rows:
             head = title + (f" (top 6 of {len(rows)})" if len(rows) > 6 else "")
@@ -6593,8 +6654,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                 f'<div class="trow"><div class="tn">{gloss(lbl)}</div>'
                 f'<div class="tb"><div class="tf{" dec" if dec else ""}" style="width:{n/peak*100:.0f}%"></div></div>'
                 f'<div class="tp">{_val(lbl, n)}</div></div>' for lbl, n in rows[:6])
-            return f'<div class="panel">{figure_html(head, bars, note=note, sub=sub)}</div>'
-        return f'<div class="panel">{figure_html(title, f"<p class=psub>{empty}</p>", note=note, sub=sub)}</div>'
+            return f'<div class="panel">{figure_html(head, bars, note=note, sub=sub, counts=counts)}</div>'
+        return f'<div class="panel">{figure_html(title, f"<p class=psub>{empty}</p>", note=note, sub=sub, counts=counts)}</div>'
 
     bodies = o.get("bodies", {})
     body_ev = o.get("body_events") or bodies          # 2.73: panels count events (items in brackets)
@@ -6622,24 +6683,20 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                      f'{geo_rows(_by_events(o.get("macro", []), o.get("macro_events")), dict(o.get("macro", [])))}'
                      f'<div class="subh">{_clabel}</div>'
                      f'{geo_rows(_by_events(o.get("countries", []), o.get("country_events")), dict(o.get("countries", [])))}',
-        note="Developments detected in monitored sources (items in small text where they differ), not the level "
-             "of AI development or adoption.") + '</div>')
+        sub="detected activity, not the level of AI development or adoption") + '</div>')
     regulators_panel = bar_panel("Regulators", "", _ev_rows("regulator"), "Regulator events: " + NONE_IDENTIFIED + ".",
                                  items_of=dict(bodies.get("regulator", [])),
-                                 note=BODY_PANEL_NOTE + " " + regulatory_role_html(items))
+                                 note=regulatory_role_html(items), counts=True)
     hta_panel = bar_panel("HTA bodies", "", _ev_rows("hta"), "HTA body events: " + NONE_IDENTIFIED + ".",
-                          items_of=dict(bodies.get("hta", [])), note=BODY_PANEL_NOTE)
+                          items_of=dict(bodies.get("hta", [])), counts=True)
     payers_panel = bar_panel("Payers &amp; health systems", "", _ev_rows("payer"),
                              "Payer and health-system events: " + NONE_IDENTIFIED + ".",
-                             items_of=dict(bodies.get("payer", [])), note=BODY_PANEL_NOTE)
+                             items_of=dict(bodies.get("payer", [])), counts=True)
     clinfocus = bar_panel("Clinical areas", "", _by_events(o.get("focus", []), o.get("focus_events")),
                           "Clinical areas: " + NONE_IDENTIFIED + ".", items_of=dict(o.get("focus", [])),
-                          note="Developments by specialty matched in titles and metadata (items in small text where "
-                               "they differ); one can match more than one.")
+                          note="One development can match more than one area.")
     pathway = bar_panel("Coverage &amp; payment pathways", "", _by_events(o.get("pathways", []), o.get("pathway_events")),
-                        "Coverage and payment pathways: " + NONE_IDENTIFIED + ".", items_of=dict(o.get("pathways", [])),
-                        note="Developments by coverage or payment pathway matched in titles and metadata (items in "
-                             "small text where they differ).")
+                        "Coverage and payment pathways: " + NONE_IDENTIFIED + ".", items_of=dict(o.get("pathways", [])))
 
     # compact coverage summary (full detail lives on the Coverage tab)
     cov_mini = coverage_mini_html(cov_pub)
@@ -6753,7 +6810,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     browse = (f'<p class="browse"><a href="evidence.html">All {_e_all} development{"" if _e_all == 1 else "s"} in Evidence \u2192</a>'
               ' \u00b7 <a href="methods.html#ranking">How ranking works</a></p>')
     home = ('<div class="bpg"><div class="ptop">'
-            f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long, time=f"{_now:%H:%M}"))}</p>'
+            f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long))}</p>'
             f'{counts_toggle()}</div>'
             f'<h1 class="btitle">{html.escape(BRIEFING_TITLE)}</h1>'
             + _bsec("b-glance", kf_html + domain_stack_html(o) + kp_html)
@@ -6775,12 +6832,10 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     a1 = figure_html("Developments by domain",
                      domain_bars_html(o, show_items=True,
                                       extra={k: VH_SEP.join(x for x in (pdelta(k), _rarity(k)) if x) for k in LAYERS}),
-                     sub=dterm() + ", with items in small text where they differ"
-                         + ("" if _cmp_note else "; \u25b2\u25bc vs the average of the previous 7 builds"),
-                     note="Events: reports of the same development are grouped and counted once. "
-                          + (html.escape(_cmp_note) if _cmp_note else
-                             "\u25b2\u25bc: change vs the average of the previous 7 builds made under the same counting rules.")
-                          + " " + html.escape(HEOR_PLACEMENT_NOTE))
+                     sub=dterm() + ("" if _cmp_note else "; \u25b2\u25bc vs the average of the previous 7 builds made under "
+                                                         "the same counting rules"),
+                     note=(html.escape(_cmp_note) + " " if _cmp_note else "") + html.escape(HEOR_PLACEMENT_NOTE),
+                     counts=True)
     # A2 study design (+ the economic-endpoint line and the reconciliation with A1)
     _dsg = clinical_design_breakdown(items)
     _dsum = sum(n for _l, n in _dsg)
@@ -6799,23 +6854,22 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
                 f'<div class="dsg">{_leg}</div>')
     if _dsg:
         _dni = design_not_identified_by_status(items)
-        _dbody = ('<div class="subh">Study design (where identified)</div>' + _stack(_dsg, "study design")
+        _dbody = ('<div class="subh">Study design (where stated)</div>' + _stack(_dsg, "study design")
                   + (f'<p class="dni" data-total="{sum(n for _r, n in _dni)}" '
                      + " ".join(f'data-{r.replace(" ", "-")}="{n}"' for r, n in _dni) + '>'
                      + html.escape(_cap1(design_not_identified_text(items, _clin))) + '</p>' if _dni else "")
                   + '<div class="subh">Record status</div>' + _stack(_rsg, "record status"))
     else:
         _dbody = '<p class="psub">Clinical evidence developments: ' + NONE_IDENTIFIED + '.</p>'
-    _econ = ((f'<p class="econ"><b>Economic-endpoint trials:</b> {len(o["econ"])} of {len(o["trials"])} '
-              'registered AI trials in this build.' if o["econ"] else
+    _econ = ((f'<p class="econ"><b>Economic-endpoint trials:</b> {share_text(len(o["econ"]), len(o["trials"]))} '
+              'among registered AI trials in this build.' if o["econ"] else
               f'<p class="econ"><b>Economic-endpoint trials:</b> {NONE_IDENTIFIED} ({len(o["trials"])} registered AI '
               'trials in this build).') + ' A registered endpoint is not a published economic evaluation.</p>')
     a2 = ('<div class="panel">' + figure_html(
         "Clinical evidence by study design and record status", _dbody + _econ,
         sub=f"{_dsum} clinical evidence events",
-        note=html.escape(DESIGN_CAPTION_SHORT) + (f' {html.escape(DESIGN_NOT_STATED_NOTE)}'
-                                                if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else "")
-        + f' {html.escape(RECORD_STATUS_NOTE)}'
+        note=(f'{html.escape(DESIGN_NOT_STATED_DEF)} ' if any(l == DESIGN_NOT_STATED for l, _n in _dsg) else "")
+        + f'{html.escape(RECORD_STATUS_NOTE)}'
         + f' <span class="recon" data-covered="{_dsum}" data-total="{_clin}">'
           f'{html.escape(design_reconciliation(_dsum, _clin, _rsum if _dsg else None))}</span>'
         + (f' <span class="rrecon" data-covered="{_rsum}" data-total="{_clin}">'
@@ -6829,7 +6883,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     def _a6cell(k, mk):
         n = _da[k][1].get(mk, 0)
         v = (_de.get(k) or {}).get(mk, n) if _de else n
-        return f'<td class="fd">{units_html(v, n)}</td>' if (mk in FORMAL_DECISIONS and v) else f"<td>{units_html(v, n)}</td>"
+        return (f'<td class="fd">{units_html(v, n)}</td>' if (mk in FORMAL_DECISIONS and v)
+                else f"<td>{table_count_html(v, n)}</td>")
     _cov_row = ""
     if cov_summary:
         _cov_row = ('<tr class="covrow"><th scope="row">Source coverage (official feed or database, of '
@@ -6850,18 +6905,15 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         k = k if k in PAYMENT_ETYPES else "Coverage or payment (unspecified)"
         _cpk.setdefault(k, set()).add(i.get("cluster_id") or ("ev-" + str(i.get("id", ""))))
     _kinds = [(k, len(_cpk.get(k, ()))) for k in PAYMENT_ETYPES]
-    _kz = [k for k, n in _kinds if not n]
     a6_table += ('<p class="a6-split"><b>Coverage or payment, by kind:</b> '
-                 + _DOT.join(f'{html.escape(k)}: {n}' for k, n in _kinds if n)
-                 + (". " if _kz and len(_kz) < len(_kinds) else "")
-                 + (f'{_cap1(NONE_IDENTIFIED)}: {html.escape(", ".join(_kz))}.' if _kz else "") + '</p>')
+                 + _DOT.join(f'{html.escape(k)}: {n or ZERO_MARK}' for k, n in _kinds) + '</p>')
+    a6_table += zero_footnote_html(a6_table)
     _cp_docs = doc_development_note(_cp)
     a6 = figure_html("Activity, formal decisions and source coverage", a6_table,
                      sub="Activity: developments by domain \u00b7 Formal decisions: regulatory decisions, HTA "
                          "recommendations and coverage or payment changes detected \u00b7 Source coverage: "
                          "jurisdictions or groups monitored by an official feed or database",
-                     note=A6_ZERO_NOTE + " Developments, with items in small text where they differ. Non-zero "
-                          "formal-decision counts are highlighted."
+                     note="Non-zero formal-decision counts are highlighted."
                           + (f" Coverage or payment: {_cp_docs}; each provision of an official instrument is a "
                              "development." if _cp_docs else ""))
     # A7 payers, health systems and pathways; A8 regions and top countries
@@ -6885,8 +6937,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         "Payers, health systems and pathways",
         _subh("Payers and health systems", _pay) + _rows(_pay, dict(bodies.get("payer", [])))
         + _subh("Coverage and payment pathways", _pw) + _rows(_pw, dict(o.get("pathways", []))),
-        note=BODY_PANEL_NOTE + " Pathways are matched in titles and metadata."
-        + (f" Payers: {_pay_docs}; each provision of an official instrument is a development." if _pay_docs else ""))
+        note=(f"Payers: {_pay_docs}; each provision of an official instrument is a development." if _pay_docs else ""),
+        counts=True)
         + '</div>')
     _mac = _by_events(o.get("macro", []), o.get("macro_events"))
     _cty = _by_events(o.get("countries", []), o.get("country_events"))
@@ -6900,12 +6952,11 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
         "Regions and top countries",
         _subh("By region", _mac) + _rows(_mac, _mac_items) + _ns
         + _subh("By country", _cty) + _rows(_cty, dict(o.get("countries", []))),
-        sub="detected activity, not adoption",
-        note="Developments detected in monitored sources (items in small text where they differ), not the level "
-             "of AI development or adoption. Not specified: no country or region in the item's own content; "
+        sub="detected activity, not the level of AI development or adoption",
+        note="Not specified: no country or region in the item's own content; "
              "it is never inferred from the publisher's location.") + '</div>')
     a9 = a9_html(history, o, built_at)
-    _status = (f'<p class="bline">{html.escape(build_status_line(health))} \u2014 '
+    _status = (f'<p class="bline">{html.escape(last_update_status(health))} \u2014 '
                '<a href="methods.html#validation">see Methods</a></p>') if health else ""
     analysis = (
         _asec("overview", f'<p class="seccap">{W3_JOURNEY} {W3_NOTE} Where activity concentrates in the current '
@@ -6977,11 +7028,11 @@ def _a9_table(rows, key, unit):
     for r in rows:
         vals = [int((r.get(key) or {}).get(k, 0)) for k in LAYERS]
         body += (f'<tr><th scope="row">{html.escape(str(r.get("date", "")))}</th>'
-                 + "".join(f"<td>{v}</td>" for v in vals) + f"<td>{sum(vals)}</td>"
+                 + "".join(f"<td>{v or ZERO_MARK}</td>" for v in vals) + f"<td>{sum(vals) or ZERO_MARK}</td>"
                  + (f"<td>{sum(int(v) for v in (r.get('layers') or {}).values())}</td>" if dev else "") + "</tr>")
     return (f'<details class="a9d"><summary>Data table: {unit} per build, last {len(rows)} builds</summary>'
             f'<div class="dtabw"><table class="dtab dtab-fit a9t"><caption>{unit.capitalize()} per build by domain'
-            f'</caption><thead>{head}</thead><tbody>{body}</tbody></table></div></details>')
+            f'</caption><thead>{head}</thead><tbody>{body}</tbody></table></div>{zero_footnote_html(body)}</details>')
 
 
 def _rule_changes(rows):
@@ -7049,7 +7100,7 @@ def a9_html(history, o=None, built_at=None):
                            f"{A9_BUILDS} builds",
                        note=(f"Counting rules changed within this window ({_and_list(_chg)}): bars before and after a change "
                              "are not directly comparable. " if (_chg := _rule_changes(hist[-A9_BUILDS:])) else "") +
-                            f'Terms are ranked only with {TREND_FLOOR}. Mentions: term matches in titles and metadata. '
+                            f'Terms are ranked only with {TREND_FLOOR}. '
                             + unit_note)
 
 
@@ -7150,7 +7201,7 @@ def trends_html(items, history):
                     + figure_html("Trending topics", f'<ul class="tlist">{rows}</ul>{_low_counts_html(low)}',
                                   sub="mentions in this build vs the 28-day baseline per build",
                                   note=f'Terms with the largest increase vs their 28-day baseline, ranked only with '
-                                       f'{TREND_FLOOR}. Mentions: term matches in titles and metadata.'))
+                                       f'{TREND_FLOOR}.'))
     elif len(prior) >= 3:
         trending = ('<div class="sec" id="an-trends">Trending topics</div>'
                     '<div class="seccap">No term meets the ranking floor in this build '
@@ -7292,6 +7343,9 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .kf-c{padding:12px 12px 12px 0;border-right:1px solid var(--line);margin-right:12px}
 .kf-c:last-child{border-right:0;margin-right:0}
 .kf-v{display:block;font:600 30px/1.1 var(--serif);color:var(--ink);font-variant-numeric:lining-nums tabular-nums}
+.sectag{display:inline-block;font:500 12px/1.4 var(--sans);color:var(--mute);border:1px solid var(--line-2);padding:0 5px;white-space:nowrap}
+.zfoot{font-size:13px;line-height:1.5;color:var(--mute);margin:6px 0 0}
+.cntlink{white-space:nowrap}
 .kf-z{display:block;margin-top:4px;font:500 14px/1.35 var(--sans);color:var(--ink-2)}
 .kf-l{display:block;font-size:13.5px;line-height:1.35;color:var(--ink-2);margin-top:4px}
 .kf-s{display:block;font-size:12.5px;color:var(--mute)}
@@ -7725,19 +7779,21 @@ p.lead{font:400 22px/1.45 var(--serif);color:var(--ink);max-width:820px;margin:0
 # 2026-12-14: the notice is not in the static HTML at all (a text-only reader of a fresh page sees no warning); the
 # script creates and inserts it only when the build is actually stale. Its wording is assembled from STALE_H so the
 # page source never carries the warning sentence either.
-FRESHNESS_FN = ("const STALE_H=36;"
+FRESHNESS_FN = ("const STALE_H=36,DAY_H=26;"
                 "function freshness(builtIso,nowMs){const b=Date.parse(builtIso);if(isNaN(b))return null;"
                 "const ms=Math.max(0,nowMs-b);const h=Math.floor(ms/3600000);"
-                "return {hours:h,stale:ms>STALE_H*3600000,label:h<1?'less than 1 h ago':h+' h ago'};}"
-                "function staleNotice(f,shown){if(!f||!f.stale)return null;"
+                "return {hours:h,stale:ms>STALE_H*3600000,label:h<1?'less than 1 h ago':h+' h ago',"
+                "day:ms>DAY_H*3600000};}"
+                "function agoText(f){return '('+f.label+')'+(f.day?' (over a day old)':'');}"
+                "function staleNotice(f){if(!f||!f.stale)return null;"
                 "return {head:'This page is older than '+STALE_H+' hours',"
-                "rest:' (last updated '+shown+', '+f.hours+' h ago). The daily build may be delayed or failing, "
+                "rest:'. The daily build may be delayed or failing, "
                 "so recent items may be missing.'};}")
 FRESHNESS_JS = FRESHNESS_FN + (
     "(function(){const el=document.getElementById('fresh');if(!el)return;"
     "const f=freshness(el.dataset.built,Date.now());if(!f)return;"
-    "const a=document.getElementById('fresh-ago');if(a)a.textContent='('+f.label+')';"
-    "const t=staleNotice(f,el.dataset.shown||'');if(!t)return;"
+    "const a=document.getElementById('fresh-ago');if(a)a.textContent=agoText(f);"
+    "const t=staleNotice(f);if(!t)return;"
     "const s=document.createElement('div');s.id='stale';s.className='stalenote';s.setAttribute('role','status');"
     "const b=document.createElement('b');b.textContent=t.head;s.appendChild(b);"
     "s.appendChild(document.createTextNode(t.rest));el.insertAdjacentElement('afterend',s);})();")
@@ -7779,6 +7835,10 @@ COMMON_JS = r"""
         const pn=go(a.getAttribute('href').slice(1),true);pn.scrollIntoView();pn.focus({preventScroll:true});});
     }
   }
+  // a figure's counts link: opens the page's counts explanation (without JavaScript the link goes to it)
+  document.addEventListener('click',e=>{const a=e.target.closest('a.cntlink');if(!a)return;
+    const d=document.getElementById(a.getAttribute('href').slice(1));if(!d)return;e.preventDefault();d.open=true;
+    d.scrollIntoView({block:'center'});d.querySelector('summary').focus({preventScroll:true});});
   // Methods: a one-open accordion; all sections are open without JavaScript; the hash opens and scrolls to one
   const acc=[...document.querySelectorAll('details.acc')];
   if(acc.length){
@@ -7806,7 +7866,7 @@ let sort='importance';
 const SEL={region:'#fregion',stype:'#fstype',mat:'#fmat',matl:'#fmateriality',hsub:'#fsub',dwin:'#fdate',
            strength:'#fstrength',relevance:'#frel',modality:'#fmod'};
 const FNAME={layer:'Domain',topic:'Topic',q:'Search',region:'Region',stype:'Source type',mat:'Design',
-             matl:'Materiality',hsub:'HEOR & HTA subtype',dwin:'Date',tier:'Cadence',strength:'Evidence',relevance:'Relevance',
+             matl:'Item type',hsub:'HEOR & HTA subtype',dwin:'Date',tier:'Cadence',strength:'Evidence',relevance:'Relevance',
              modality:'Modality',hideRead:'Read items'};
 function withinDays(d,n){ if(!d) return false; const t=Date.parse(d); if(isNaN(t)) return false; return (Date.now()-t) <= (n+1)*864e5; }
 const FKEY='aiheor_follow_v1';
@@ -7909,10 +7969,10 @@ function render(){
     <article class="card crow ${read.has(i.id)?'read':''}">
       <div class="c-l"><div class="c-d">${i.date||'date unknown'}</div>
       <div class="c-s">${esc(i.publisher||i.source)}${i.country?` · ${esc(i.country)}`:''}${(i.gnews&&!i.resolved_url)?' <span class="viagn">link via Google News</span>':''}</div>
-      <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}</div></div>
+      <div class="art-k">${(()=>{const b=BADGE_OF[i.materiality||'other']||'other';return `<span class="bdg bdg-${b}" title="${esc(MATL[i.materiality]||'Other')} (rule-based)">${esc(BADGE[b])}</span>`;})()}${i.sec?'<span class="vh"> · </span><span class="sectag">secondary report</span>':''}</div></div>
       <div class="c-r">
       <h3 class="art-t"><a href="${esc(safeUrl(hrefOf(i)))}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
-      <div class="what">${esc(whatOf(i))}</div>
+      ${whatOf(i)?`<div class="what">${esc(whatOf(i))}</div>`:''}
       ${i.pdoc?`<div class="pdoc">${esc(i.pdoc)}</div>`:''}
       <div class="meta"><span class="tag ${i.tier}" title="How often the source is checked: ${esc(LABEL[i.tier]||'')}">${LABEL[i.tier]}</span>
         ${i.etype?`<span class="ev ${EVC[i.strength]||''}" title="${esc(i.strength||'')}">${esc(i.etype)}</span>`:''}
@@ -8141,7 +8201,9 @@ def _rss_xml(title, desc, subset):
         pub = f"<pubDate>{format_datetime(datetime(d.year, d.month, d.day, tzinfo=timezone.utc))}</pubDate>" if d else ""
         link = safe_url(e["url"])
         lead = e.get("lead") or {}
-        dsc = html.escape(BADGE_LABEL[badge_of(lead)] + ": " + what_this_is(lead) + sep
+        _what = what_this_is(lead)
+        dsc = html.escape(BADGE_LABEL[badge_of(lead)] + (": " + _what if _what else "")
+                          + (sep + SECONDARY_TAG if is_secondary(lead) else "") + sep
                           + e["publisher"] + sep + (e.get("date") or "date unknown")
                           + (sep + also_reported_text(e.get("also")) if e.get("also") else ""))
         title_html = html.escape(e["title"])
@@ -9088,7 +9150,7 @@ def footer_reliability(health=None):
              else "classification accuracy: not yet measured",
              f"decision identification: {materiality_ci_text() or 'not yet measured'}", "coverage: exploratory"]
     if health:
-        parts.append(build_status_line(health))
+        parts.append(last_update_status(health))
     return parts
 
 
@@ -9266,7 +9328,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         sh = {"daily_updated": _n, "daily_expected": _n, "weekly_monthly_search": 0, "weekly_monthly_search_updated": 0,
               "failed": len((health or {}).get("failed", {failed_source_name(d) for d in dead})),
               "fallback": len((health or {}).get("fallback", []))}
-    status_short = f"Built {built} · {sh['daily_updated']} of {sh['daily_expected']} {DAILY_HAD_NEW}"
+    status_short = (f"{build_status_line(health)} · " if health else "") + f"{sh['daily_updated']} of {sh['daily_expected']} {DAILY_HAD_NEW}"
     # 2026-12-09: counts only; source names stay in the private build history
     failure_line = failure_breakdown_line((health or {}).get("failed_kinds"), sh["failed"])
     status_full = (f"{status_short} · {failed_retrieval_text(sh['failed'])} · {sh['fallback']} served from fallback · "
@@ -9355,7 +9417,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     modality_opts = ('<option value="all">All modalities</option>'
                      + "".join(f'<option value="{html.escape(s)}">{html.escape(s)}</option>' for s in _mods))
     _matl = [v for v in MATERIALITY_VALUES if any(i.get("materiality") == v for i in items)]
-    materiality_opts = ('<option value="all">All materiality</option>'
+    materiality_opts = ('<option value="all">All item types</option>'
                         + "".join(f'<option value="{v}">{MATERIALITY_LABEL[v]}</option>' for v in _matl))
     subtype_opts = ('<option value="all">All subtypes</option>'
                     + "".join(f'<option value="{html.escape(v)}">{html.escape(v)}</option>' for v in HEOR_SUBTYPES
@@ -9371,7 +9433,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     # trace) so nothing internal ships to the client
     # 2026-12-09: only the fields the page script reads ship (CLIENT_FIELDS); `source` is the publisher name
     _client_items = [{**{k: i[k] for k in CLIENT_FIELDS if k in i}, "source": publisher_name(i),
-                      "publisher": publisher_name(i)} for i in items]
+                      "publisher": publisher_name(i), **({"sec": 1} if is_secondary(i) else {})}   # sec: "secondary report"
+                     for i in items]
     items_json = (json.dumps(_client_items).replace("<", "\\u003c").replace(">", "\\u003e")
                   .replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
     topic_labels_json = json.dumps({t["slug"]: t["label"] for t in TOPICS})
@@ -9419,7 +9482,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
       <label class="sortl">Region <select id="fregion" class="sortsel">{region_opts}</select></label>
       <label class="sortl">Source type <select id="fstype" class="sortsel">{stype_opts}</select></label>
       <label class="sortl">Design <select id="fmat" class="sortsel">{maturity_opts}</select></label>
-      <label class="sortl">Materiality <select id="fmateriality" class="sortsel">{materiality_opts}</select></label>
+      <label class="sortl">Item type <select id="fmateriality" class="sortsel">{materiality_opts}</select></label>
       <label class="sortl">Date <select id="fdate" class="sortsel">{date_opts}</select></label></div>
   <details class="moref"><summary>More filters</summary><div class="fbar"><span class="tierg" role="group" aria-label="How often the source is checked"><span class="tierl">Source checked:</span> {tier_btns}</span>
       <label class="sortl">Evidence <select id="fstrength" class="sortsel">{strength_opts}</select></label>
@@ -9442,11 +9505,11 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                      + '<p class="dl-line">Download this build \u2014 <a href="data/feed-latest.csv" download>CSV</a> \u00b7 '
                        '<a href="data/feed-latest.json" download>JSON</a> \u00b7 <a href="feed.xml">RSS</a></p></div>')
     analysis_body = (f'<div class="pg"><div class="ptop"><h1 class="ptitle">Analysis</h1>'
-                     f'{counts_toggle([ANALYSIS_SCOPE_NOTE])}</div><div class="withtoc">{analysis_toc}'
+                     f'{counts_toggle([BODY_PANEL_NOTE, ANALYSIS_SCOPE_NOTE])}</div><div class="withtoc">{analysis_toc}'
                      f'<div class="tocmain">{first_build_note}{analysis_page}</div></div></div>')
     _steps = (("Collect", "Curated primary sources \u2014 regulators, HTA bodies, journals and trial registries \u2014 supplemented by selected industry publications where primary feeds are unavailable. Chosen for relevance, not volume; general feeds are filtered to AI and digital-health items by keyword rules. The rules are public; the source list and search queries are kept private."),
               ("Group", "Merge exact duplicates by link, then collapse near-duplicate stories about the same event into one; reports of one development are grouped and counted once."),
-              ("Classify", "Assign an evidence stage, what each item reports (materiality) and its facets by rule; the classification rules are public."),
+              ("Classify", "Assign an evidence stage, what each item reports (its item type) and its facets by rule; the classification rules are public."),
               ("Rank", "Prioritise by explicit signals \u2014 authorisations, economic-endpoint trials, major-regulator actions, recency."),
               ("Validate", "Every build must pass the publication checks before it is published; a build that fails is withheld and the previous published build stays live. Rebuilt automatically every morning as a static site."))
     _m_sources = ('<h3 class="m-h">How it works</h3><ol class="steps5">'
@@ -9469,9 +9532,9 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                          '<ul class="principles">' + "".join(f'<li><b>{html.escape(FIG_LAYER_LABEL[k])}.</b> {html.escape(LAYER_NAV[k][1])}</li>' for k in LAYERS) + '</ul></details>'
                          f'<h3 class="m-h" id="scope">Scope</h3><p class="abt">{html.escape(SCOPE_NOTE)}</p>'
                          f'<h3 class="m-h" id="text-read">Which text each rule reads</h3><p class="abt">{html.escape(RULE_TEXT_NOTE)}</p>'
-                         '<h3 class="m-h">Materiality</h3>'
-                         '<p class="abt"><b>Materiality: what an item reports.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>'
-                         f'<h3 class="m-h">Study design not identified</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>'
+                         '<h3 class="m-h">Item type</h3>'
+                         '<p class="abt"><b>Item type: what an item reports</b> (export column materiality)<b>.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>'
+                         f'<h3 class="m-h">Study design not stated</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>'
                          + study_design_methods_html() + heor_subtype_methods_html())
     _m_ranking = (f'<p class="abt">{html.escape(RANKING_SUMMARY)}</p>'
                   f'<p class="abt" id="featured-rule"><b>Featured items.</b> {html.escape(FEATURED_RULE_LINE)}</p>'
@@ -9586,7 +9649,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                f"const BADGE={json.dumps(BADGE_LABEL)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
                f"const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};"
                "const whatOf=i=>{const m=i.materiality||'other';return (m==='other'&&OFFICIAL_ST.includes(i.stype))"
-               "?WHAT.other_official:(WHAT[m]||WHAT.other);};")
+               "?WHAT.other_official:(m in WHAT?WHAT[m]:WHAT.other);};")
     for tab, fn, lbl in SITE_PAGES:
         title = _title if tab == "overview" else page_title(lbl)
         url = _base + ("" if tab == "overview" else fn)
