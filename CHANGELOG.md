@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-20 (front-page selection; no taxonomy change)
+
+- Featured: in the Regulatory and Market access slots an item from an official channel (a regulator, HTA body or payer) has
+  one 30-day window; other items keep the last 72 hours, then 7 days, then a secondary report with a direct link. The
+  Clinical evidence slot prefers a journal-indexed article with an identified study design over one without, then a
+  preprint, then a registration. An item whose relevance was not checked because only its title was available
+  (`relevance_basis`: title only — not gated) is not featured. With fewer than two slots filled the section is not shown.
+- Latest (Briefing): newest first by date, items dated in the last 7 days only, the score breaking ties within a day; still
+  one entry per source document and at most two from one source. Evidence keeps its importance order.
+- Trends: the ▲▼ changes, "highest in N builds", term baselines and the "typical" figure compare only builds counted under
+  the same counting rules. After a change the page says that the comparison restarts, until seven comparable earlier
+  builds exist; the 30-build chart names the dates of changes inside its window.
+- Recent FDA AI-enabled device authorisations: read from the FDA's own list of AI-enabled devices, with the date the list
+  was last updated. The earlier search looked for AI terms in device names and missed nearly all listed devices.
+
 ## 2026-12-20 (taxonomy 2.81: event listings, relevance gate in Clinical evidence and HEOR & HTA)
 
 - Event and webinar listings (virtual events, webinars, conference and summit announcements, "register now", "join us")

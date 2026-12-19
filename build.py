@@ -2400,15 +2400,14 @@ def fetch_federal_register(sources, lookback):
     return items, dead
 
 
-def fetch_openfda(cfg, lookback, since_days=None):
-    """AI-enabled device authorisations via the openFDA device APIs: 510(k), PMA and De Novo.
+def fetch_openfda(cfg, lookback):
+    """Device authorisations with an AI term in the device name, via the openFDA device APIs: 510(k), PMA and De Novo.
     Note: 510(k) searches device_name, PMA uses trade_name; a 404 means no matches. De Novo decisions (DEN numbers)
     are served by openFDA's 510(k) endpoint: they are queried there with the same device-name terms plus
-    `k_number:DEN*`, labelled "De Novo granted" and linked to the FDA De Novo database; the 510(k) pass skips them.
-    since_days: a fixed window instead of the build's lookback (the Analysis list of recent authorisations)."""
+    `k_number:DEN*`, labelled "De Novo granted" and linked to the FDA De Novo database; the 510(k) pass skips them."""
     if not cfg:
         return [], []
-    since = (datetime.now(timezone.utc) - timedelta(days=since_days or lookback * 3)).strftime("%Y%m%d")
+    since = (datetime.now(timezone.utc) - timedelta(days=lookback * 3)).strftime("%Y%m%d")
     today = datetime.now(timezone.utc).strftime("%Y%m%d")
     items, dead = [], []
 
@@ -2644,6 +2643,45 @@ def trend_counts(h, key):
     t = (h or {}).get("trend") or {}
     v = t.get(key)
     return v if isinstance(v, dict) else ((h or {}).get(key) or {})
+
+
+# 2026-12-20: a change of the counting rules is not a change in activity. Trend comparisons (the up and down arrows,
+# "highest in N builds", term baselines, "typical") read only builds counted under this build's rules; after a change they
+# restart, and until COMPARABLE_MIN earlier builds share the rules the page says so instead of comparing.
+COMPARABLE_MIN = 7
+
+
+def counting_rules_of(row):
+    """The counting rules a history row was counted under: recorded since 2.81; the 2.80 rows are told by their taxonomy
+    version; '' for any earlier row (not told apart)."""
+    v = (row or {}).get("counting_rules")
+    if v:
+        return v
+    return "2.80" if (row or {}).get("taxonomy_version") == "2.80" else ""
+
+
+def comparable_history(history):
+    """(rows, restarted): this build's row (the last) and the unbroken run of earlier rows under the same counting
+    rules; restarted = earlier rows under other rules exist and fewer than COMPARABLE_MIN comparable ones precede."""
+    history = list(history or [])
+    if not history:
+        return [], False
+    v, k = counting_rules_of(history[-1]), len(history) - 1
+    while k > 0 and counting_rules_of(history[k - 1]) == v:
+        k -= 1
+    rows = history[k:]
+    return rows, k > 0 and len(rows) - 1 < COMPARABLE_MIN
+
+
+def comparison_note(history):
+    """'Comparison restarts after the methods change of 20 Dec 2026' while too few comparable builds exist, else ''."""
+    rows, restarted = comparable_history(history)
+    if not restarted:
+        return ""
+    d = _pdate(str(rows[0].get("date", "")))
+    when = f"{d.day} {d:%b %Y}" if d else "the latest update"
+    return (f"Comparison restarts after the methods change of {when} ({len(rows) - 1} of {COMPARABLE_MIN} comparable "
+            "earlier builds so far).")
 
 
 def history_with_row(hist, row):
@@ -5253,6 +5291,21 @@ def regulatory_slot_eligible(it):
     return ((it.get("stype") or source_type(it)) == "Regulator"
             or (it.get("materiality") or materiality(it)) in REGULATORY_SLOT_MATERIALITY)
 FEATURED_WINDOWS = ((FEATURED_RECENT_DAYS, "the last 72 hours"), (FEATURED_MAX_DAYS, "the last 7 days"))
+# 2026-12-20: formal decisions are rarer than news, so an official-channel item (a regulator's, HTA body's or payer's own
+# publication) in the Regulatory or Market access slot has one 30-day window; every other item keeps the windows above
+FEATURED_OFFICIAL_DAYS = 30
+FEATURED_OFFICIAL_LAYERS = ("regulation", "access")
+FEATURED_MIN_SLOTS = 2               # with fewer slots filled the Featured section is not shown
+FEATURED_WHY_OFFICIAL = ("The highest-ranked official-source {domain} item dated in the last 30 days, by the published "
+                         "ranking rules.")
+
+
+def featured_max_days(it, layer):
+    """The oldest an item may be in a slot: 30 days for an official-channel item in Regulatory or Market access."""
+    return (FEATURED_OFFICIAL_DAYS if layer in FEATURED_OFFICIAL_LAYERS and source_role(it) == "official"
+            else FEATURED_MAX_DAYS)
+
+
 FEATURED_WHY = ("The highest-ranked primary or official-source {domain} item dated in {window}, by the published "
                 "ranking rules.",
                 "The highest-ranked {domain} item with a direct link to the article dated in {window}, by the "
@@ -5265,10 +5318,17 @@ def featured_link_ok(it):
     return link_status(it) != "unresolved via Google News"
 
 
+def featured_gate_read(it):
+    """2026-12-20: an item the relevance gate could not judge (title only: the build holds no abstract or registry
+    description) stays in the feed but is never featured."""
+    return (it.get("relevance_basis") or relevance_basis(it)) != BASIS_TITLE_ONLY
+
+
 def featured_candidates(o):
     """The featurable candidates: every primary report (o["featured_pool"]); without it, the digest picks."""
     pool = o.get("featured_pool")
-    return [it for it in (list(pool) if pool is not None else [it for _w, it in _digest(o)]) if _featurable(it)]
+    return [it for it in (list(pool) if pool is not None else [it for _w, it in _digest(o)])
+            if _featurable(it) and featured_gate_read(it)]
 
 
 def _featured_rank(it):
@@ -5276,8 +5336,8 @@ def _featured_rank(it):
 
 
 def featured_slots(o, today=None):
-    """[{layer, label, item, days, primary, why}] in slot order; a domain with no item in either window has no slot.
-    Shared by the Briefing render and the build validator."""
+    """[{layer, label, item, days, primary, why}] in slot order; a domain with no item in its window has no slot.
+    shown_slots is what the Briefing shows."""
     today = today or datetime.now(timezone.utc).date()
     cands = featured_candidates(o)
     out, used = [], set()
@@ -5288,12 +5348,20 @@ def featured_slots(o, today=None):
 
     def order(it, layer=""):   # rank, then (2.80) the tie-break, then an open link before a redirect, then the newer
         d = _pdate(it.get("date", "")) or datetime.min.date()
-        # 2.80: the Clinical evidence slot prefers a journal-indexed article, then a preprint, then a registration
-        pref = (CLINICAL_SLOT_PREF.get(it.get("record_status") or record_status(it), 0.5),) if layer == "clinical" else ()
+        pref = (clinical_slot_pref(it),) if layer == "clinical" else ()
         return pref + (-_featured_rank(it), tie_rank(it), "news.google.com" in link_url(it), -d.toordinal())
     for layer, label in FEATURED_SLOTS:
         dom = [it for it in cands if it.get("layer") == layer and doc_key(it) not in used
                and (layer != "regulation" or regulatory_slot_eligible(it))]
+        if layer in FEATURED_OFFICIAL_LAYERS:
+            win = [it for it in dom if source_role(it) == "official" and age(it) is not None
+                   and age(it) <= FEATURED_OFFICIAL_DAYS and featured_link_ok(it)]
+            if win:
+                pick = sorted(win, key=lambda it: order(it, layer))[0]
+                used.add(doc_key(pick))
+                out.append({"layer": layer, "label": label, "item": pick, "days": FEATURED_OFFICIAL_DAYS,
+                            "primary": True, "why": FEATURED_WHY_OFFICIAL.format(domain=label)})
+                continue
         for primary in (True, False):
             hit = None
             for days, wtxt in FEATURED_WINDOWS:
@@ -5311,8 +5379,14 @@ def featured_slots(o, today=None):
     return out
 
 
+def shown_slots(o, today=None):
+    """The slots the Briefing shows: all that are filled, or none when fewer than FEATURED_MIN_SLOTS are (2026-12-20)."""
+    sl = featured_slots(o, today)
+    return sl if len(sl) >= FEATURED_MIN_SLOTS else []
+
+
 def select_featured(o, today=None):
-    """The first featured slot as (label, item), or None (the validator's summary line)."""
+    """The first featured slot as (label, item), or None."""
     sl = featured_slots(o, today)
     return (sl[0]["label"], sl[0]["item"]) if sl else None
 
@@ -5400,8 +5474,17 @@ def tie_rank(i):
     return 1
 
 
-# 2.80: the Clinical evidence featured slot prefers a journal-indexed article, then a preprint, then a registration
-CLINICAL_SLOT_PREF = {"journal-indexed article": 0, "preprint": 1, "trial registry record": 2}
+# The Clinical evidence featured slot prefers, within its window, a journal-indexed article with an identified study
+# design, then one whose design is not identified (2026-12-20), then a preprint, then a trial registration (2.80)
+CLINICAL_SLOT_PREF = {"journal-indexed article": 0, "preprint": 3, "trial registry record": 4}
+
+
+def clinical_slot_pref(it):
+    rs = it.get("record_status") or record_status(it)
+    if rs == "journal-indexed article":
+        design = it["study_design"] if "study_design" in it else study_design(it)[0]
+        return 1 if design in ("", "not_stated", "not applicable", None) else 0
+    return CLINICAL_SLOT_PREF.get(rs, 2)
 
 
 def rank_score(i):
@@ -5480,6 +5563,7 @@ RANKING_RULES_HTML = f"""<ul class="principles">
     <li>Trial registration (a planned or ongoing study, not results): {TRIAL_REG_POINTS}. Education or training only: {TRAINING_POINTS}.</li>
     <li>Published in the last 2 days: +2; in the last 7 days: +1.</li>
     <li><b>On the front page only</b> (Top updates): published more than {RECENCY_DAYS} days ago: −{RECENCY_PENALTY}; an undated item gets no penalty. The list shows one entry per source document (the AI items of one Federal Register rule appear as one entry) and at most {TOP_PER_SOURCE} of the top {TOP_N} from the same source. The RSS feeds use the same order.</li>
+    <li><b>Briefing, Latest</b>: newest first by date, items dated in the last 7 days only; the score breaks ties within a day. One entry per source document and at most {TOP_PER_SOURCE} from the same source.</li>
     <li>Evidence, its filters and the CSV / JSON exports use the score without the front-page penalty, unchanged.</li>
   </ul>"""
 
@@ -5587,6 +5671,28 @@ def select_top_updates(items, n=TOP_N, per_source=TOP_PER_SOURCE, today=None, sc
         if len(out) == n:
             break
     return out
+
+
+BRIEFING_LATEST_DAYS = 7
+
+
+def latest_updates(items, n, skip=(), today=None, per_source=TOP_PER_SOURCE):
+    """The Briefing's "Latest" (2026-12-20): newest first by date; only entries dated in the last BRIEFING_LATEST_DAYS days
+    (an undated or future-dated one never shows); the front-page rank breaks ties within a day. One entry per source
+    document and at most `per_source` from one source, as in Top updates. skip: document keys already featured."""
+    today = today or datetime.now(timezone.utc).date()
+    ents = []
+    for e in select_top_updates(items, n=len(items) + 1, per_source=len(items) + 1, today=today):
+        d = _pdate(e["date"] or "")
+        if d is not None and 0 <= (today - d).days <= BRIEFING_LATEST_DAYS and doc_key(e["lead"]) not in skip:
+            ents.append((d, e))
+    ents.sort(key=lambda x: -x[0].toordinal())                        # stable: rank order within a day
+    out, per = [], {}
+    for _d, e in ents:
+        if per.get(e["source"], 0) < per_source:
+            per[e["source"]] = per.get(e["source"], 0) + 1
+            out.append(e)
+    return out[:n]
 
 
 def rss_entries(items, n=40, today=None):
@@ -5752,10 +5858,14 @@ ANCHOR_ALIASES = {"an-landscape": "overview", "an-overview": "overview", "an-evi
                   "an-assessment": "institutional-assessment", "an-geography": "routes-to-adoption",
                   "an-adoption": "routes-to-adoption", "an-trends": "over-time", "an-over-time": "over-time",
                   "an-reliability": "methods.html#validation"}
-FEATURED_RULE_LINE = ("Featured, per domain: the highest-ranked primary or official-source item dated in the last 72 "
-                      "hours, else the last 7 days; a secondary report only when no primary or official-source item of "
+FEATURED_RULE_LINE = ("Featured, per domain. Regulatory and Market access: the highest-ranked item from an official channel "
+                      "(a regulator, HTA body or payer) dated in the last 30 days. Otherwise, and for Clinical evidence: "
+                      "the highest-ranked primary or official-source item dated in the last 72 hours, else the last 7 days; a secondary report only when no primary or official-source item of "
                       "that domain is dated in the last 7 days, and only with a direct link to the article. A domain with "
-                      "no item in that window has no slot. "
+                      "no item in its window has no slot, and with fewer than two slots filled the section is not shown. "
+                      "Clinical evidence prefers a journal-indexed article with an identified study design, then one "
+                      "whose design is not identified, then a preprint, then a trial registration. An item the relevance "
+                      "check could read only by its title (no abstract or registry description available) is not featured. "
                       "The Regulatory slot takes only an item from a regulator, or one that reports a formal "
                       "regulatory decision or a proposed decision.")
 A6_COLS = (("formal_regulatory_decision", "Regulatory decisions"), ("formal_hta_recommendation", "HTA recommendations"),
@@ -5909,7 +6019,8 @@ def key_points(items, o, history=None):
     out = []
     n, e = len(items), o.get("events_total", len(items))
     # "typical" compares events with events: shown only once the history carries an events total per build
-    prior = [h["events_total"] for h in (history or [])[:-1]
+    _comp, _restart = comparable_history(history)
+    prior = [h["events_total"] for h in ([] if _restart else _comp[:-1])
              if isinstance(h.get("events_total"), int) and not isinstance(h.get("events_total"), bool)]
     prior = prior[-KEY_POINT_TYPICAL_WINDOW:]
     typical = (T["typical"].format(t=f"{sum(prior) / len(prior):.0f}") if len(prior) >= KEY_POINT_TYPICAL_MIN
@@ -6041,12 +6152,70 @@ def coverage_official_count(summary, cat):
 
 
 FDA_RECENT_DAYS, FDA_RECENT_N = 90, 5
-FDA_RECENT_LAG = "FDA publishes this list with a lag of about a month."
+FDA_RECENT_LAG = "The FDA updates this list periodically, so the latest decisions appear with a delay."
+# 2026-12-20: the panel reads the FDA's own list of AI-enabled devices. The earlier query searched openFDA for AI words in
+# the device NAME, which hardly any listed device has ("BoneXpert", "Rapid Platform"), so it found almost none of them (4 of 276 for January to September 2026).
+FDA_AI_LIST_PAGE = ("https://www.fda.gov/medical-devices/software-medical-device-samd/"
+                    "artificial-intelligence-enabled-medical-devices")
+_FDA_DEVICE_LINK = (("DEN", "De Novo", "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/denovo.cfm?id="),
+                    ("K", "510(k)", "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID="),
+                    ("P", "PMA", "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?id="))
+
+
+def _us_date(s):
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", s or "")
+    return f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}" if m else ""
+
+
+def fda_list_page(page_html):
+    """(CSV link, date the page was last updated) from the FDA list page; '' for what it does not give."""
+    m = re.search(r'href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*Download a CSV', page_html or "", re.I)
+    txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page_html or ""))
+    d = re.search(r"Content current as of:?\s*(\d{1,2}/\d{1,2}/\d{4})", txt, re.I)
+    return (html.unescape(m.group(1)) if m else ""), _us_date(d.group(1) if d else "")
+
+
+def parse_fda_list(text):
+    """The FDA list's CSV as panel rows: {date, title, url, number}."""
+    import csv, io
+    out = []
+    for r in csv.DictReader(io.StringIO((text or "").lstrip("\ufeff"))):
+        name, num = (r.get("Device") or "").strip(), (r.get("Submission Number") or "").strip().upper()
+        if not name or not num:
+            continue
+        kind, link = next(((k, u + num) for p, k, u in _FDA_DEVICE_LINK if num.startswith(p)), ("", FDA_AI_LIST_PAGE))
+        who = (r.get("Company") or "").strip()
+        out.append({"date": _us_date(r.get("Date of Final Decision")), "number": num, "url": link,
+                    "title": (name if len(name) <= 110 else name[:109].rstrip() + "…") + (f" ({who})" if who else "") + (f", {kind}" if kind else "")})
+    return out
+
+
+def fetch_fda_list(get=None):
+    """(rows, updated, error): the FDA's public list of AI-enabled devices, from the CSV its page links to."""
+    get = get or requests.get
+    try:
+        p = get(FDA_AI_LIST_PAGE, headers=UA, timeout=60)
+        p.raise_for_status()
+        link, updated = fda_list_page(p.content.decode("utf-8", errors="replace"))
+        if not link:
+            return [], updated, "no CSV link on the page"
+        c = get(urljoin(FDA_AI_LIST_PAGE, link), headers=UA, timeout=90)
+        c.raise_for_status()
+        rows = parse_fda_list(c.content.decode("utf-8-sig", errors="replace"))
+        return rows, updated, "" if rows else "the CSV has no rows"
+    except Exception as e:
+        return [], "", type(e).__name__
+
+
+def fda_panel_data(rows, updated, error, today=None):
+    """What the panel shows: the newest rows of the window, how many the window holds, and the list's own dates."""
+    win = fda_recent_rows(rows, today, n=None)
+    return {"ok": not error, "rows": win[:FDA_RECENT_N], "n": len(win), "updated": updated,
+            "latest": max((r["date"] for r in rows if r.get("date")), default="")}
 
 
 def fda_recent_rows(items, today=None, days=FDA_RECENT_DAYS, n=FDA_RECENT_N):
-    """The most recent FDA AI-enabled device authorisations (openFDA, the source the build already reads) decided in
-    the last `days` days, newest first, at most `n`."""
+    """The entries decided in the last `days` days, newest first, each submission once, at most `n` (None: all)."""
     today = today or datetime.now(timezone.utc).date()
     cut = (today - timedelta(days=days)).isoformat()
     rows = [i for i in items if (i.get("date") or "") >= cut and (i.get("date") or "") <= today.isoformat()]
@@ -6058,14 +6227,22 @@ def fda_recent_rows(items, today=None, days=FDA_RECENT_DAYS, n=FDA_RECENT_N):
     return out[:n]
 
 
+def _day_text(iso):
+    d = _pdate(iso or "")
+    return f"{d.day} {d:%b %Y}" if d else ""
+
+
 def fda_recent_html(recent):
     """Analysis -> Institutional assessment: 'Recent FDA AI-enabled device authorisations' (up to 5, last 90 days).
     recent: {"ok": bool, "rows": [...]} from the build; None (not fetched, e.g. a test page) shows nothing."""
     if recent is None:
         return ""
     head = ('<div class="fdar"><h3 class="subh">Recent FDA AI-enabled device authorisations</h3>'
-            f'<p class="psub">Up to {FDA_RECENT_N}, decided in the last {FDA_RECENT_DAYS} days. '
-            f'{html.escape(FDA_RECENT_LAG)}</p>')
+            f'<p class="psub">From the <a href="{FDA_AI_LIST_PAGE}" rel="noopener">FDA list of AI-enabled medical '
+            f'devices</a>: up to {FDA_RECENT_N} decided in the last {FDA_RECENT_DAYS} days. '
+            + (f'FDA list last updated {html.escape(_day_text(recent["updated"]))}. ' if recent.get("updated") else "")
+            + (f'Latest decision listed: {html.escape(_day_text(recent["latest"]))}. ' if recent.get("latest") else "")
+            + f'{html.escape(FDA_RECENT_LAG)}</p>')
     if not recent.get("ok"):
         return head + '<p class="psub">The FDA list could not be read in this build.</p></div>'
     rows = recent.get("rows") or []
@@ -6074,7 +6251,9 @@ def fda_recent_html(recent):
                        'days.</p></div>')
     li = "".join(f'<li><a href="{safe_url(i.get("url", ""))}" rel="noopener">{html.escape(i.get("title", ""))}</a>'
                  f'<span class="fdar-m">{_DOT}{html.escape(i.get("date") or "date unknown")}</span></li>' for i in rows)
-    return head + f'<ul class="fdar-l">{li}</ul></div>'
+    n = recent.get("n", len(rows))
+    more = f'<p class="psub">{len(rows)} of {n} listed decisions in this window.</p>' if n > len(rows) else ""
+    return head + f'<ul class="fdar-l">{li}</ul>{more}</div>'
 
 
 def a6_direct_note_html(cov_summary):
@@ -6288,7 +6467,8 @@ def latest_row_html(e):
 def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, health=None, built_at=None):
     assign_parent_docs(items)                                     # 2.76: "1 of 4 provisions in ..."
     # ---- pipeline pulse: one cell per category, mirrors the Feed tabs
-    prior = (history or [])[:-1]
+    _cmp_note = comparison_note(history)
+    prior = [] if _cmp_note else comparable_history(history)[0][:-1]
     SHORT = {"research": "Research", "clinical": "Clinical", "heor": "HEOR",
              "regulation": "Regulatory", "access": "Reimbursement", "industry": "Industry"}
     LONG = {"research": "AI research", "clinical": "Clinical",
@@ -6465,8 +6645,6 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     cov_mini = coverage_mini_html(cov_pub)
 
     # ---- "At a glance" hero: deterministic executive summary (no LLM needed) ----
-    prior_h = (history or [])[:-1]
-
     # Editor's take removed — an LLM-written banner conflicts with the deterministic
     # positioning; `take` is retained in the signature but no longer rendered.
 
@@ -6530,7 +6708,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
 
     # ---- trending topics: tracked terms gaining mentions vs their recent baseline ----
     trending = ""
-    if history and len(history) >= 4:
+    if not _cmp_note and len(prior) >= 3:
         _ranked, _low = trend_movers(history)
         _mv = [r for r in _ranked if r[0] > 0]
         if _mv or _low:
@@ -6557,18 +6735,20 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     _on = of_note(items, o, history)
     kp_html = (f'<p class="ofnote"><b>{OF_NOTE_LABEL}</b> ' + " ".join(html.escape(t) for t in _on) + '</p>'
                if _on else "")
-    _slots = featured_slots(o)               # Regulatory, Market access, Clinical evidence; an empty slot is omitted
+    _slots = shown_slots(o)                  # Regulatory, Market access, Clinical evidence; an empty slot is omitted
     _fkeys = {doc_key(sl["item"]) for sl in _slots}
     _cells = "".join(f'<div class="slot">' + featured_card_html(featured_entry(items, sl["item"]),
                                                                  f'Featured \u00b7 {sl["label"]}') + '</div>'
                      for sl in _slots)
-    featured = (f'<div class="grid g{len(_slots)} slots">{_cells}</div>' if _slots
-                else '<p class="psub">0 items met the featured rule in this build.</p>')
-    _ents = [latest_row_html(e) for e in select_top_updates(items, n=BRIEFING_LATEST_N + len(_fkeys))
-             if doc_key(e["lead"]) not in _fkeys][:BRIEFING_LATEST_N]
+    # 2026-12-20: fewer than two slots filled -> no Featured section at all (no empty heading)
+    featured = (section_html("b-featured", *_BS["b-featured"][:2], f'<div class="grid g{len(_slots)} slots">{_cells}</div>',
+                             _BS["b-featured"][2], beside=info_toggle("How featured items are chosen", [FEATURED_RULE_LINE]))
+                if _slots else "")
+    _ents = [latest_row_html(e) for e in latest_updates(items, BRIEFING_LATEST_N, skip=_fkeys)]
     _half = (len(_ents) + 1) // 2
     latest = (f'<div class="grid g2 lcols"><div class="lcol">{"".join(_ents[:_half])}</div>'
-              f'<div class="lcol">{"".join(_ents[_half:])}</div></div>')
+              f'<div class="lcol">{"".join(_ents[_half:])}</div></div>' if _ents else
+              f'<p class="psub">No development is dated in the last {BRIEFING_LATEST_DAYS} days.</p>')
     # the Evidence and ranking links sit beside the LATEST label (one line saved)
     browse = (f'<p class="browse"><a href="evidence.html">All {_e_all} development{"" if _e_all == 1 else "s"} in Evidence \u2192</a>'
               ' \u00b7 <a href="methods.html#ranking">How ranking works</a></p>')
@@ -6577,8 +6757,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
             f'{counts_toggle()}</div>'
             f'<h1 class="btitle">{html.escape(BRIEFING_TITLE)}</h1>'
             + _bsec("b-glance", kf_html + domain_stack_html(o) + kp_html)
-            + section_html("b-featured", *_BS["b-featured"][:2], featured, _BS["b-featured"][2],
-                           beside=info_toggle("How featured items are chosen", [FEATURED_RULE_LINE]))
+            + featured
             + section_html("b-latest", *_BS["b-latest"][:2], latest, _BS["b-latest"][2], beside=browse) + '</div>')
 
     # ---- Analysis (analysis.html): five sections, nine figures ----
@@ -6596,10 +6775,12 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
     a1 = figure_html("Developments by domain",
                      domain_bars_html(o, show_items=True,
                                       extra={k: VH_SEP.join(x for x in (pdelta(k), _rarity(k)) if x) for k in LAYERS}),
-                     sub=dterm() + ", with items in small text where they differ; \u25b2\u25bc vs the average of the "
-                         "previous 7 builds",
-                     note="Events: reports of the same development are grouped and counted once. \u25b2\u25bc: change "
-                          "vs the average of the previous 7 builds. " + html.escape(HEOR_PLACEMENT_NOTE))
+                     sub=dterm() + ", with items in small text where they differ"
+                         + ("" if _cmp_note else "; \u25b2\u25bc vs the average of the previous 7 builds"),
+                     note="Events: reports of the same development are grouped and counted once. "
+                          + (html.escape(_cmp_note) if _cmp_note else
+                             "\u25b2\u25bc: change vs the average of the previous 7 builds made under the same counting rules.")
+                          + " " + html.escape(HEOR_PLACEMENT_NOTE))
     # A2 study design (+ the economic-endpoint line and the reconciliation with A1)
     _dsg = clinical_design_breakdown(items)
     _dsum = sum(n for _l, n in _dsg)
@@ -6752,7 +6933,7 @@ def _a9_current_row(o, built_at=None):
     """This build's A9 values, from the same counts as A1 (so the last bar never comes from an older history row)."""
     d = (built_at or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
     lay = dict(o.get("layers") or {})
-    return {"date": d, "layers": lay, "layer_events": dict(o.get("layer_events") or lay),
+    return {"date": d, "counting_rules": COUNTING_RULES_VERSION, "layers": lay, "layer_events": dict(o.get("layer_events") or lay),
             "total": sum(lay.values()), "events_total": o.get("events_total", sum(lay.values()))}
 
 
@@ -6803,14 +6984,27 @@ def _a9_table(rows, key, unit):
             f'</caption><thead>{head}</thead><tbody>{body}</tbody></table></div></details>')
 
 
+def _rule_changes(rows):
+    """The dates (D Mon YYYY) in a window of history rows at which the counting rules changed."""
+    out = []
+    for a, b in zip(rows, rows[1:]):
+        d = _pdate(str(b.get("date", "")))
+        if d and counting_rules_of(a) != counting_rules_of(b):
+            out.append(f"{d.day} {d:%b %Y}")
+    return out
+
+
 def a9_html(history, o=None, built_at=None):
     """A9: the trending terms (count first) and the last 30 builds stacked by domain. Items until 30 builds carry
     developments per domain, then developments (items in the tooltips). The last bar is this build (from o)."""
     hist = [h for h in (history or []) if isinstance(h.get("layers"), dict)]
     if o:
         hist = history_with_row(hist, _a9_current_row(o, built_at))
-    prior = (history or [])[:-1]
-    if history and len(prior) >= 3:
+    note = comparison_note(history)
+    prior = comparable_history(history)[0][:-1]
+    if note:
+        lines = f'<p class="psub">{html.escape(note)}</p>'
+    elif history and len(prior) >= 3:
         movers, low = trend_movers(history)
         movers = [m for m in movers if m[0] > 0]
         lines = (f'<ul class="tlist">' + "".join(f"<li>{trend_line(t, n, a)}</li>" for _p, t, n, a in movers[:7])
@@ -6853,7 +7047,9 @@ def a9_html(history, o=None, built_at=None):
                        f'<div class="subh">{unit.capitalize()} per build, last {A9_BUILDS} builds</div>{chart}',
                        sub=f"mentions in this build vs the 28-day baseline per build; {unit} per build over the last "
                            f"{A9_BUILDS} builds",
-                       note=f'Terms are ranked only with {TREND_FLOOR}. Mentions: term matches in titles and metadata. '
+                       note=(f"Counting rules changed within this window ({_and_list(_chg)}): bars before and after a change "
+                             "are not directly comparable. " if (_chg := _rule_changes(hist[-A9_BUILDS:])) else "") +
+                            f'Terms are ranked only with {TREND_FLOOR}. Mentions: term matches in titles and metadata. '
                             + unit_note)
 
 
@@ -6882,8 +7078,8 @@ TREND_FLOOR = (f"{TREND_MIN_NOW}+ mentions in this build, +{TREND_MIN_PCT}% or m
 
 def trend_movers(history, window=28):
     """(ranked, low): ranked = [(pct, term, now, avg)] for terms meeting the count floors, highest pct first;
-    low = [(term, now, avg)] for terms mentioned this build that do not."""
-    today, prior = history[-1], history[:-1]
+    low = [(term, now, avg)] for terms mentioned this build that do not. The baseline reads comparable builds only."""
+    today, prior = history[-1], comparable_history(history)[0][:-1]
     ranked, low = [], []
     for term, now in trend_counts(today, "terms").items():
         if now <= 0:
@@ -6939,8 +7135,10 @@ def trends_html(items, history):
     """Trends TAB: top trend (count-led) + build volume + biggest term shifts (classified) + orgs."""
     if not history:
         return ''   # first-build notice is surfaced at the top of the Analysis view instead
-    today = history[-1]
-    prior = history[:-1]
+    prior = comparable_history(history)[0][:-1]
+    note = comparison_note(history)
+    if note:
+        return ('<div class="sec" id="an-trends">Trending topics</div>' f'<div class="seccap">{html.escape(note)}</div>')
 
     movers, low = [], []
     if len(prior) >= 3:
@@ -6958,7 +7156,7 @@ def trends_html(items, history):
                     '<div class="seccap">No term meets the ranking floor in this build '
                     f'({TREND_FLOOR}).</div>{_low_counts_html(low)}')
     else:
-        need = max(4 - len(history), 1)
+        need = max(3 - len(prior), 1)
         trending = ('<div class="sec" id="an-trends">Trending topics</div>'
                     f'<div class="seccap">Accruing — term trends need a few days of history. ~{need} more to go.</div>')
 
@@ -9009,7 +9207,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     items.sort(key=lambda i: order.get(i["tier"], 9))
 
     counts = {k: sum(1 for i in items if i["layer"] == k) for k in LAYERS}
-    prior_h = (history or [])[:-1]
+    _comp, _restart = comparable_history(history)
+    prior_h = [] if _restart else _comp[:-1]                                  # builds under the same counting rules only
     _tl_now = ((history or [{}])[-1].get("trend") or {}).get("layers") or counts   # K3: without backfill
 
     def cat_delta(k):
@@ -10295,10 +10494,10 @@ def main():
     of, d7 = fetch_openfda(cfg.get("openfda"), st["lookback_days"])
     items += of; dead += d7
     print(f"  {len(of)} authorisations")
-    # the Analysis list of recent FDA AI-enabled device authorisations (the same source, a 90-day window)
-    _fr, _fd = fetch_openfda(cfg.get("openfda"), st["lookback_days"], since_days=FDA_RECENT_DAYS)
-    fda_recent = {"ok": bool(_fr) or not _fd, "rows": fda_recent_rows(_fr)} if cfg.get("openfda") else None
-    print(f"  recent FDA list: {len((fda_recent or {}).get('rows') or [])} row(s)")
+    # the Analysis panel of recent FDA AI-enabled device authorisations: the FDA's own list (not the openFDA name search)
+    fda_panel = fda_panel_data(*fetch_fda_list()) if cfg.get("openfda") else None
+    print(f"  FDA list of AI-enabled devices: {(fda_panel or {}).get('n', 0)} decision(s) in the last {FDA_RECENT_DAYS} days"
+          + ("" if (fda_panel or {"ok": True})["ok"] else " (the list could not be read)"))
 
     print("fetching ClinicalTrials.gov…")
     ct, d8 = fetch_ctgov(cfg.get("ctgov", []), st["lookback_days"])
@@ -10359,7 +10558,7 @@ def main():
     health = diagnostics(items, cfg, dead, fallback, qa_dropped=dict(_QA_DROPPED_BY_SRC))
 
     o = overview_stats(items)
-    o["fda_recent"] = fda_recent
+    o["fda_recent"] = fda_panel
     # Editor's take removed: an LLM-written banner conflicts with the site's
     # deterministic, reproducible, no-model positioning. Home leads with rule-based
     # Key insights and the priority digest instead.
