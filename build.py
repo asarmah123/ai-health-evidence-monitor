@@ -1981,7 +1981,9 @@ def _parse_pubmed_xml(xml_bytes):
         pubtype = [pt.text for pt in art.findall(".//PublicationTypeList/PublicationType") if pt.text]
         mesh = [d.text for d in art.findall(".//MeshHeadingList/MeshHeading/DescriptorName") if d.text]
         keywords = [k.text for k in art.findall(".//KeywordList/Keyword") if k.text]   # 2.73: author keywords
-        out[pmid] = {"abstract": abstract, "pubtype": pubtype, "mesh": mesh, "keywords": keywords}
+        doi = next((x.text.strip() for x in art.findall("./PubmedData/ArticleIdList/ArticleId")
+                    if x.get("IdType") == "doi" and (x.text or "").strip()), "")
+        out[pmid] = {"abstract": abstract, "pubtype": pubtype, "mesh": mesh, "keywords": keywords, "doi": doi}
     return out
 
 
@@ -2044,6 +2046,7 @@ def fetch_pubmed(sources, default_days):
                 "pubtype": pubtype,
                 "mesh": det.get("mesh", []),
                 "keywords": det.get("keywords", []),
+                "_doi": det.get("doi", ""),       # internal: the same paper in a publisher feed carries its DOI
                 "journal": rec.get("fulljournalname") or rec.get("source", ""),
             })
         time.sleep(0.4)
@@ -9718,73 +9721,98 @@ def _dup_tokens(title):
     return {w for w in t.split() if len(w) >= 3 and w not in _DUP_STOP}
 
 
+# 2026-12-19: words that many unrelated titles share. They never count towards the similarity of two titles, here or in
+# the grouping into developments (_EVENT_GENERIC, compared as stems).
+_GENERIC_TITLE_WORDS = frozenset("""
+    real world ready health healthcare care medical medicine clinical clinician clinicians patient patients hospital hospitals
+    disease diseases diagnosis diagnostic treatment therapy risk outcome outcomes human national global international novel
+    artificial intelligence intelligent machine deep learning generative agentic agent agents large language model models
+    modeling modelling llm llms neural network networks foundation algorithm algorithms software tool tools digital data
+    study studies trial trials cohort review reviews systematic analysis analyses evaluation evaluating evaluate evaluated
+    evidence research protocol prospective retrospective randomized randomised controlled multicenter multicentre comparison
+    comparative comparing compared versus validation validating validated development developing develop assessment assess
+    assessing performance accuracy quality impact effect effects effectiveness role approach approaches method methods
+    framework frameworks application applications implementation implementing integration integrating prediction predicting
+    predict predictive detection detecting screening support supported assisted powered driven enabled automated automatic
+    improve improves improving intervention interventions regulation regulatory market markets toward towards among between
+    across within during through than not has have had can how what why who when which more most all our your you non
+""".split())
+# two titles report one story: at least this many specific words in common, and most of the shorter title or a good part
+# of both. Set on the 16-19 December builds: same-story pairs score above it, different studies well below.
+DUP_MIN_SHARED, DUP_MIN_CONTAINMENT, DUP_MIN_JACCARD = 3, 0.7, 0.4
+
+
+def _dup_specific(title):
+    return _dup_tokens(title) - _GENERIC_TITLE_WORDS
+
+
+def document_ids(i):
+    """The document identifiers of the item's own record: from its link (a trial registration, PubMed record, DOI,
+    Federal Register document or arXiv paper) and, for a PubMed record, the DOI PubMed lists; else document_ref. A
+    study that only cites a registration in its abstract is not that registration."""
+    url = i.get("url", "") or ""
+    ref = document_ref({"url": url, "resolved_url": i.get("resolved_url") or "", "doc_id": i.get("doc_id")})
+    out = {ref} if ref else set()
+    if i.get("_doi"):
+        out.add("DOI:" + i["_doi"])
+    if not out and document_ref(i):
+        out.add(document_ref(i))
+    return {x.lower() for x in out}
+
+
+def different_documents(a, b):
+    """True when both items carry a document identifier (DOI, PMID, NCT, Federal Register number, arXiv id) and none is
+    the same: two documents, never one story twice."""
+    ia, ib = document_ids(a), document_ids(b)
+    return bool(ia and ib and not ia & ib)
+
+
+def duplicate_similarity(a, b):
+    """0 when items a and b are not the same story; else how much of the shorter title's specific words they share."""
+    # G4: two official payer items are distinct decisions by construction (two parts of one document, or two documents
+    # on the same service) - never one story twice
+    if (a.get("native_payer") and b.get("native_payer")) or different_documents(a, b):
+        return 0.0
+    same = document_ids(a) & document_ids(b)
+    if any(not x.startswith("fr:") for x in same):
+        return 1.0
+    if same and a.get("url") != b.get("url"):      # two provisions of one Federal Register document
+        return 0.0
+    ta, tb = _dup_specific(a.get("title", "")), _dup_specific(b.get("title", ""))
+    if not ta or not tb:
+        return 0.0
+    shared = len(ta & tb)
+    cont, jac = shared / min(len(ta), len(tb)), shared / len(ta | tb)
+    if ta == tb and shared >= 2:
+        return 1.0
+    return cont if shared >= DUP_MIN_SHARED and (cont >= DUP_MIN_CONTAINMENT or jac >= DUP_MIN_JACCARD) else 0.0
+
+
+def near_duplicate_clusters(items):
+    """[[lead, member, ...]] of item indexes. The lead is the most complete record (a primary link over a Google News
+    redirect, then dated, then the fullest title, then the highest rank). An item joins a cluster only when it is
+    similar to that cluster's lead, never through another member (2026-12-19: no chaining)."""
+    def key(n):
+        i = items[n]
+        return (0 if "news.google.com" in i.get("url", "") else 1, 1 if i.get("date") else 0,
+                len(i.get("title", "")), rank_score(i)[0], -n)
+    clusters = []
+    for n in sorted(range(len(items)), key=key, reverse=True):
+        best = max(((duplicate_similarity(items[c[0]], items[n]), -k) for k, c in enumerate(clusters)), default=(0, 0))
+        if best[0] > 0:
+            clusters[-best[1]].append(n)
+        else:
+            clusters.append([n])
+    return clusters
+
+
 def collapse_near_duplicates(items):
-    """Collapse the SAME story surfaced by several outlets (e.g. via Google-News queries):
-    different URLs, near-identical titles. Deterministic — clusters items that share a
-    distinctive (rare) token AND enough title overlap, then keeps the most complete one.
-    Exact-URL de-dup runs first; this catches what that can't."""
-    if len(items) < 2:
-        return items
-    from collections import Counter
-    toks = [_dup_tokens(i.get("title", "")) for i in items]
-    df = Counter(w for s in toks for w in s)
-    parent = list(range(len(items)))
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]; x = parent[x]
-        return x
-    def union(a, b):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[max(ra, rb)] = min(ra, rb)
-    # only compare items that share a rare, distinctive token (a likely entity/product name)
-    by_rare = {}
-    for idx, s in enumerate(toks):
-        for w in s:
-            if len(w) >= 4 and 2 <= df[w] <= 6:
-                by_rare.setdefault(w, []).append(idx)
-    checked = set()
-    for idxs in by_rare.values():
-        for a in range(len(idxs)):
-            for bb in range(a + 1, len(idxs)):
-                i, j = idxs[a], idxs[bb]
-                key = (i, j) if i < j else (j, i)
-                if key in checked:
-                    continue
-                checked.add(key)
-                inter = toks[i] & toks[j]
-                if not inter:
-                    continue
-                # the overlap must include a rare, distinctive token (an entity/product name),
-                # not just generic words — this is what stops different stories from merging
-                rare_entity = any(len(w) >= 4 and 2 <= df[w] <= 6 for w in inter)
-                mn = min(len(toks[i]), len(toks[j])) or 1
-                strong = len(inter) >= 3 or (len(inter) >= 2 and len(inter) / mn >= 0.6)
-                # G4: two official payer items are distinct decisions by construction (two parts of one document,
-                # or two documents on the same service) — never one story twice
-                both_native = bool(items[i].get("native_payer")) and bool(items[j].get("native_payer"))
-                if rare_entity and strong and not both_native:
-                    union(i, j)
-    clusters = {}
-    for idx in range(len(items)):
-        clusters.setdefault(find(idx), []).append(idx)
-    order = {n: n for n in range(len(items))}
-    keep = []
-    for members in clusters.values():
-        # representative: prefer a PRIMARY link (publisher/regulator/journal) over a Google-News
-        # redirect for the same story, then dated, then the fullest title, then the highest rank.
-        def _primary(k):
-            return 0 if "news.google.com" in items[k].get("url", "") else 1
-        best = max(members, key=lambda k: (_primary(k),
-                                           1 if items[k].get("date") else 0,
-                                           len(items[k].get("title", "")),
-                                           rank_score(items[k])[0]))
-        keep.append((order[best], items[best]))
-    dropped = len(items) - len(keep)
-    if dropped:
-        print(f"  near-duplicate stories collapsed: {dropped}")
-    keep.sort(key=lambda t: t[0])
-    return [it for _, it in keep]
+    """Collapse the SAME story surfaced by several outlets (e.g. via Google-News queries): different URLs, near-identical
+    titles. Deterministic; keeps each cluster's lead. Exact-URL de-dup runs first; this catches what that can't."""
+    keep = sorted(c[0] for c in near_duplicate_clusters(items))
+    if len(keep) < len(items):
+        print(f"  near-duplicate stories collapsed: {len(items) - len(keep)}")
+    return [items[n] for n in keep]
 
 
 # Curated event clusters — the SAME event where outlets use SYNONYMS the token-overlap collapse can't
@@ -9829,9 +9857,12 @@ def collapse_event_clusters(items):
     for members in groups.values():
         def _primary(k):
             return 0 if "news.google.com" in k.get("url", "") else 1
-        best = max(members, key=lambda k: (_primary(k), rank_score(k)[0], len(k.get("title", ""))))
-        keep.append(best)
-        dropped += len(members) - 1
+        leads = []          # 2026-12-19: two documents with different identifiers are never one story
+        for m in sorted(members, key=lambda k: (_primary(k), rank_score(k)[0], len(k.get("title", ""))), reverse=True):
+            if not leads or all(different_documents(x, m) for x in leads):
+                leads.append(m)
+        keep += leads
+        dropped += len(members) - len(leads)
     if dropped:
         print(f"  event-cluster duplicates collapsed: {dropped}")
     pos = {id(i): n for n, i in enumerate(items)}
@@ -9844,7 +9875,8 @@ def collapse_event_clusters(items):
 # GROUPED. Same development = the same body named (title, or the body's own channel as the source) + overlapping key
 # terms in the titles + dates within EVENT_WINDOW_DAYS. The primary is the body's own item when there is one, else the
 # earliest, then the highest-ranked. Every item gets `cluster_id` and `is_primary`; a primary with secondaries also
-# gets `also_reported_by` (their publishers). Counts show events (items in brackets where they differ); Top updates
+# gets `also_reported_by` (their publishers). 2026-12-19: each item is compared with the LEAD of a development, never
+# with another member (no chaining), and two items with different document identifiers are never one development. Counts show events (items in brackets where they differ); Top updates
 # and RSS list events; exports keep every item.
 EVENT_WINDOW_DAYS = 3
 _EVENT_STOP = {
@@ -9869,6 +9901,11 @@ def _event_stem(w):
         if w.endswith(suf) and len(w) - len(suf) >= 4:
             return w[: -len(suf)]
     return w
+
+
+# 2026-12-19: the other generic title words of the near-duplicate test ("real", "world", "study", ...) count for nothing:
+# only the topic words above can back up a specific term
+_EVENT_NOISE = {_event_stem(w) for w in _GENERIC_TITLE_WORDS} - {_event_stem(w) for w in _EVENT_GENERIC}
 
 
 def _event_terms(title):
@@ -9906,13 +9943,13 @@ def _event_link(a, b):
         return False
     # two items from a body's own channel are two documents (two decisions, two notices), never one story twice
     if (_official_bodies(a) & shared_body and _official_bodies(b) & shared_body) or (
-            a.get("native_payer") and b.get("native_payer")):
+            a.get("native_payer") and b.get("native_payer")) or different_documents(a, b):
         return False
     da, db = _pdate(a.get("date")), _pdate(b.get("date"))
     if not da or not db or abs((da - db).days) > EVENT_WINDOW_DAYS:
         return False
     body_terms = {_event_stem(w) for bd in shared_body for w in re.findall(r"[a-z0-9]+", bd.lower())}
-    shared = (a["_ev_terms"] & b["_ev_terms"]) - body_terms
+    shared = (a["_ev_terms"] & b["_ev_terms"]) - body_terms - _EVENT_NOISE
     distinctive = shared - _EVENT_GENERIC
     return len(distinctive) >= 2 or (len(shared) >= 3 and len(distinctive) >= 1)
 
@@ -9922,28 +9959,27 @@ def assign_event_clusters(items):
     for i in items:
         i["_ev_bodies"] = _event_bodies(i)
         i["_ev_terms"] = _event_terms(i.get("title", ""))
-    parent = list(range(len(items)))
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-    cand = [n for n, i in enumerate(items) if i["_ev_bodies"]]
-    for x in range(len(cand)):
-        for y in range(x + 1, len(cand)):
-            a, b = cand[x], cand[y]
-            if _event_link(items[a], items[b]):
-                ra, rb = find(a), find(b)
-                if ra != rb:
-                    parent[max(ra, rb)] = min(ra, rb)
-    groups = {}
-    for n in range(len(items)):
-        groups.setdefault(find(n), []).append(items[n])
 
     def _rank(i):
         sc = i.get("score")
         return sc if isinstance(sc, (int, float)) else rank_score(i)[0]
+
+    # the lead of a development: a body's own item first, then the earliest, then the highest-ranked. An item joins only
+    # a development whose LEAD it reports (2026-12-19: never through another member)
+    order = sorted((n for n, i in enumerate(items) if i["_ev_bodies"]), key=lambda n: (
+        not _official_bodies(items[n]), _pdate(items[n].get("date")) or datetime.max.date(), -_rank(items[n]), n))
+    lead_of = {n: n for n in range(len(items))}
+    leads = []
+    for n in order:
+        hits = [(len((items[l]["_ev_terms"] & items[n]["_ev_terms"]) - _EVENT_NOISE), -k, l) for k, l in enumerate(leads)
+                if _event_link(items[l], items[n])]
+        if hits:
+            lead_of[n] = max(hits)[2]
+        else:
+            leads.append(n)
+    groups = {}
+    for n in range(len(items)):
+        groups.setdefault(lead_of[n], []).append(items[n])
     for members in groups.values():
         if len(members) == 1:
             m = members[0]

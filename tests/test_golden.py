@@ -9743,6 +9743,123 @@ def test_favicon_beta_badge_and_mobile_tabs():
     assert "Evidence Monitor Beta" in _css_free_text(pages["index.html"])
 
 
+# --- Near-duplicate merge: the lead only, specific words, document identifiers (2026-12-19) --------------------------
+def _nd(n, title, url, **kw):
+    return dict({"id": f"n{n}", "title": title, "url": url, "source": "x", "layer": "clinical", "date": "2026-12-17",
+                 "summary": ""}, **kw)
+
+
+_ND_STUDIES = [
+    ("FDA-Authorized AI/ML Tool for Sepsis Prediction: Development and Validation.", "43100001"),
+    ("Machine Learning-Based Prediction of Sepsis and Associated In-Hospital Mortality in Trauma Patients: A Nationwide "
+     "Retrospective Cohort Study for Model Development and Validation.", "43100002"),
+    ("Artificial intelligence-assisted multiparametric ultrasound versus MRI to detect prostate cancer (PCAVISION): a "
+     "prospective, multicentre, paired, non-inferiority, diagnostic study in the Netherlands.", "43100003"),
+    ("Diagnostic accuracy of computer-aided detection-assisted reading versus clinician reading for polyp detection in "
+     "colon capsule endoscopy: a paired, non-inferiority study.", "43100004"),
+    ("Generative Artificial Intelligence for Health Technology Assessment: Opportunities, Challenges, and Policy "
+     "Considerations", ""),
+    ("Generative Artificial Intelligence for Systematic Literature Reviews: A Good Practices Report of an ISPOR Special "
+     "Task Force", ""),
+    ("R WE ready for reimbursement? A round-up of developments in real-world evidence relating to health technology "
+     "assessment: part 29.", "43100007"),
+    ("Evaluating public AI-ECG foundation models across diverse real-world clinical cohorts", ""),
+    ("Scaling ECG foundation models and identifying a threshold for effective representation learning.", "43100009"),
+    ("Reproducible Multidomain Harmonization Framework for AI/ML-Ready Real-World Oncology Data", ""),
+    ("Remote Patient Monitoring for Chronic Heart Failure in a Safety Net Hospital System: A Propensity Matched Cohort "
+     "Study Using Real World Data", ""),
+]
+
+
+def test_near_duplicate_merge_keeps_different_studies_separate():
+    # with their identifiers, and on the titles alone (the words, not only the identifiers, keep them apart)
+    for with_ids in (True, False):
+        items = [_nd(n, t, f"https://pubmed.ncbi.nlm.nih.gov/{p}/" if p and with_ids else f"https://example.org/{n}")
+                 for n, (t, p) in enumerate(_ND_STUDIES)]
+        assert len(build.collapse_near_duplicates(items)) == len(items), with_ids
+
+
+def test_near_duplicate_merge_compares_with_the_lead_only():
+    lead = _nd(1, "Ellipsis Corvus Nimbus raises Series B to expand dermatology triage platform abroad",
+               "https://example.org/1")
+    mid = _nd(2, "Ellipsis Corvus Nimbus Quillon", "https://example.org/2")
+    far = _nd(3, "Corvus Nimbus Quillon", "https://example.org/3")
+    sim = build.duplicate_similarity
+    assert sim(lead, mid) and sim(mid, far) and not sim(lead, far)                  # a chain: lead - mid - far
+    for order in ([lead, mid, far], [far, mid, lead], [mid, far, lead]):
+        assert [[order[n]["id"] for n in c] for c in build.near_duplicate_clusters(order)] == [["n1", "n2"], ["n3"]]
+        assert {i["id"] for i in build.collapse_near_duplicates(order)} == {"n1", "n3"}
+
+
+def test_near_duplicate_merge_ignores_generic_words_and_still_merges_one_story():
+    a = _nd(1, "Real-world clinical evaluation of an AI care model: ready for patients?", "https://example.org/1")
+    b = _nd(2, "Is the world ready? Real clinical study of AI model care for patients", "https://example.org/2")
+    assert not build.duplicate_similarity(a, b) and not build._dup_specific("Real world AI health study model care")
+    pairs = (("Ellipsis Health raises $70M series B, backed by CVS, Salesforce, to expand AI care manager",
+              "Ellipsis Health raises $70M to expand AI care manager"),
+             ("Subtle Medical Receives ANVISA Approval for Two AI Imaging Tools",
+              "Subtle Medical Wins ANVISA Approval for Two AI Imaging Tools"),
+             ("MHRA consults on fast-track for AI medical device updates",
+              "MHRA consults on fast-track for AI medical device updates"))
+    for x, y in pairs:
+        out = build.collapse_near_duplicates([_nd(1, x, "https://example.org/1"),
+                                              _nd(2, y, "https://news.google.com/rss/articles/CBMiA")])
+        assert [i["id"] for i in out] == ["n1"], x
+    # different stories that share a programme or an event series stay apart
+    for x, y in (("Oura Ring to Support ARPA-H Research Into AI-Enabled Heart Failure Care",
+                  "ARPA-H Awards up to $5.4 Million To Ensure Safety of Clinical AI Agent for Heart Failure"),
+                 ("Nordic and Poland LNG Virtual Event: Leveraging AI for regulatory assessment of medical devices",
+                  "India LNG Virtual Event: Digital Transformation & AI in Pharmaceutical and Medical Device Regulation")):
+        assert not build.duplicate_similarity(_nd(1, x, "https://example.org/1"), _nd(2, y, "https://example.org/2")), x
+
+
+def test_different_document_identifiers_never_merge():
+    t = "Corvus triage algorithm for diabetic retinopathy screening in Norway"
+    urls = ["https://pubmed.ncbi.nlm.nih.gov/43100011/", "https://pubmed.ncbi.nlm.nih.gov/43100012/",
+            "https://clinicaltrials.gov/study/NCT01234567", "https://doi.org/10.1000/abc.1",
+            "https://www.federalregister.gov/documents/2026/11/06/2026-22739/x", "https://arxiv.org/abs/2612.00001"]
+    items = [_nd(n, t, u) for n, u in enumerate(urls)]
+    assert len(build.collapse_near_duplicates(items)) == len(urls)
+    # a news report of the paper carries no identifier and merges; a trial cited in an abstract is not the paper's own id
+    assert len(build.collapse_near_duplicates([items[0], _nd(9, t, "https://example.org/news")])) == 1
+    cites = dict(items[0], summary="Registered as NCT01234567.")
+    assert build.different_documents(cites, items[2]) and build.document_ids(cites) == {"pmid:43100011"}
+    # the same paper, read from PubMed and from the publisher's feed: the DOI PubMed lists joins them
+    pm, pub = dict(items[0], _doi="10.1000/ABC.1"), dict(items[3], title="Another wording of the headline")
+    assert not build.different_documents(pm, pub) and len(build.collapse_near_duplicates([pm, pub])) == 1
+    xml = (b"<r><PubmedArticle><MedlineCitation><PMID>1</PMID></MedlineCitation><PubmedData><ArticleIdList>"
+           b"<ArticleId IdType='pubmed'>1</ArticleId><ArticleId IdType='doi'>10.1000/abc.1</ArticleId></ArticleIdList>"
+           b"</PubmedData></PubmedArticle></r>")
+    assert build._parse_pubmed_xml(xml)["1"]["doi"] == "10.1000/abc.1"
+    # two provisions of one Federal Register document are two items
+    fr = [_nd(n, f"CMS CY2027 OPPS final rule: payment for {p}", urls[4] + f"#h-{n}") for n, p in
+          enumerate(("DeepView AI System", "NeuroMatch"))]
+    assert len(build.collapse_near_duplicates(fr)) == 2
+    # nor in the curated event list or the grouping into developments
+    ev = [dict(_nd(n, "FDA draft guidance on generative AI devices: a commentary", u), layer="regulation")
+          for n, u in enumerate(urls[:2])]
+    assert len(build.collapse_event_clusters(ev)) == 2
+    assert build.event_count(build.assign_event_clusters(ev)) == 2
+
+
+def test_developments_group_on_the_lead_only_and_mhra_reports_still_group():
+    items = build.assign_event_clusters(_ev_items(_MHRA_EVENT))
+    assert build.event_count(items) == 1
+    kept = build.collapse_near_duplicates([dict(i, summary="") for i in _ev_items(_MHRA_EVENT)])
+    assert build.event_count(build.assign_event_clusters(kept)) == 1
+    # a - b and b - c report one development each; c does not match a, the lead
+    rows = [("FDA opens Corvus sandbox for triage", "STAT", "https://example.org/1", "2026-12-09", "Industry press"),
+            ("FDA Corvus sandbox adds Nimbus vendor", "STAT", "https://example.org/2", "2026-12-10", "Industry press"),
+            ("FDA warns Nimbus vendor", "STAT", "https://example.org/3", "2026-12-11", "Industry press")]
+    out = build.assign_event_clusters(_ev_items(rows))
+    assert [i["cluster_id"] for i in out] == ["ev-m0", "ev-m0", "ev-m2"]
+    # generic words never link two reports that name the same body
+    rows = [("FDA real-world study of clinical AI models", "STAT", "https://example.org/1", "2026-12-09", "Industry press"),
+            ("FDA says the world is ready for real clinical AI study data", "STAT", "https://example.org/2", "2026-12-09",
+             "Industry press")]
+    assert build.event_count(build.assign_event_clusters(_ev_items(rows))) == 2
+
+
 if __name__ == "__main__":
     sys.exit(_run())
 

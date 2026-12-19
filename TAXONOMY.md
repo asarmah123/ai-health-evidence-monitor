@@ -274,7 +274,14 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   display floor; no classification change) and a baseline of at least 1 per build;
   the count, baseline and percentage are shown together, and smaller counts are listed as "low counts, not
   ranked"; the Home insights use the same floor (2.72).
-- **Events.** Items reporting the same development (the same body named, overlapping key terms, dates within ±3
+- **Near-duplicates.** Reports of one story are reduced to its lead (a primary link over a Google News redirect, then
+  dated, then the fullest title). An item merges only when its title shares at least 3 specific words with the lead's
+  and they are 70% or more of the shorter title's specific words, or 40% or more of both titles' together. Generic words
+  (real, world, AI, health, study, model, clinical, care…) do not count, an item never merges through another member,
+  and two items with different document identifiers (DOI, PMID, NCT, Federal Register number, arXiv id) never merge
+  (2026-12-19).
+- **Events.** An item joins a development only when it matches the development's lead, and never one with a different
+  document identifier (2026-12-19). Items reporting the same development (the same body named, overlapping key terms, dates within ±3
   days) are grouped as one event led by the body's own item when there is one; counts show events, with items in
   brackets where they differ; nothing is dropped and exports keep every item with `cluster_id` and `cluster_lead` (yes
   for the lead report of its development; `is_primary`, the same values, is deprecated and kept for one release) (2.72).
