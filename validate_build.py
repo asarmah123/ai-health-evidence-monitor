@@ -940,16 +940,19 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             if int(t_.replace(",", "")) != _ev_all:
                 R.err("Render", "R01_event_count", "Evidence tab count ≠ recomputed developments",
                       f"rendered={t_} vs events={_ev_all}")
-        # R09 — the Briefing dateline time and date are the build time the header shows (data-built)
+        # R09 — the header's one visible timestamp and the Briefing dateline's date are the build time (data-built)
         m = re.search(r'data-built="(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})', h)
-        d = re.search(r'<p class="dateline">Daily briefing \u00b7 \w+ (\d{1,2}) (\w+) (\d{4}) \u00b7 updated '
-                      r'(\d{2}):(\d{2}) UTC</p>', h)
+        d = re.search(r'<p class="dateline">Daily briefing \u00b7 \w+ (\d{1,2}) (\w+) (\d{4})</p>', h)
+        u = re.search(r"<b>Updated (\d{2}) (\w{3}) (\d{4}) (\d{2}):(\d{2}) UTC</b>", h)
+        import calendar as _cal
+        if m and u:
+            _mab = {n_: i_ for i_, n_ in enumerate(_cal.month_abbr) if n_}.get(u.group(2), 0)
+            if tuple(map(int, m.groups())) != (int(u.group(3)), _mab, int(u.group(1)), int(u.group(4)), int(u.group(5))):
+                R.err("Render", "R09_build_time", "Header timestamp ≠ the build time", f"{m.group(0)[12:]} vs {u.group(0)}")
         if m and d:
-            import calendar as _cal
             _mon = {n_: i_ for i_, n_ in enumerate(_cal.month_name) if n_}.get(d.group(2), 0)
-            if (int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4), m.group(5)) != (
-                    int(d.group(3)), _mon, int(d.group(1)), d.group(4), d.group(5)):
-                R.err("Render", "R09_build_time", "Briefing dateline ≠ the build time in the header",
+            if tuple(map(int, m.groups()[:3])) != (int(d.group(3)), _mon, int(d.group(1))):
+                R.err("Render", "R09_build_time", "Briefing dateline ≠ the build date in the header",
                       f"{m.group(0)[12:]} vs {d.group(0)[30:]}")
         # R02 — embedded ITEMS ids are a subset of the dataset and count matches
         m = re.search(r"const ITEMS=(\[.*?\]);const TOPIC_LABELS=", h, re.S)
@@ -1030,7 +1033,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         _kf_expect = {"developments": _ev_all, "clinical": _events("clinical"),
                       **{k: len(_mat.get(k, ())) for k in B.FORMAL_DECISIONS}} if hasattr(B, "KEY_FIGURES") else {}
         for k, expect in _kf_expect.items():
-            # 2026-12-17: each cell states its count (data-v); a zero cell reads "none identified in monitored records"
+            # 2026-12-17: each cell states its count (data-v); a zero cell reads "none identified, not none made"
             m = re.search(r'data-kf="' + k + r'" data-v="(\d+)">(.*?)</li>', home, re.S)
             if not m:
                 R.warn("Render", "R00_parse", f"could not read the key figure '{k}'")
@@ -1040,7 +1043,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             if v != expect:
                 R.err("Render", "R05_key_figure", f"Rendered key figure '{k}' ≠ recomputed",
                       f"rendered={v} vs expected={expect}")
-            elif (int(shown.group(1)) != v) if shown else (v != 0 or getattr(B, "NONE_IDENTIFIED", "") not in inner):
+            elif (int(shown.group(1)) != v) if shown else (v != 0 or getattr(B, "KEY_FIGURE_ZERO", "") not in inner):
                 R.err("Render", "R05_key_figure", f"Key figure '{k}' shows a different count than it states",
                       f"data-v={v}, shown={shown.group(1) if shown else _html.unescape(re.sub('<[^>]+>', '', inner))}")
         # R07 — every domain count on every page: developments first, items in small text where they differ
@@ -1116,12 +1119,20 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             got = re.findall(r"Publication checks: passed · Source retrieval: (complete|partial \((\d+) of (\d+) "
                              r"failed\))", norm)
             if not got:
-                R.warn("Render", "R00_parse", "could not read the build status (footer Reliability line)")
+                R.warn("Render", "R00_parse", "could not read the build status (Build details)")
             for full, nf, ns in set(got):
                 rf, rs = (0, want["sources"]) if full == "complete" else (int(nf), int(ns))
                 if (rf, rs) != (want["failed"], want["sources"]) or (full == "complete") != (not want["failed"]):
                     R.err("Render", "R06_status_line", "Build status ≠ the build's failed sources",
                           f"rendered={full!r} vs failed={want['failed']} of {want['sources']}")
+            # 2026-12-20: the status line (footer, Analysis) has no time; the two detailed statuses are in Build details
+            upd = re.findall(r"Last update: (all sources retrieved|partial \((\d+) sources? failed\))", norm)
+            if not upd:
+                R.warn("Render", "R00_parse", "could not read the status line (footer)")
+            for full, nf in set(upd):
+                if int(nf or 0) != want["failed"]:
+                    R.err("Render", "R06_status_line", "Status line ≠ the build's failed sources",
+                          f"rendered={full!r} vs failed={want['failed']}")
             if "build validated" in norm.lower():
                 R.err("Render", "R06_status_line", "Retired build-status wording on a page", "build validated")
             for m in set(re.findall(r"· (\d+) sources? failed retrieval · (\d+) served from fallback · \d+ undated "
@@ -1628,7 +1639,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     continue
                 tds = re.findall(r"<td[^>]*>(.*?)</td>", cells, re.S)[1:]
                 for (mk, _l), td in zip(B.A6_COLS, tds):
-                    v = re.match(r"(\d+)(?:<span class=\"vh\"> developments?</span>)?(?:<span class=\"tpi\"> · (\d+) "
+                    v = re.match(r"(\d+)\u2020?(?:<span class=\"vh\"> developments?</span>)?(?:<span class=\"tpi\"> · (\d+) "
                                  r"items</span>)?$", _html.unescape(td))
                     rows = [r_ for r_ in by.get(k, []) if r_.get("materiality") == mk]
                     if v:

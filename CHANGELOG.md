@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-20 (caveats and wording; no taxonomy change)
+
+- Caveats are said once per page. Grouping and body attribution are explained in "How to read the counts", and figures
+  link there ("How counts work"); a data note keeps only what is specific to its figure. In tables a zero is marked
+  "0†" with one footnote: none identified in monitored records, not none made.
+- "Materiality" is shown as "Item type" (filter, chips, Methods). The export column `materiality` is unchanged.
+- Every item from a secondary source carries a "secondary report" tag, in place of a sentence on some of them. On the
+  Briefing it replaces the item-type tag, so each item shows one tag.
+- "Design not identified (title/metadata)" now reads "Design not stated in title or summary".
+- One build timestamp per page, in the header, with "(over a day old)" added in the browser when the build is more than
+  26 hours old. The status line reads "Last update: all sources retrieved" or "Last update: partial (N sources failed)".
+- Shares in sentences are rounded, with the exact figure in brackets: "about a third (26 of 79)"; small counts
+  stay exact ("1 of 19"). Charts, tables and exports keep exact figures.
+
 ## 2026-12-20 (front-page selection; no taxonomy change)
 
 - Featured: in the Regulatory and Market access slots an item from an official channel (a regulator, HTA body or payer) has

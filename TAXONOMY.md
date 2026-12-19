@@ -97,9 +97,9 @@ decides nothing (2.73).
    payment change, as its evidence type already did.
 2. **Study design** (`study_design`, `design_source`, `design_tags`). Clinical evidence and Research items only;
    every other domain exports `not applicable` and shows no design label (HEOR & HTA items show their subtype
-   instead), so "Design not identified" never appears outside those two domains. Precedence: the publication type indexed with a
+   instead), so "Design not stated" never appears outside those two domains. Precedence: the publication type indexed with a
    journal article (PubMed, already in the fetched metadata) > title and metadata rules > `not_stated` ("Design not
-   identified (title/metadata)"). Values: `rct` · `prospective` · `retrospective` · `diagnostic_accuracy` ·
+   stated in title or summary"). Values: `rct` · `prospective` · `retrospective` · `diagnostic_accuracy` ·
    `external_validation` · `real_world` · `systematic_review` · `meta_analysis` · `economic_evaluation` · `preprint` ·
    `trial_registration`. `design_source` is `pubtype`, `title rule` or `none`. An item fitting two designs has a primary
    design and secondary tags (for example a meta-analysis tagged systematic review, an RCT preprint tagged rct). A
@@ -121,7 +121,7 @@ decides nothing (2.73).
 
 1. **Study design and record status are separate.** `study_design` keeps the design only: `rct` · `prospective` ·
    `retrospective` · `diagnostic_accuracy` · `external_validation` · `real_world` · `systematic_review` ·
-   `meta_analysis` · `economic_evaluation`; `not_stated` ("Design not identified (title/metadata)"). `preprint` and
+   `meta_analysis` · `economic_evaluation`; `not_stated` ("Design not stated in title or summary"). `preprint` and
    `trial_registration` are no longer designs: a preprint or a trial registration is read like any other study and
    keeps its own design where one is identified (a preprinted retrospective study is `retrospective`; a registration
    titled as a randomised trial is `rct`). Supersedes 2.76 rule 6 and the provenance-first step of 2.77 rule 2.
@@ -222,15 +222,16 @@ How much weight the item's content carries.
 Since 2.74 a study whose title and summary name no design is stored as `Not stated` (value `not_stated`), no longer
 as the default `Retrospective`; a study that says retrospective keeps `Retrospective`. The CSV / JSON column
 `evidence_maturity` holds the level (0 to 4) and `not_stated` for these studies; the classification history and the
-build history (clinical evidence by design) use the same value. `Not stated` is displayed as "Design not identified
-(title/metadata)": the rules found no design in the title or metadata, which does not mean the study states none.
+build history (clinical evidence by design) use the same value. `Not stated` is displayed as "Design not
+stated in title or summary": no design the rules recognise in the title, the short summary or the indexed publication
+type, which does not mean the study states none.
 `Discovery` (maturity 0, a preprint server's item) is publication status, not research value; since 2.78 the record
 status says it ("Preprint (not peer-reviewed)"). The Evidence filter, the item label and the study-design breakdown
 use the same displayed label.
 
 Facets are automated triage signals, not authoritative determinations, and may contain errors.
 
-**Materiality** says what kind of event an item reports. It is derived only from the stage, source type (body role), evidence type and decision type, first rule that applies: opinion (Commentary, HTA perspective) → `news_commentary`; a consultation or proposal (evidence type Consultation / policy, e.g. a PROPOSED CMS rule or a regulator's own consultation) read at a regulator's or HTA / payer body's own source → `proposed_decision` (2.67; reported by the press, a news search or another publisher it is `news_commentary`, 2.68), never a decision; a coverage or payment change (decision type Coverage or Payment / coding, or evidence type Payment / coverage) read at a regulator's or HTA / payer body's own source → `coverage_or_payment_change`; an HTA recommendation or HTA report read at an HTA / payer source → `formal_hta_recommendation`; procurement, a funding programme or a deployment read at a regulator's or HTA / payer body's own source → `adoption_procurement` (since 2.64, commentary about payment or deployment from the press, a news search or other publishers is `news_commentary`); a regulatory authorisation, guidance, rule / legislation or enforcement / safety action read at a regulator's own source → `formal_regulatory_decision` (the same event reported by the press is `news_commentary`; since 2.69, regulator strategy documents and commission / advisory reports are `other`, conference or agenda news is `news_commentary`, and medicines notices with no AI or software signal are `other`); a study, trial, review, economic evaluation or a paper about HTA → `new_evidence`; news and company events → `news_commentary`; anything else (programmes, governance) → `other`. It is not a verdict on an item's impact.
+**Materiality** (shown on the site as "Item type"; the export column keeps its name) says what kind of event an item reports. It is derived only from the stage, source type (body role), evidence type and decision type, first rule that applies: opinion (Commentary, HTA perspective) → `news_commentary`; a consultation or proposal (evidence type Consultation / policy, e.g. a PROPOSED CMS rule or a regulator's own consultation) read at a regulator's or HTA / payer body's own source → `proposed_decision` (2.67; reported by the press, a news search or another publisher it is `news_commentary`, 2.68), never a decision; a coverage or payment change (decision type Coverage or Payment / coding, or evidence type Payment / coverage) read at a regulator's or HTA / payer body's own source → `coverage_or_payment_change`; an HTA recommendation or HTA report read at an HTA / payer source → `formal_hta_recommendation`; procurement, a funding programme or a deployment read at a regulator's or HTA / payer body's own source → `adoption_procurement` (since 2.64, commentary about payment or deployment from the press, a news search or other publishers is `news_commentary`); a regulatory authorisation, guidance, rule / legislation or enforcement / safety action read at a regulator's own source → `formal_regulatory_decision` (the same event reported by the press is `news_commentary`; since 2.69, regulator strategy documents and commission / advisory reports are `other`, conference or agenda news is `news_commentary`, and medicines notices with no AI or software signal are `other`); a study, trial, review, economic evaluation or a paper about HTA → `new_evidence`; news and company events → `news_commentary`; anything else (programmes, governance) → `other`. It is not a verdict on an item's impact.
 
 ---
 
