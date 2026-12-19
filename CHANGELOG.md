@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-20 (taxonomy 2.81: event listings, relevance gate in Clinical evidence and HEOR & HTA)
+
+- Event and webinar listings (virtual events, webinars, conference and summit announcements, "register now", "join us")
+  are excluded in every domain; reports from an event stay.
+- Relevance gate: a Clinical evidence or HEOR & HTA item also needs an AI term or a named digital-health pathway;
+  methods papers on how digital health technologies are valued, assessed or reimbursed stay.
+- The gate reads the title, the full abstract and the keywords (for a trial registration, the registry record) instead of
+  the short display summary. A journal, preprint or registry item with no abstract or description available is not
+  judged on its title and stays; the new last export column `relevance_basis` records the text read.
+- AI terms added: classifier, semi-supervised, automated sleep staging.
+- Methods → Classification says which text each rule reads. Each history row records the counting-rules version.
+- Gold: three rows added (a value-assessment methods paper kept, an HEOR & HTA item and a clinical item excluded); two rows
+  are now expected excluded (a conference listing and a preprint with no AI term in its abstract).
+
 ## 2026-12-19 (grouped rule titles)
 
 - The single Briefing and RSS entry for the provisions of one payment rule now reads "<rule>: N payment provisions".

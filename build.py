@@ -324,7 +324,19 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       for a registered trial); an education or training-only news item or page -1; at equal score an official formal
 #       decision ranks first and a trial registration or a preprint last; the Clinical evidence featured slot prefers a
 #       journal-indexed article, then a preprint, then a registration.
-TAXONOMY_VERSION = "2.80"
+# 2.81: (2026-12-20) (1) event and webinar listings (virtual event, webinar, conference or summit announcement, "register
+#       now", "join us") are excluded in every domain; a report from an event is not a listing. (2) The technology test
+#       of the relevance gate extends to Clinical evidence and HEOR & HTA: an AI term or a named digital-health pathway
+#       (or a methods paper on valuing digital health technologies). (3) The gate reads the title, the
+#       full abstract (or the registry record) and the indexed keywords, not the short display summary; a journal,
+#       preprint or registry item whose abstract or description the build does not hold is not judged and stays
+#       (export column relevance_basis). New AI terms: classifier, semi-supervised, automated sleep staging.
+TAXONOMY_VERSION = "2.81"
+# The counting rules: (first build date, version) of every change that moves published counts. Each history row records
+# the version it was counted under, so a trend compares builds counted the same way. Add a line with any such change
+# (it need not be a taxonomy change: 2.80 includes the near-duplicate merge fix of the same day).
+COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"))
+COUNTING_RULES_VERSION = COUNTING_RULES[-1][1]
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
 CLASSIFICATION_NOTE = "Topic classification from titles and metadata. Not an assessment of evidence quality."
@@ -553,6 +565,24 @@ def clean(text: str, limit: int = 320) -> str:
     text = BeautifulSoup(text, "html.parser").get_text(" ")
     text = re.sub(r"\s+", " ", text).strip()
     return text[: limit - 1] + "…" if len(text) > limit else text
+
+
+def gate_text(text: str) -> str:
+    """2.81: a source's uncut abstract or record text, for the relevance gate only (item key `_text`: never published,
+    stored or shown; the published summary keeps its short display cut)."""
+    return clean(text, 20000)
+
+
+FEED_ABSTRACT_MIN = 200                # characters left once the citation line and the repeated title are taken out
+
+
+def feed_abstract(summary, title):
+    """2.81: the abstract a journal or preprint feed carries, or '' when its description is only a citation line
+    ("<journal>, Published online: <date>; doi:...") with the title again, or a one-line standfirst."""
+    t = gate_text(summary)
+    body = re.sub(r"^.{0,80}?\bPublished online:[^;]{0,40};\s*doi:\s*\S+", " ", t)
+    body = body.replace(title or "\0", " ").strip()
+    return t if len(body) >= FEED_ABSTRACT_MIN else ""
 
 
 # Written-out feed dates some publishers put in <pubDate> instead of RFC 822 (Fierce Healthcare: "Dec 8, 2026 3:40pm").
@@ -1315,6 +1345,27 @@ def is_stock_tip(title):
             or len(_TICKER_RE.findall(t)) >= 2)
 
 
+# 2.81: a listing of an event (a virtual event, webinar, conference, summit or workshop; "register now", "join us") is an
+# invitation, not a development. Reports of what was said or decided at an event are not listings.
+_EVENT_NOUN = r"(?:conference|summit|forum|congress|symposium|workshop|webinar|webcast|expo|masterclass|roundtable|town hall)"
+_EVENT_LISTING_RE = re.compile(
+    r"\bvirtual (?:event|conference|summit|forum|symposium|workshop|meeting)\b|\bwebinars?\b|\bregister (?:now|today|here)\b"
+    r"|\bregistration (?:is )?(?:now )?open\b|\bregistrations? opens?\b|\bjoin us\b|\bsave the date\b"
+    r"|^[^:]{0,70}\b" + _EVENT_NOUN + r"(?: 20\d\d)?\s*:"                         # "RAPS Workshop: <topic>"
+    r"|^(?:[\w&'\u2019/-]+ ){1,8}" + _EVENT_NOUN + r"(?: 20\d\d)?\s*$"             # the title is the event's name
+    r"|\b(?:announces?|announced|to host|will host|invites?)\b[^:;]{0,60}\b" + _EVENT_NOUN + r"\b", re.I)
+_EVENT_REPORT_RE = re.compile(
+    r"\btakeaways?\b|\brecap\b|\bhighlights?\b|\breport(?:s|ed)? (?:from|on)\b|\bsummary\b|\bproceedings\b|\bkey (?:points|lessons)\b"
+    r"|\b(?:at|from|during) (?:the |its |this year's )?(?:[\w&'\u2019/-]+ ){0,6}" + _EVENT_NOUN + r"\b", re.I)
+
+
+def is_event_listing(i):
+    """2.81: the item's title announces or lists an event. A journal article, preprint or trial record never is one."""
+    ti = i.get("title", "") or ""
+    return bool(_EVENT_LISTING_RE.search(ti) and not _EVENT_REPORT_RE.search(ti)
+                and record_status(i) in ("other", "conference abstract"))
+
+
 def _is_out_of_scope(i):
     src = i.get("source", "")
     ti = i.get("title", "")
@@ -1328,6 +1379,9 @@ def _is_out_of_scope(i):
         return True
     #     2.80: investor content (stock tips, stock lists, buy / sell ratings) is excluded in every domain
     if is_stock_tip(ti):
+        return True
+    #     2.81: event and webinar listings are excluded in every domain
+    if is_event_listing(i):
         return True
     # (c) lightweight 'quick review' format — not a substantive evidence contribution
     if _QUICK_REVIEW_RE.search(ti):
@@ -1744,6 +1798,8 @@ def fetch_rss(sources, now, default_days):
                 "date": when.strftime("%Y-%m-%d") if when else _article_date(link),
                 "summary": clean(e.get("summary", "")),
             })
+            if source_type(items[-1]) in ("Journal / evidence", "Preprint / research"):
+                items[-1]["_text"] = feed_abstract(e.get("summary", ""), title)      # 2.81: the uncut abstract, if any
     if n_empty:
         print(f"  · {n_empty} feed(s) returned no entries (quiet is normal for low-cadence feeds)", file=sys.stderr)
     return items, dead
@@ -2043,6 +2099,7 @@ def fetch_pubmed(sources, default_days):
                 "source": s["name"], "tier": s["tier"], "layer": s["layer"],
                 "date": date,
                 "summary": clean(det.get("abstract") or authors, 380),
+                "_text": gate_text(det.get("abstract", "")),       # 2.81: the uncut abstract, for the relevance gate
                 "pubtype": pubtype,
                 "mesh": det.get("mesh", []),
                 "keywords": det.get("keywords", []),
@@ -2422,6 +2479,22 @@ def ctgov_status_text(code):
     return CTGOV_STATUS.get(code) or code.replace("_", " ").capitalize()
 
 
+def ctgov_gate_text(p):
+    """2.81: what the relevance gate reads of a registry record besides its brief title: official title, brief summary,
+    detailed description, conditions, keywords, interventions and arms; '' when the record has no description. The
+    sponsor is left out (its name is not an AI signal)."""
+    c, a, d = p.get("conditionsModule", {}), p.get("armsInterventionsModule", {}), p.get("descriptionModule", {})
+    if not (d.get("briefSummary") or d.get("detailedDescription")):
+        return ""
+    parts = [p.get("identificationModule", {}).get("officialTitle"), d.get("briefSummary"), d.get("detailedDescription"),
+             *(c.get("conditions") or []), *(c.get("keywords") or [])]
+    for x in a.get("interventions") or []:
+        parts += [x.get("type"), x.get("name"), x.get("description")]
+    for x in a.get("armGroups") or []:
+        parts += [x.get("label"), x.get("description")]
+    return " ; ".join(str(x) for x in parts if x)
+
+
 def fetch_ctgov(sources, lookback):
     """ClinicalTrials.gov API v2 — evidence generation as a leading indicator.
     The endpoints are the tell: an economic or utilisation endpoint means someone is
@@ -2473,6 +2546,7 @@ def fetch_ctgov(sources, lookback):
                 "date": when[:10] if when else "",
                 "geo_country": geo, "sponsor": sponsor,
                 "summary": clean(f"{bits} — primary endpoint: {primary}" if primary else bits, 220),
+                "_text": gate_text(ctgov_gate_text(p)),            # 2.81: for the relevance gate
             })
     return items, dead
 
@@ -2617,6 +2691,7 @@ def log_history(items, terms, token=None, health=None, o=None, built_iso=None):
         "build_id": _bid,
         "generated_at": _gen,
         "taxonomy_version": TAXONOMY_VERSION,   # stamp the rules used, so a reset/filter is data-driven
+        "counting_rules": COUNTING_RULES_VERSION,   # 2.81: builds compare only under the same counting rules
         "total": len(items),
         # 2026-12-16: developments (events) in this build, for the Key points "typical" comparison
         "events_total": event_count(items),
@@ -3951,14 +4026,25 @@ _REL_CLIN = re.compile(r"clinical|patient|diagnos|treatment|therap|\bdisease\b|\
 
 
 HEALTH_SYSTEM_LAYERS = ("clinical", "regulation", "access", "heor")
+AI_GATED_HEALTH_LAYERS = ("clinical", "heor")       # 2.81: health by domain, but published only with a technology signal
 # 2.80: Methods → Classification → Scope
-SCOPE_NOTE = ("Published items are about AI in health. A Research or Industry item that is health without AI (digital "
-              "health without an AI term counts only through a named digital-health pathway: DiGA, "
-              "digital therapeutics, PECAN, FDA's TEMPO pilot), AI without health, or basic biology with no health focus "
-              "(healthcare relevance: Adjacent AI) is not published: it is in no page, count, featured slot, RSS feed or "
-              "export. A press release on a press-release wire about a company's own product is not published in any "
+SCOPE_NOTE = ("Published items are about AI in health. A Research, Clinical evidence, HEOR & HTA or Industry item that is "
+              "health without AI (digital health without an AI term counts only through a named digital-health pathway: "
+              "DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot, or a methods paper on how digital "
+              "health technologies are valued, assessed or reimbursed), and a Research or Industry item that is AI without "
+              "health or basic biology with no health focus (healthcare relevance: Adjacent AI), is not published: it is "
+              "in no page, count, featured slot, RSS feed or export. Event and webinar listings are not published in any "
+              "domain. A press release on a press-release wire about a company's own product is not published in any "
               "domain; a regulatory approval reported only in such a release is not counted as a report. Investor content (stock tips, "
               "stock lists, buy or sell ratings) is not published either.")
+# 2.81: Methods → Classification: which text each rule reads
+RULE_TEXT_NOTE = ("Relevance: title, full abstract and keywords where available; for a trial registration, the titles, "
+                  "summary, detailed description, conditions, interventions and arms. Other facets: title and metadata "
+                  "(source, date, publication type and a short summary where the source gives one). A journal, preprint or "
+                  "registry item in Clinical evidence or HEOR & HTA whose abstract or description is not available to the "
+                  "build is not judged on its title alone: it stays, and the export records \u201c" "title only \u2014 not gated"
+                  "\u201d (relevance_basis). Before that, an intake filter keeps items that mention AI or digital health in "
+                  "the title, short summary or keywords.")
 ADJACENT_AI = "Adjacent AI"
 # 2.80: the technology test of the relevance facet: an AI term, an AI method or a paired "algorithm". Digital health
 # without an AI term (an app, a wearable, telehealth, "digital health") is not a technology signal for a Research or
@@ -3968,7 +4054,8 @@ _REL_AI_TERMS_RE = re.compile(
     r"|large language model|language models?|foundation model|\bgenerative\b|computer vision"
     r"|natural language processing|predictive model|predictive analytics?|clinical decision support|decision support"
     r"|computer aided|autonomous|ambient voice|radiomics|automated (?:detection|diagnosis|triage)|chatbot|chatgpt"
-    r"|\bgpt\b|\bagents?\b|agentic|\brobot\w*|information extraction|digital twin")
+    r"|\bgpt\b|\bagents?\b|agentic|\brobot\w*|information extraction|digital twin"
+    r"|\bclassifiers?\b|\bsemi ?supervised\b|automated sleep (?:staging|scoring|stagers?)")                       # 2.81
 _REL_DIGITAL_PATHWAY_RE = re.compile(r"\bdiga\b|digitale gesundheitsanwendung|digital health application"
                                      r"|digital therap\w*|prescription digital|\bdtx\b|\bpecan\b|\btempo\b")
 # 2.80: a basic-biology title (proteins, genes, cells, molecules) with no health term in the title is AI without health:
@@ -4007,26 +4094,82 @@ def has_health_signal(title, summary=""):
             or bool(_REL_HEALTH_OPS_RE.search(t)) or bool(_EHR_VENDOR_RE.search(t)))
 
 
+_HYPHENS_RE = re.compile("[-\u2010\u2011\u2012\u2013]")       # 2.81: typographic hyphens too ("machine\u2011learning")
+BASIS_TITLE_ONLY = "title only \u2014 not gated"
+_GATE_RECORD_TYPES = ("Journal / evidence", "Preprint / research", "Trial registry")
+
+
+def relevance_basis(i):
+    """2.81: the text the relevance gate judged the item on (export column). A journal, preprint or registry item in
+    Clinical evidence or HEOR & HTA whose abstract or description the build does not hold is not judged: it stays."""
+    if i.get("layer", "") in HEALTH_SYSTEM_LAYERS and i.get("layer") not in AI_GATED_HEALTH_LAYERS:
+        return "not applied in this domain"
+    if has_role(i, "ai_native"):
+        return "AI-only source"
+    st = i.get("stype") or source_type(i)
+    if i.get("_text"):
+        return "title and registry record" if st == "Trial registry" else "title, full abstract and keywords"
+    if st in _GATE_RECORD_TYPES and i.get("layer") in AI_GATED_HEALTH_LAYERS:
+        return BASIS_TITLE_ONLY
+    return "title and short summary"
+
+
+def relevance_text(i):
+    """2.81: the text the relevance gate reads besides the title: the published summary, the uncut abstract or registry
+    text the build holds (`_text`), and the indexed keywords and MeSH terms. A trial sponsor's name is left out."""
+    s = i.get("summary", "") or ""
+    if i.get("sponsor"):
+        s = s.replace(i["sponsor"], " ")
+    return " ; ".join(x for x in [s, i.get("_text") or "", *(i.get("keywords") or []), *(i.get("mesh") or [])] if x)
+
+
 def has_tech_signal(i):
-    """2.80: an AI term, AI method or paired "algorithm" in the title or summary, a named digital-health reimbursement
-    pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot), or an AI-native source (arXiv, NEJM AI)."""
-    t = (i.get("title", "") + " " + (i.get("summary", "") or "")).lower().replace("-", " ")
+    """2.80: an AI term, AI method or paired "algorithm" in the title, summary, full abstract or keywords (2.81:
+    relevance_text), a named digital-health reimbursement pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO
+    pilot), or an AI-native source (arXiv, NEJM AI)."""
+    t = _HYPHENS_RE.sub(" ", (i.get("title", "") + " " + relevance_text(i)).lower())
     if (_REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t)
             or _REL_DIGITAL_PATHWAY_RE.search(t)):
         return True
     return has_role(i, "ai_native")
 
 
+# 2.81: the one exception of the gate in Clinical evidence and HEOR & HTA (either can hold one): a methods paper on how digital health technologies are valued,
+# assessed or reimbursed (the title names the technologies, the value question and a method). An applied evaluation of
+# one digital product is not a methods paper.
+_DIGITAL_HEALTH_TECH_RE = re.compile(r"\bdigital (?:health|medicine|technolog\w+|care)\b|\be ?health\b|\bm ?health\b|\btelehealth\b"
+                                     r"|\btelemedicine\b|\bhealth apps?\b|\bmobile health\b")
+_VALUE_QUESTION_RE = re.compile(r"\bvalue\b|\bhta\b|health technology assessment|economic evaluation|cost effectiveness|cost utility"
+                                r"|\breimburs\w+|budget impact|coverage decisions?")
+_METHODS_PAPER_RE = re.compile(r"\bframeworks?\b|\bmethod\w*\b|\brecommendations?\b|\bguidance\b|\bcriteria\b|\bchecklist\b"
+                               r"|\btaxonomy\b|good practices?|\breimbursement decisions?\b|\bassessment of digital\b"
+                               r"|\bapproach(?:es)? to\b|\bassessing the value\b|\bevaluation approaches\b")
+
+
+def is_digital_value_methods(i):
+    """2.81: an HTA, reimbursement or economic-evaluation methods paper about digital health technologies (title)."""
+    t = (i.get("title", "") or "").lower().replace("-", " ")
+    return bool(_DIGITAL_HEALTH_TECH_RE.search(t) and _VALUE_QUESTION_RE.search(t) and _METHODS_PAPER_RE.search(t))
+
+
 def adjacent_reason(i, title_only=False):
-    """2.80: why an item is Adjacent AI, or '' when it is not. Only Research and Industry items can be Adjacent AI;
-    an item in a health-system domain (clinical, regulatory, HEOR & HTA, market access) is health by its domain.
+    """2.80: why an item is Adjacent AI, or '' when it is not. Research and Industry items take every test. 2.81: a
+    Clinical evidence or HEOR & HTA item needs the technology signal too (health without AI), except a
+    methods paper on valuing digital health technologies, and only when the build holds its abstract or description
+    (relevance_basis); it is health by its domain. Regulatory and Market access
+    items are never Adjacent AI.
     'health without AI': no AI term (digital health counts only as a named reimbursement pathway); 'AI without health': no health term;
     'basic biology': a title about proteins, genes or cells with no health term.
     With title_only (a graded gold row that stores no summary text) only the title-decidable test runs: the absence of
     an AI or a health signal cannot be read from a title alone."""
-    if i.get("layer", "") in HEALTH_SYSTEM_LAYERS:
+    layer = i.get("layer", "")
+    if layer in AI_GATED_HEALTH_LAYERS:
+        if title_only or has_tech_signal(i) or relevance_basis(i) == BASIS_TITLE_ONLY:
+            return ""
+        return "" if is_digital_value_methods(i) else "health without AI"
+    if layer in HEALTH_SYSTEM_LAYERS:
         return ""
-    title, summary = i.get("title", "") or "", i.get("summary", "") or ""
+    title, summary = i.get("title", "") or "", relevance_text(i)
     if not title_only and not has_tech_signal(i):
         return "health without AI"
     if not title_only and not has_health_signal(title, summary):
@@ -4041,7 +4184,8 @@ def graded_adjacent_reason(raw, stage, summary="", title_only=False):
     with the summary text it stores; '' when it is published."""
     if not stage or stage == "(excluded)":
         return ""
-    return adjacent_reason(dict(raw, layer=stage, summary=summary or ""), title_only=title_only)
+    # the stored signal terms stand for the abstract the build reads
+    return adjacent_reason(dict(raw, layer=stage, summary=summary or "", _text=summary or ""), title_only=title_only)
 
 
 def is_adjacent(i):
@@ -8297,7 +8441,9 @@ def write_export(items, built_iso=None):
             "parent_doc", "parent_doc_id", "study_design", "design_source", "design_tags", "heor_subtype",
             # 2.78: what kind of record the item is (appended last): journal-indexed article, preprint, trial
             # registry record, conference abstract or other (2.79: "journal-indexed article" was "peer-reviewed article")
-            "record_status"]
+            "record_status",
+            # 2.81: what the relevance gate read (appended last)
+            "relevance_basis"]
     _bid, _gen = build_identity(built_iso)
 
     def row_of(i):
@@ -8347,6 +8493,7 @@ def write_export(items, built_iso=None):
             "design_tags": ";".join(_sd_of(i)[1]),
             "heor_subtype": i["heor_subtype"] if "heor_subtype" in i else heor_subtype(i),
             "record_status": i.get("record_status") or record_status(i),
+            "relevance_basis": i.get("relevance_basis") or relevance_basis(i),
         }
 
     rows = [row_of(i) for i in items]
@@ -8959,6 +9106,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         i["stype"] = source_type(i)
         i["etype"], i["strength"] = classify_evidence(i)
         i["relevance"] = healthcare_relevance(i)
+        i["relevance_basis"] = relevance_basis(i)                                     # 2.81
         i["modality"] = ai_modality(i)
         i["maturity"], i["maturity_lab"] = evidence_maturity(i)
         i["study_design"], i["design_tags"], i["design_source"] = study_design(i)     # 2.77
@@ -9121,6 +9269,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                          f'<h3 class="m-h">Domains</h3><details class="faqi"><summary>The {len(LAYERS)} domains</summary>'
                          '<ul class="principles">' + "".join(f'<li><b>{html.escape(FIG_LAYER_LABEL[k])}.</b> {html.escape(LAYER_NAV[k][1])}</li>' for k in LAYERS) + '</ul></details>'
                          f'<h3 class="m-h" id="scope">Scope</h3><p class="abt">{html.escape(SCOPE_NOTE)}</p>'
+                         f'<h3 class="m-h" id="text-read">Which text each rule reads</h3><p class="abt">{html.escape(RULE_TEXT_NOTE)}</p>'
                          '<h3 class="m-h">Materiality</h3>'
                          '<p class="abt"><b>Materiality: what an item reports.</b> ' + html.escape("; ".join(MATERIALITY_LABEL[v] for v in MATERIALITY_VALUES)) + '.</p>'
                          f'<h3 class="m-h">Study design not identified</h3><p class="abt">{html.escape(DESIGN_NOT_STATED_NOTE)}</p>'
@@ -9147,7 +9296,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     <li><b>No causal claims.</b> We report what changed and how unusual it is — never why, beyond what the counts support.</li>
     <li><b>Ranking is priority, not confidence.</b> Order follows explicit additive rules; every item shows its own “Why ranked” breakdown.</li>
     <li><b>Informational only — automated classification.</b> Evidence stages, primary/secondary strength and market-access facets (decision and payer type) are generated by rules and a fixed taxonomy for triage — they are automated intelligence signals, not authoritative determinations, and may contain errors.</li>
-    <li><b>What can be missed.</b> Classification reads titles and metadata (source, date, a short summary where the source gives one), not full text. Items that don’t mention AI, use other terminology, are in local languages, or appear only in databases, payer bulletins or procurement notices can be missed. Depth of monitoring varies by jurisdiction: see <a href="coverage.html">source coverage</a>.</li>
+    <li><b>What can be missed.</b> Classification reads titles and metadata (source, date, a short summary where the source gives one), and the relevance check reads abstracts where available; no rule reads a paper’s full text. Items that don’t mention AI, use other terminology, are in local languages, or appear only in databases, payer bulletins or procurement notices can be missed. Depth of monitoring varies by jurisdiction: see <a href="coverage.html">source coverage</a>.</li>
     <li><b>A signal, not proof.</b> A code, an HTA recommendation, an authorisation or a trial registration is a signal, not proof of reimbursement, implementation, superiority or efficacy.</li>
     <li><b>Verify against the source.</b> An automated monitor can miss, misclassify or fail to date an item, and sources may change or retract. Nothing here is medical, regulatory, reimbursement, legal or investment advice, and inclusion of an item implies no endorsement.</li>
   </ul>
@@ -9155,7 +9304,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   <ul class="principles">
     <li><b>English-language bias.</b> Titles are matched against English terms, so items published only in other languages are under-represented.</li>
     <li><b>Reliance on news search.</b> Where no direct feed exists, coverage depends on news search, which can miss or delay official items.</li>
-    <li><b>Titles and metadata only.</b> Classification reads titles and metadata, not full text.</li>
+    <li><b>Titles, metadata and abstracts only.</b> Classification reads titles and metadata, and the relevance check also reads abstracts; neither reads full text.</li>
     <li><b>Uneven depth by jurisdiction.</b> Monitoring depth differs between jurisdictions: see <a href="coverage.html">source coverage</a>.</li>
   </ul>"""
     _m_questions = """<div class="faq">

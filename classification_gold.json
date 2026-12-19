@@ -402,14 +402,13 @@
    "url": "https://www.medrxiv.org/content/10.64898/2026.08.21.26361013v1?rss=1",
    "declared_layer": "clinical",
    "gnews": false,
-   "expect_stage": "clinical",
+   "expect_stage": "(excluded)",
    "expect_source_type": "Preprint / research",
    "expect_region": "",
    "expect_evidence_type": "Preprint",
    "expect_strength": "Primary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence",
    "summary_terms": [
     "digital health",
     "remote monitoring"
@@ -699,7 +698,8 @@
    "expect_payer_type": "",
    "expect_materiality": "new_evidence",
    "summary_terms": [
-    "mobile application"
+    "mobile application",
+    "AI"
    ]
   },
   {
@@ -1153,14 +1153,13 @@
    "url": "https://news.google.com/rss/articles/CBMivAFBVV95cUxQM0JvVHlCRG00ZlJoTVNXTTNhUFVxdV9qbE1hbWpkTGoyUmxCa29wRkwwblBOYVV3UzJycEdjRmZxSUlLTjVnbVFienNrQzlFZC1GRF9EZWZBNllPb0hmX0dHSlR3eFVRa3ZWTlh1OEJBWlNfb096NnlaMllxZmwzOEhfZ0xkcHBGYm1xM3VnbngwV1NQZkJvNjRROFJqTWtUV1VBNHRIaWJRTk1tZTlpRXJ6UF9vM3Zzd0hwNQ?oc=5",
    "declared_layer": "regulation",
    "gnews": true,
-   "expect_stage": "industry",
+   "expect_stage": "(excluded)",
    "expect_source_type": "Other",
    "expect_region": "",
    "expect_evidence_type": "Regulatory guidance",
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
-   "expect_payer_type": "",
-   "expect_materiality": "news_commentary"
+   "expect_payer_type": ""
   },
   {
    "title": "Weekly OHDSI Digest – July 13, 2026",
@@ -1335,6 +1334,62 @@
    "expect_payer_type": "National payer",
    "expect_materiality": "coverage_or_payment_change",
    "expect_record_status": "other"
+  },
+  {
+   "title": "Assessing the Value of Digital Health Interventions: A Systematic Review of Evaluation Frameworks and Approaches, Key Dimensions and Criteria.",
+   "source": "PubMed — digital health value & reimbursement",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42838252/",
+   "declared_layer": "heor",
+   "gnews": false,
+   "case": "2.81",
+   "expect_stage": "clinical",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Systematic review",
+   "expect_strength": "Secondary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence",
+   "expect_record_status": "journal-indexed article",
+   "summary_terms": [
+    "digital health"
+   ]
+  },
+  {
+   "title": "Cost-utility analysis of adding a digital intervention to health behavior counseling to prevent childhood obesity.",
+   "source": "PubMed — digital health value & reimbursement",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43180394/",
+   "declared_layer": "heor",
+   "gnews": false,
+   "case": "2.81",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Economic evaluation",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "summary_terms": [
+    "digital intervention"
+   ]
+  },
+  {
+   "title": "Digital health literacy as a public health capability: a systematic review of behavioral mechanisms, digital inequalities, and intervention pathways.",
+   "source": "PubMed — digital health value & reimbursement",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43201252/",
+   "declared_layer": "heor",
+   "gnews": false,
+   "case": "2.81",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Systematic review",
+   "expect_strength": "Secondary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "summary_terms": [
+    "digital health"
+   ]
   }
  ]
 }
