@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-19 (near-duplicate merge; taxonomy unchanged)
+
+- The near-duplicate merge chained unrelated studies through shared words ("real", "world", "ready") and removed them
+  from the site. An item now merges only when it is similar to the cluster's lead; generic words do not count; the
+  threshold is higher; and two items with different document identifiers (DOI, PMID, NCT, Federal Register number,
+  arXiv id) never merge. A PubMed record and the publisher's own item for the same DOI still merge.
+- The grouping of reports into developments follows the same principles: each item is compared with the development's
+  lead, never through another member, and different document identifiers are never one development.
+- 19 December, items entering the merge: 162; merged away: 34 before, 3 after.
+
 ## 2026-12-19 (pre-launch polish; taxonomy unchanged)
 
 - Briefing: the clinical key figure shows only "N of M with design not identified" (the record-status breakdown stays

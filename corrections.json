@@ -152,6 +152,14 @@
    "facet": "Ranking",
    "what": "A trial registration scores −1 (was +1 as a registered trial); a news item or page about education or training only −1. At equal score an official formal decision ranks first and a trial registration or a preprint last. The Clinical evidence featured slot prefers a journal-indexed article, then a preprint, then a registration. 16 December build: 5 registrations change score and the Clinical evidence slot moves from a registration to a journal-indexed article; 18 December build: 11 registrations change score, the top-ranked registration moves from first to fifth place, and the Clinical evidence slot moves from a registration to a journal-indexed article. No item in either build is education or training only.",
    "why": "For readers deciding on adoption and funding, a formal decision matters more than a planned study, and a registration reports no results."
+  },
+  {
+   "date": "2026-12-19",
+   "taxonomy": "2.80",
+   "page": "All pages; RSS; export",
+   "facet": "Counts (near-duplicate merge)",
+   "what": "Unrelated items are no longer merged as near-duplicates. An item merges only with a lead report whose title shares most of its specific words, never through a third item, and never when the two carry different document identifiers. 19 December build: 34 items were merged away before, 3 after; 25 of those restored are journal articles, preprints, trial registrations or institutional reports.",
+   "why": "Shared generic words chained different studies together, so the counts of clinical evidence and other developments were too low."
   }
  ]
 }

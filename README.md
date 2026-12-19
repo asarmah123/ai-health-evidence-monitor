@@ -92,7 +92,7 @@ Everything runs on a schedule and renders to a single static page, so there is n
 
 ## Methodology
 
-- **Deduplication** by exact URL, then near-duplicate collapsing — the same event reported by several outlets is reduced to one, deterministically by shared distinctive tokens.
+- **Deduplication** by exact URL, then near-duplicate collapsing — the same event reported by several outlets is reduced to one when its title shares most of its specific words with the lead report; generic words do not count, and items with different document identifiers (DOI, PMID, NCT, Federal Register number) are never merged.
 - **Classification** into stage, jurisdiction and body is rule-based and auditable.
 - **Attribution** — each item shows its real publisher, and every row links to its primary source.
 - **Ranking** follows explicit, additive rules (device authorisations, economic-endpoint trials, major-regulator actions, recency); it reflects priority, not confidence, and every item exposes its own "why ranked" breakdown.
