@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 (consistent labels; no taxonomy change)
+
+- Every item shows one badge, worded the same on the Briefing, in Evidence and in RSS: its item type, and for a secondary
+  item "<item type> · Secondary report". This replaces the separate "secondary report" tag.
+- Briefing key figures: a zero reads "none identified in monitored records".
+- An unresolved Google News link is marked "(via Google News)" on every page.
+
 ## 2026-12-20 (caveats and wording; no taxonomy change)
 
 - Caveats are said once per page. Grouping and body attribution are explained in "How to read the counts", and figures

@@ -6211,7 +6211,7 @@ def test_what_this_is_lines_are_fixed_short_and_stored_once():
     assert set(build.WHAT_THIS_IS) == set(build.MATERIALITY_VALUES) | {"other_official"}
     for k, line in build.WHAT_THIS_IS.items():
         assert len(line.split()) <= 20, (k, line)
-        if k == "news_commentary":                 # 2026-12-20: the "secondary report" tag says it
+        if k == "news_commentary":                 # the badge says "Secondary report"
             assert line == ""
             continue
         assert src.count(" ".join(line.split()[:3])) == 1, ("stored once", k)
@@ -6246,16 +6246,15 @@ def test_badges_and_lines_on_home_evidence_and_rss():
     assert top
     for e in top:
         lead = e["lead"]
-        assert f'class="bdg bdg-{"secondary" if build.is_secondary(lead) else build.badge_of(lead)}"' in home
+        assert f'class="bdg bdg-{build.badge_of(lead)}">{_h.escape(build.badge_text(lead))}</span>' in home
         # the Briefing's compact cards and rows carry no "what this is" line (Evidence and RSS keep it)
         assert not build.what_this_is(lead) or _h.escape(build.what_this_is(lead)) not in home
     assert 'class="art-w"' not in home
     xml = build._rss_xml("t", "d", build.rss_entries(items))
     for e in build.rss_entries(items):
         lead = e["lead"]
-        assert _h.escape(build.BADGE_LABEL[build.badge_of(lead)]
-                         + (": " + build.what_this_is(lead) if build.what_this_is(lead) else "")
-                         + (" · secondary report" if build.is_secondary(lead) else "") + " · ") in xml
+        assert _h.escape(build.badge_text(lead)
+                         + (": " + build.what_this_is(lead) if build.what_this_is(lead) else "") + " · ") in xml
     page = _render_page()
     assert "const BADGE=" in page and "const WHAT=" in page and 'class="bdg bdg-${' in page
     assert 'class="what"' in page
@@ -6624,10 +6623,10 @@ def test_briefing_key_figure_strip_and_build_status_line():
     assert want["formal_hta_recommendation"] == o["materiality"].get("formal_hta_recommendation", 0)
     for k_, lbl_ in (("formal_regulatory_decision", "regulatory decisions detected"),
                      ("formal_hta_recommendation", "HTA recommendations detected")):
-        # 2026-12-17: a zero cell reads "<name>: none identified, not none made", a non-zero one the count and label
+        # 2026-12-17: a zero cell reads "<name>: none identified in monitored records", a non-zero one the count and label
         assert (f'<span class="kf-l">{lbl_}</span>' in kf if want[k_] else
                 f'<span class="kf-l">{build.KEY_FIGURE_NAME[k_]}:</span> <span class="kf-z">'
-                f'{build.KEY_FIGURE_ZERO}</span>' in kf), k_
+                f'{build.NONE_IDENTIFIED}</span>' in kf), k_
     assert home.index('<ul class="kf"') < home.index('<div class="dsbar"')                  # above the domain stack
     assert '<span class="dterm" tabindex="0" aria-describedby="def-dev"' in kf and 'id="kf-def"' not in home
     assert build.DEVELOPMENTS_DEF in _html_unescape(home)
@@ -8030,11 +8029,11 @@ def test_document_identifier_only_from_the_item_own_metadata():
 def test_unresolved_google_news_links_carry_a_note_and_never_the_publisher_homepage():
     it = {"gnews": True, "resolved_url": None, "url": "https://news.google.com/rss/articles/CBMa",
           "publisher_url": "https://outlet.example"}
-    assert build._via_gnews_html(it) == ' · <span class="viagn">link via Google News</span>'
+    assert build._via_gnews_html(it) == ' <span class="viagn-q">(via Google News)</span>'
     assert build._via_gnews_html(dict(it, resolved_url="https://outlet.example/a")) == ""
     assert build.link_url(it) == it["url"] and build.link_url(it) != it["publisher_url"]
     assert build.link_status(it) == "unresolved via Google News"
-    assert "link via Google News" in build.JS and "publisher_url" not in build.CLIENT_FIELDS
+    assert "(via Google News)</span>" in build.JS and "link via Google News" not in build.JS and "publisher_url" not in build.CLIENT_FIELDS
 
 
 def test_google_news_resolution_records_why_it_failed():
@@ -8323,7 +8322,7 @@ def test_site_name_and_badge_source_read_with_a_separator():
     e = {"lead": _it("A development", "industry", "Industry press", materiality="news_commentary"), "group": False,
          "title": "A development", "publisher": "Example Daily", "date": "2026-12-16", "items": [], "also": []}
     row = _css_free_text(build.latest_row_html(e))
-    assert "Secondary report · Example Daily" in row and "News / commentary" not in row, row
+    assert "News / commentary · Secondary report · Example Daily" in row, row
 
 
 def test_a8_not_specified_is_a_line_not_a_ranked_bar():
@@ -9004,13 +9003,13 @@ def test_zero_counts_read_none_identified_in_monitored_records():
     assert zeros                                                               # the fixture has zero formal decisions
     for k in zeros:
         assert (f'<li class="kf-c" data-kf="{k}" data-v="0"><span class="kf-l">{build.KEY_FIGURE_NAME[k]}:</span> '
-                f'<span class="kf-z">none identified, not none made</span></li>') in kf, k
+                f'<span class="kf-z">none identified in monitored records</span></li>') in kf, k
     assert '<span class="kf-v">0</span>' not in kf
     run = lambda h: {i.code for i in validate_build.run_validation(
         items, o, _SITE_HEALTH, {"check_links": False}, build, rendered_html=h).issues}
     k = zeros[0]
     bad = joined.replace(f'data-kf="{k}" data-v="0"><span class="kf-l">{build.KEY_FIGURE_NAME[k]}:</span> '
-                         f'<span class="kf-z">none identified, not none made</span>',
+                         f'<span class="kf-z">none identified in monitored records</span>',
                          f'data-kf="{k}" data-v="0"><span class="kf-v">3</span> <span class="kf-l">x</span>')
     assert bad != joined and "R05_key_figure" in run(bad)
     # topic streams with no item; the coverage-or-payment split; the economic-endpoint line; empty panels
@@ -10435,7 +10434,8 @@ def test_each_caveat_appears_on_every_page_that_needs_it_and_is_not_repeated():
     for k, _l, v, _s in build.key_figures(items, o):
         if not v and k in build.KEY_FIGURE_NAME:
             assert f'data-kf="{k}" data-v="0"' in pages["index.html"]
-            assert _main_of(pages["index.html"]).count("none identified, not none made") >= 1
+            assert _main_of(pages["index.html"]).count(build.NONE_IDENTIFIED) >= 1
+    assert "not none made" not in _main_of(pages["index.html"])                  # the A6 and A9 footnotes only
     # the footer disclaimer is unchanged, on every page
     for fn, pg in pages.items():
         assert build.CAVEAT_LINE in _html_unescape(pg.split('<footer class="pagefoot">', 1)[1]), fn
@@ -10478,16 +10478,18 @@ def test_every_secondary_item_carries_the_secondary_report_tag_and_no_primary_it
     for i in shipped:
         assert bool(i.get("sec")) == build.is_secondary(by[i["id"]]), i["title"]
         assert not (i.get("sec") and build.is_primary_source(by[i["id"]])), i["title"]
-    assert '<span class="sectag">secondary report</span>' in ev
+    # one combined badge, the same words on every page and in RSS; the browser assembles it from the same constants
+    assert 'const SECONDARY="Secondary report";' in ev and "esc(BADGE[b]+(i.sec?' · '+SECONDARY:''))" in ev
+    assert not any("sectag" in pg or "secondary report<" in pg for pg in pages.values())
     for i in items:
         e = {"lead": i, "group": False, "title": i["title"], "publisher": "P", "date": "2026-12-16", "items": [i],
              "also": [], "url": i["url"]}
         want = int(build.is_secondary(i))
-        for h in (build.latest_row_html(e), build.featured_card_html(e, "X")):           # the Briefing: one tag per item
-            assert h.count('class="bdg ') == 1 and "sectag" not in h
-            assert h.count(">Secondary report</span>") == want
-            assert (f">{_h_esc(build.BADGE_LABEL[build.badge_of(i)])}</span>" in h) == (not want)
-        assert build._rss_xml("t", "d", [e]).count(build.SECONDARY_TAG) == want
+        for h in (build.latest_row_html(e), build.featured_card_html(e, "X")):           # the Briefing: one badge per item
+            lab = _h_esc(build.BADGE_LABEL[build.badge_of(i)] + (" · Secondary report" if want else ""))
+            assert h.count('class="bdg ') == 1 and f">{lab}</span>" in h
+        xml = build._rss_xml("t", "d", [e])
+        assert f"<description>{lab}" in xml and xml.count("Secondary report") == want
         assert ": " + build.BADGE_LABEL["news"] not in build._rss_xml("t", "d", [e])
 
 
