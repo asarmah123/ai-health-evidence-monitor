@@ -4600,6 +4600,7 @@ def test_feeds_yaml_is_read_as_utf8_on_every_path():
     def cp1252_default(self, encoding=None, errors=None):       # what Windows does when no encoding is given
         return real_read_text(self, encoding=encoding or "cp1252", errors=errors)
     saved = (build.ROOT, build.private_get, Path.read_text, build.yaml)
+    env = os.environ.pop(build.PRIVATE_EXT_ENV, None)          # a made-up configuration: nothing to compare it with
     try:                                       # yaml may be a stub here: hand back the decoded text to inspect
         build.ROOT, build.private_get = root, (lambda path, token=None: (None, None))
         build.yaml = types.SimpleNamespace(safe_load=lambda text: text)
@@ -4607,6 +4608,8 @@ def test_feeds_yaml_is_read_as_utf8_on_every_path():
         text = build.load_feeds_config(None)
     finally:
         build.ROOT, build.private_get, Path.read_text, build.yaml = saved
+        if env is not None:
+            os.environ[build.PRIVATE_EXT_ENV] = env
     assert '"MHRA — GOV.UK (primary)"' in text, text
     for name in ("build.py", "sample_for_review.py", "run_precision.py", "validate_build.py", "promote_reviews.py"):
         src = (_ROOT / name).read_text(encoding="utf-8")
@@ -9858,6 +9861,50 @@ def test_developments_group_on_the_lead_only_and_mhra_reports_still_group():
             ("FDA says the world is ready for real clinical AI study data", "STAT", "https://example.org/2", "2026-12-09",
              "Industry press")]
     assert build.event_count(build.assign_event_clusters(_ev_items(rows))) == 2
+
+
+def test_a_local_build_stops_when_its_configuration_differs_from_the_private_copy():
+    import contextlib
+    import io
+    root, priv = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+    load = lambda text: {"rss": [{"name": x[2:]} for x in text.splitlines() if x.startswith("- ")]}   # yaml is a stub here
+    local, ref = root / "feeds.yaml", priv / "feeds.yaml"
+    local.write_bytes(b"- a\r\n- b\r\n")
+    saved = (build.yaml, build.ROOT, build.private_get, os.environ.get(build.PRIVATE_EXT_ENV))
+    build.yaml = types.SimpleNamespace(safe_load=load)
+
+    def stop():
+        try:
+            build.check_local_config(local, str(priv))
+        except SystemExit as e:
+            return str(e)
+        return ""
+    try:
+        assert "not compared" in build.check_local_config(local, "")                  # a clone without a private copy
+        assert "not compared" in build.check_local_config(local, str(priv))
+        ref.write_bytes(b"- a\n- b\n")
+        assert "matches the private copy (2 sources)" in build.check_local_config(local, str(priv))  # line endings aside
+        ref.write_bytes(b"- a\n- b\n- c\n")
+        assert stop().startswith("STOPPED") and "2 vs 3 sources" in stop()
+        ref.write_bytes(b"- a\n- B\n")                                                # same count, other content
+        assert "2 vs 2 sources" in stop()
+        # the build calls it before it reads a local configuration, and not when the private store supplied one
+        build.ROOT, os.environ[build.PRIVATE_EXT_ENV] = root, str(priv)
+        with contextlib.redirect_stdout(io.StringIO()):
+            build.private_get = lambda *a, **k: (None, None)
+            try:
+                build.load_feeds_config(None)
+                raise AssertionError("a stale configuration was used")
+            except SystemExit:
+                pass
+            build.private_get = lambda *a, **k: ("- x\n", None)
+            assert build.load_feeds_config("t") == {"rss": [{"name": "x"}]}
+    finally:
+        build.yaml, build.ROOT, build.private_get = saved[:3]
+        if saved[3] is None:
+            os.environ.pop(build.PRIVATE_EXT_ENV, None)
+        else:
+            os.environ[build.PRIVATE_EXT_ENV] = saved[3]
 
 
 if __name__ == "__main__":
