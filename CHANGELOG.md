@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 (local builds)
+
+- A local build stops when its source configuration differs from the private copy (content or number of sources), so
+  it cannot use an outdated one unnoticed. The scheduled build is unaffected.
+
 ## 2026-12-19 (near-duplicate merge; taxonomy unchanged)
 
 - The near-duplicate merge chained unrelated studies through shared words ("real", "world", "ready") and removed them

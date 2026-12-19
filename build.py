@@ -10058,6 +10058,30 @@ def validate_or_abort(items):
     return clean
 
 
+def config_source_count(cfg_text):
+    """The number of configured sources (list entries with a name) in a source configuration."""
+    cfg = yaml.safe_load(cfg_text) or {}
+    return sum(1 for v in cfg.values() if isinstance(v, list) for e in v if isinstance(e, dict) and e.get("name"))
+
+
+def check_local_config(local, private_dir):
+    """2026-12-19: a local build reads the local source configuration, which can fall behind the private copy without
+    notice (and then publishes different counts). Returns the status line; stops the build when the two differ (hash,
+    line endings aside) and says how, with the source counts."""
+    import hashlib
+    ref = Path(private_dir) / Path(local).name if private_dir else None
+    if not ref or not ref.is_file():
+        return "local configuration not compared (no private copy found)"
+    texts = [Path(p).read_text(encoding="utf-8").replace("\r\n", "\n") for p in (local, ref)]
+    digests = [hashlib.sha256(t.encode("utf-8")).hexdigest()[:12] for t in texts]
+    counts = [config_source_count(t) for t in texts]
+    if digests[0] != digests[1] or counts[0] != counts[1]:
+        sys.exit(f"STOPPED: the local source configuration differs from the private copy "
+                 f"({counts[0]} vs {counts[1]} sources; hash {digests[0]} vs {digests[1]}). "
+                 "Copy the private one over it, then build again.")
+    return f"local configuration matches the private copy ({counts[0]} sources)"
+
+
 def load_feeds_config(token):
     """The curated source list: private store first (decoded as UTF-8 by private_get), else the local feeds.yaml,
     read explicitly as UTF-8 (2026-12-08 decision 6: the platform default, cp1252 on Windows, turned "—" into
@@ -10066,8 +10090,8 @@ def load_feeds_config(token):
     if cfg_text:
         print("config: private store")
     else:
+        print("config: local file; " + check_local_config(ROOT / "feeds.yaml", os.environ.get(PRIVATE_EXT_ENV, "")))
         cfg_text = (ROOT / "feeds.yaml").read_text(encoding="utf-8")
-        print("config: local file")
     return yaml.safe_load(cfg_text)
 
 
