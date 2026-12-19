@@ -10381,9 +10381,9 @@ def test_share_text_rounds_in_prose_and_always_gives_the_exact_figure():
         (47, 100): "about half (47 of 100)", (53, 100): "about half (53 of 100)",
         (46, 100): "about 45% (46 of 100)", (54, 100): "about 55% (54 of 100)",
         (2, 3): "2 of 3", (0, 5): "0 of 5", (9, 9): "9 of 9", (10, 10): "all",
-        # a count under 5 stays exact; below a total of 20 a percentage, not a fraction word
-        (1, 19): "1 of 19", (3, 19): "3 of 19", (4, 79): "4 of 79", (5, 19): "about 25% (5 of 19)",
-        (5, 79): "about 5% (5 of 79)", (10, 19): "about 55% (10 of 19)", (5, 10): "about 50% (5 of 10)",
+        # a count under 5 stays exact
+        (1, 19): "1 of 19", (3, 19): "3 of 19", (4, 79): "4 of 79", (5, 19): "about a quarter (5 of 19)",
+        (5, 79): "about 5% (5 of 79)", (10, 19): "about half (10 of 19)", (5, 10): "about half (5 of 10)",
         (10, 20): "about half (10 of 20)",
         (67, 100): "about two-thirds (67 of 100)", (28, 100): "about a quarter (28 of 100)",
         (72, 100): "about three-quarters (72 of 100)",

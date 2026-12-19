@@ -6034,13 +6034,12 @@ def _and_list(xs):
 SHARE_WORDS = ((1, 2, "half"), (1, 3, "a third"), (2, 3, "two-thirds"), (1, 4, "a quarter"), (3, 4, "three-quarters"))
 
 
-SHARE_MIN_N, SHARE_MIN_TOTAL, SHARE_WORD_MIN_TOTAL = 5, 10, 20
+SHARE_MIN_N, SHARE_MIN_TOTAL = 5, 10
 
 
 def share_text(n, total):
     """A share in a prose sentence (never in a chart, table or export), the exact figure always given: 'about a third
-    (26 of 79)'. A fraction word only within 3 percentage points of the true share and for a total of 20 or more
-    ('about 25% (5 of 19)'), else the nearest 5%; a total under 10 or a count under 5 as the exact count ('4 of 5',
+    (26 of 79)'. A fraction word only within 3 percentage points of the true share, else the nearest 5%; a total under 10 or a count under 5 as the exact count ('4 of 5',
     '1 of 19'); 'none' and 'all' only when exactly true. Integer arithmetic, so no float edge."""
     if total < SHARE_MIN_TOTAL:
         return f"{n} of {total}"
@@ -6051,7 +6050,7 @@ def share_text(n, total):
     exact = f"({n} of {total})"
     # |n/total - p/q| <= 3/100, the nearest word first
     near = sorted((abs(n * q - p * total) / (total * q), w) for p, q, w in SHARE_WORDS
-                  if total >= SHARE_WORD_MIN_TOTAL and 100 * abs(n * q - p * total) <= 3 * total * q)
+                  if 100 * abs(n * q - p * total) <= 3 * total * q)
     if near:
         return f"about {near[0][1]} {exact}"
     pct = 5 * ((40 * n + total) // (2 * total))                     # the nearest 5%, halves up
