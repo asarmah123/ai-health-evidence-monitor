@@ -5399,10 +5399,14 @@ def doc_groups(items):
 
 
 def doc_group_title(members):
-    """'<document label>: <noun> for N AI technologies'. The label and noun come from the items (`doc_label`,
+    """'<document label>: N <counted noun>' when the items name what is counted (`doc_group_counted`, 2026-12-19), else
+    '<document label>: <noun> for N AI technologies'. The label and nouns come from the items (`doc_label`,
     `doc_group_noun`; when members differ, `doc_group_noun_mixed`), set by the extension that produced them."""
     m0 = members[0]
     prefix = m0.get("doc_label") or m0.get("title", "").split(": ", 1)[0]
+    counted = next((m["doc_group_counted"] for m in members if m.get("doc_group_counted")), "")
+    if counted:
+        return f"{prefix}: {len(members)} {counted}"
     nouns = {m.get("doc_group_noun") or "decisions" for m in members}
     noun = nouns.pop() if len(nouns) == 1 else (m0.get("doc_group_noun_mixed") or "decisions")
     return f"{prefix}: {noun} for {len(members)} AI technologies"
