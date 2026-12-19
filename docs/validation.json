@@ -2,13 +2,14 @@
   "ok": false,
   "email_trigger": true,
   "n_errors": 0,
-  "n_warnings": 4,
-  "generated_at": "2026-12-18T13:58:15Z",
+  "n_warnings": 5,
+  "generated_at": "2026-12-19T13:18:10Z",
   "taxonomy_version": "2.79",
   "codes": [
     "E12_gnews_prevalence",
     "Q01_eval_report_stale",
-    "Q02_review_unpromoted"
+    "Q02_review_unpromoted",
+    "S06_research_not_health"
   ],
   "layers_skipped": []
 }
