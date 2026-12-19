@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 (grouped rule titles)
+
+- The single Briefing and RSS entry for the provisions of one payment rule now reads "<rule>: N payment provisions".
+  Display only; each provision stays its own item and development in Evidence and the export.
+
 ## 2026-12-19 (local builds)
 
 - A local build stops when its source configuration differs from the private copy (content or number of sources), so

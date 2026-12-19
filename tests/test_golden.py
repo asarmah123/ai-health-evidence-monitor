@@ -5186,6 +5186,10 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     mixed = [dict(items[0], doc_group_noun="NTAP decisions", doc_group_noun_mixed="payment decisions"), items[1]]
     assert build.doc_group_title(mixed) == "CMS CY2027 OPPS final rule: payment decisions for 2 AI technologies"
     assert build.doc_group_title(ntap) == "CMS FY2027 IPPS proposed rule: NTAP proposals for 2 AI technologies"
+    # 2026-12-19: an extension may name what is counted; the title is then "<rule>: N <counted noun>"
+    counted = [dict(i, doc_group_counted="payment provisions") for i in items[:4]]
+    assert build.doc_group_title(counted) == "CMS CY2027 OPPS final rule: 4 payment provisions"
+    assert build.doc_group_title([ntap[0], counted[0]]).endswith(": 2 payment provisions")      # any member names it
     solo = build.select_top_updates([items[0]] + items[-2:], today=today)
     assert [e["group"] for e in solo] == [False, False, False] and solo[0]["title"] == items[0]["title"]
     # rendered: one grouped row that opens the group in Evidence (data-term) and links to the rule itself
