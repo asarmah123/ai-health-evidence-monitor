@@ -1,27 +1,27 @@
 {
-  "build_id": "50538509914",
-  "generated_at": "2026-12-19T20:57:17Z",
+  "build_id": "50540963678",
+  "generated_at": "2026-12-19T21:21:47Z",
   "taxonomy_version": "2.81",
-  "git_commit": "09837e7fe0a43283d67fe4c54dcc39fdba01fe15",
-  "items_published": 138,
-  "sources_contributing": 46,
+  "git_commit": "abb19bebba7383f07b5ca5058da2bccc40cfb774",
+  "items_published": 135,
+  "sources_contributing": 45,
   "sources_expected": 109,
   "silent_sources": 1,
-  "errored_sources": 0,
+  "errored_sources": 3,
   "fallback_sources": 0,
-  "daily_sources_updated": 4,
+  "daily_sources_updated": 3,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
   "weekly_monthly_search_sources_updated": 42,
   "weekly_monthly_sources": 102,
   "weekly_monthly_sources_updated": 42,
-  "failed_sources": 0,
+  "failed_sources": 3,
   "undated_items": 2,
   "source_status": {
     "totals": {
-      "updated": 46,
-      "no new items": 63,
-      "failed": 0,
+      "updated": 45,
+      "no new items": 61,
+      "failed": 3,
       "fallback": 0,
       "validation failure": 0
     },
@@ -35,15 +35,15 @@
       },
       "Official feed or page": {
         "updated": 5,
-        "no new items": 14,
-        "failed": 0,
+        "no new items": 12,
+        "failed": 2,
         "fallback": 0,
         "validation failure": 0
       },
       "Other feed or page": {
-        "updated": 8,
+        "updated": 7,
         "no new items": 10,
-        "failed": 0,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       },
@@ -100,8 +100,8 @@
       },
       "Global bodies (WHO, OECD, IMDRF, HTA networks)": {
         "updated": 2,
-        "no new items": 2,
-        "failed": 0,
+        "no new items": 0,
+        "failed": 2,
         "fallback": 0,
         "validation failure": 0
       },
@@ -113,29 +113,29 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 30,
+        "updated": 29,
         "no new items": 19,
-        "failed": 0,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
   "geography_placed": 41,
-  "geography_completeness_pct": 29.7,
-  "native_url_pct": 73.9,
-  "gnews_redirect_items": 36,
+  "geography_completeness_pct": 30.4,
+  "native_url_pct": 72.6,
+  "gnews_redirect_items": 37,
   "gnews_resolution": {
-    "attempted": 36,
+    "attempted": 37,
     "resolved": 0,
     "reasons": {
       "decode request returned no link (HTTP 200)": 6,
-      "circuit breaker (after 6 consecutive failures)": 30
+      "circuit breaker (after 6 consecutive failures)": 31
     }
   },
   "qa": {
-    "input": 156,
-    "published": 156,
+    "input": 153,
+    "published": 153,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -144,7 +144,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 0,
+    "new": 1,
     "new_backfill": 0
   }
 }
