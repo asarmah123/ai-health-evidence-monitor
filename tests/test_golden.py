@@ -4839,7 +4839,7 @@ def test_daily_workflow_staggered_slots_keep_the_idempotency_gate():
     wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
     crons = _re.findall(r'cron:\s*"([^"]+)"', wf)
     assert crons == ["13 7 * * *", "23 11 * * *", "41 15 * * *", "7 19 * * *"], crons
-    assert 'if [ "$built" = "$today" ]; then' in wf and 'echo "run=false"' in wf      # every slot no-ops once built
+    assert 'if [ "$built" = "$today" ]; then' in wf and "decide false" in wf          # every slot no-ops once built
     assert "group: build-feed" in wf and "cancel-in-progress: false" in wf
 
 
@@ -9905,6 +9905,90 @@ def test_a_local_build_stops_when_its_configuration_differs_from_the_private_cop
             os.environ.pop(build.PRIVATE_EXT_ENV, None)
         else:
             os.environ[build.PRIVATE_EXT_ENV] = saved[3]
+
+
+# --- Schedule gate fails open (2026-12-19): a network error builds; only a confirmed build of today skips ----------
+def _gate_bash():
+    import shutil as _sh
+    for c in ("C:/Program Files/Git/bin/bash.exe", _sh.which("bash")):
+        if c and Path(c).exists() and "system32" not in str(c).lower():
+            return c
+    return None
+
+
+def _gate_step_text():
+    """The gate job's steps block and the script of its step `g`, read as text (yaml may be a stub in this file)."""
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    job = wf.split("\n  gate:\n", 1)[1].split("\n  build:\n", 1)[0]
+    steps = job.split("    steps:\n", 1)[1]
+    body = steps.split("      - id: g\n", 1)[1].split("        run: |\n", 1)[1]
+    lines = []
+    for ln in body.split("\n"):
+        if ln.strip() and not ln.startswith(" " * 10):
+            break
+        lines.append(ln[10:] if ln.startswith(" " * 10) else "")
+    return steps, "\n".join(lines).strip("\n") + "\n"
+
+
+def _run_gate(tmp, fetch_fails=0, build_json=None, event="schedule"):
+    """Run the workflow's own gate script under bash with git and sleep stubbed: the first `fetch_fails` fetches fail;
+    `git show` prints build_json, or fails when it is None. Returns (exit code, run= lines, fetch count, log)."""
+    import subprocess as _sp
+    script = _gate_step_text()[1]
+    tmp.mkdir(parents=True, exist_ok=True)
+    out, cnt, bj = tmp / "out", tmp / "fetches", tmp / "build.json"
+    for f in (out, cnt, bj):
+        if f.exists():
+            f.unlink()
+    if build_json is not None:
+        bj.write_text(build_json, encoding="utf-8")
+    stub = ('git() { case "$1" in\n'
+            '  fetch) n=$(( $(cat "$STUB/fetches" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB/fetches";'
+            ' [ "$n" -gt "$FAILS" ] ;;\n'
+            '  show) [ -f "$STUB/build.json" ] && cat "$STUB/build.json" ;;\n'
+            '  *) return 1 ;; esac; }\n'
+            'sleep() { :; }\n')
+    env = dict(os.environ, GITHUB_OUTPUT=str(out).replace("\\", "/"), STUB=str(tmp).replace("\\", "/"),
+               FAILS=str(fetch_fails), EVENT=event)
+    # as GitHub runs a bash step: -e -o pipefail
+    r = _sp.run([_gate_bash(), "--noprofile", "--norc", "-eo", "pipefail", "-c", stub + script], env=env,
+                capture_output=True, text=True, timeout=60)
+    lines = [l for l in (out.read_text(encoding="utf-8").splitlines() if out.exists() else []) if l.startswith("run=")]
+    n = int(cnt.read_text().strip()) if cnt.exists() else 0
+    return r.returncode, lines, n, r.stdout + r.stderr
+
+
+def test_schedule_gate_fails_open_on_network_errors_and_skips_only_a_confirmed_build(tmp_path=None):
+    import tempfile, datetime as _dt
+    if _gate_bash() is None:
+        import pytest
+        pytest.skip("bash not available")
+    tmp = Path(tmp_path or tempfile.mkdtemp())
+    today = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+    old = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=1)).strftime("%Y-%m-%d")
+    bj = lambda d: '{\n  "generated_at": "%sT07:20:11Z",\n  "n_items": 120\n}\n' % d
+    # a fetch that keeps failing: 3 attempts, then build (never a failed job)
+    rc, lines, n, log = _run_gate(tmp, fetch_fails=99, build_json=bj(today))
+    assert (rc, lines, n) == (0, ["run=true"], 3), log
+    assert "could not fetch main after 3 attempts" in log and "fail open" in log
+    # a fetch that recovers on the third attempt reads build.json as usual
+    rc, lines, n, log = _run_gate(tmp, fetch_fails=2, build_json=bj(today))
+    assert (rc, lines, n) == (0, ["run=false"], 3), log
+    # today's build confirmed on main: skip
+    rc, lines, n, log = _run_gate(tmp, build_json=bj(today))
+    assert (rc, lines, n) == (0, ["run=false"], 1), log
+    # an older build, a missing build.json, or one without a date: build
+    for case in (bj(old), None, '{"n_items": 3}', "not json"):
+        rc, lines, n, log = _run_gate(tmp, build_json=case)
+        assert (rc, lines) == (0, ["run=true"]), (case, log)
+    assert "could not read docs/build.json" in _run_gate(tmp, build_json=None)[3]
+    # not a scheduled run: always build, no fetch
+    rc, lines, n, log = _run_gate(tmp, build_json=bj(today), event="workflow_dispatch")
+    assert (rc, lines, n) == (0, ["run=true"], 0), log
+    # checkout cannot fail the gate job either
+    steps, script = _gate_step_text()
+    assert "${{" not in script                                  # the event arrives through env, testable as is
+    assert "      - uses: actions/checkout@v5\n        continue-on-error: true\n      - id: g\n" in steps
 
 
 if __name__ == "__main__":
