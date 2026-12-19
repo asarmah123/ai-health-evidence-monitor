@@ -94,7 +94,7 @@ def _pipeline():
 
 
 # --- golden baselines (regenerate consciously if a rule intentionally changes) -
-GOLDEN_SCORES = {"g1": 10, "g2": 8, "g3": 5, "g4": 2, "g5": 1, "g6": 1, "g7": 1}  # g2: +1 formal payer/coverage decision (2.19)
+GOLDEN_SCORES = {"g1": 10, "g2": 8, "g3": 3, "g4": 2, "g5": 1, "g6": 1, "g7": 1}  # g2: +1 formal payer/coverage decision (2.19); g3: trial registration -1, was +1 (2.80)
 GOLDEN_COLLAPSE_IDS = ["g1", "g2", "g3", "g4", "g5", "g7"]  # g6 merged into g7
 GOLDEN_KEPT_DUP_TITLE = "Tempus AI raises $200M for oncology diagnostics platform"
 GOLDEN_RANK_ORDER = ["g1", "g2", "g3", "g4", "g5", "g7"]
@@ -344,7 +344,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80")
 
 
 def test_relevance_gate():
@@ -1004,7 +1004,9 @@ def test_healthcare_relevance():
     assert rel("Deep-learning model detects atrial fibrillation on ECG") == "Direct clinical"
     assert rel("AI scribes cut documentation burden for clinicians") == "Healthcare operations"
     assert rel("Waystar AI-powered revenue cycle management", "industry") == "Healthcare operations"
-    assert rel("NUHS saves 850 staff hours weekly from new AI", "industry") == "Healthcare operations"
+    assert build.healthcare_relevance({"title": "NUHS saves 850 staff hours weekly from new AI", "layer": "industry",
+                                       "summary": "The hospital group's AI tools free clinical staff time."}) \
+        == "Healthcare operations"
     assert rel("Two visions for ambient AI and the future of the EHR", "industry") == "Healthcare operations"
     assert rel("Collaboration can advance AI-powered behavioural health", "industry") == "Direct clinical"
     assert rel("Generative AI accelerates drug discovery and protein design", "research") == "Biomedical research"
@@ -2546,6 +2548,8 @@ def test_classification_precision_gold_set():
         # 2.73: the relevance gate applies first (as run_precision grades it); a row it drops is "(excluded)"
         text, _how = run_precision._row_summary(g, None)
         if not build.relevance_gate([dict(raw, layer=g["declared_layer"], summary=text)]):
+            got = dict(got, stage="(excluded)")
+        elif build.graded_adjacent_reason(raw, got["stage"], text, title_only=(_how == "title only")):   # 2.80
             got = dict(got, stage="(excluded)")
         for dim, key, sparse in dims:
             exp = g.get(key, "")
@@ -4681,7 +4685,7 @@ def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
     assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
-                                      "2.76", "2.77", "2.78", "2.79")
+                                      "2.76", "2.77", "2.78", "2.79", "2.80")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4808,7 +4812,9 @@ def test_materiality_gold_only_where_derivable_and_graded_sparse():
                 g["expect_stage"], g["expect_source_type"], g["expect_evidence_type"],
                 g.get("expect_decision_type", "")))
             assert g.get("expect_materiality") == want, (name, g["title"])
-        assert graded >= len(gold) - 8, (name, graded, len(gold))
+        # 2.80: an excluded row has no materiality; nearly every in-scope row is graded
+        in_scope = sum(g["expect_stage"] != "(excluded)" for g in gold)
+        assert graded >= in_scope - 5, (name, graded, in_scope)
         got = {g["title"]: build.classify_for_eval({"title": g["title"], "source": g["source"], "url": g["url"],
                                                     "declared_layer": g["declared_layer"], "gnews": g.get("gnews")})
                for g in gold if g.get("expect_materiality")}
@@ -6185,7 +6191,9 @@ def test_badges_and_lines_on_home_evidence_and_rss():
     for i in items:
         i["materiality"] = build.materiality(i)
     home, _analysis = build.overview_html(items, None, o, [], "")
-    top = build.select_top_updates(items)
+    # the Briefing shows its featured slots and BRIEFING_LATEST_N latest rows (the fixture fills no featured slot)
+    assert not build.featured_slots(o)
+    top = build.select_top_updates(items, n=build.BRIEFING_LATEST_N)
     assert top
     for e in top:
         lead = e["lead"]
@@ -6496,7 +6504,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -7667,7 +7675,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79")
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -8395,7 +8403,7 @@ def test_trial_registrations_are_not_a_study_design():
 
 
 def test_taxonomy_276():
-    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79")
+    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80")
     import validate_build as vb
     for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
         assert et in vb._KNOWN_ETYPES, et
@@ -8776,7 +8784,7 @@ def test_accuracy_states_the_taxonomy_it_was_measured_on():
 
 
 def test_taxonomy_277():
-    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79")
+    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80")
 
 
 
@@ -9029,11 +9037,11 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
 
 
 def test_taxonomy_278():
-    assert build.TAXONOMY_VERSION in ("2.78", "2.79")
+    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80")
 
 
 def test_taxonomy_279():
-    assert build.TAXONOMY_VERSION == "2.79"
+    assert build.TAXONOMY_VERSION in ("2.79", "2.80")
 
 
 def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum_to_the_total():
@@ -9208,6 +9216,250 @@ def test_site_description_is_one_text_everywhere_and_the_old_framing_is_gone():
     import inspect
     assert "evidence to decisions" not in inspect.getsource(build).lower()
 
+
+
+# --------- 2.80: relevance gate, vendor press, ranking for the audience ---------
+def test_taxonomy_280():
+    assert build.TAXONOMY_VERSION == "2.80"
+
+
+def test_280_geography_keys_are_whole_tokens():
+    """A geography key never matches inside a longer word: the EMA is not the end of a drug name."""
+    cagri = {"title": "Updated: Novo wins approval for CagriSema, gets aggressive on pricing", "source": "Endpoints News",
+             "url": "https://endpoints.news/x/", "summary": "Novo's new obesity drug CagriSema secured FDA approval on Thursday"}
+    assert build.country_of(cagri) != "European Union"
+    co = lambda t: build.country_of({"title": t, "source": "x", "url": "https://example.org/a"})
+    assert co("Machine learning-based prediction of sepsis") is None                       # not g-ba (Germany)
+    assert co("Cerebral edema detection in post-cardiac arrest patients") is None          # not ema
+    assert co("AstraZeneca does an AI deal") is None                                         # not neca
+    assert co("Precision dosing: relevance to Indian clinical practice") == "India"          # not elevance
+    # unchanged: the keys themselves, and demonyms
+    assert co("EMA publishes reflection paper on AI") == "European Union"
+    assert co("G-BA decides on a digital health application") == "Germany"
+    assert co("Korean AI model spots new liver cancer biomarker") == "South Korea"
+    assert co("Japanese regulator clears AI endoscopy tool") == "Japan"
+    assert co("Pilot of an AI tool in Indiana") != "India"
+
+
+_ADJ_CASES = [   # (title, layer, summary, reason) — the four cases of 18 Dec 2026
+    ("Updated: Novo wins approval for CagriSema, gets aggressive on pricing", "industry",
+     "Novo's new obesity drug CagriSema secured FDA approval, banking on competitive pricing and telehealth providers.",
+     "health without AI"),
+    ("AI lab launches Conjectures, AI-made catalog of research ideas", "industry",
+     "The AI lab released several hundred research ideas generated by AI agents.", "AI without health"),
+    ("STAT+: Experiments show AI agents currently lack the ability to reason about science", "industry",
+     "At an international machine learning conference, researchers underscore that AI agents struggle at understanding "
+     "science.", "AI without health"),
+    ("MisLocus: A single-cell imaging benchmark for protein mislocalization", "research",
+     "Genetic variants that alter the location of proteins can contribute to disease; benchmarking image representations "
+     "for automated detection.", "basic biology"),
+]
+
+
+def test_280_adjacent_ai_cases():
+    for t, layer, summ, why in _ADJ_CASES:
+        it = {"title": t, "layer": layer, "summary": summ, "source": "x", "url": "https://example.org/a"}
+        assert build.adjacent_reason(it) == why, t
+        assert build.healthcare_relevance(it) == "Adjacent AI", t
+
+
+def test_280_health_ai_items_are_not_adjacent():
+    kept = [
+        ("Coalition for Health AI shares AI cybersecurity playbooks for healthcare orgs", "industry", ""),
+        ("Workforce trust determines healthcare AI success", "industry", ""),
+        ("Labcorp partners with OpenAI to integrate test results into ChatGPT", "industry",
+         "Users can connect their lab results to ChatGPT."),
+        ("Enhanced prediction of genetic and electrophysiological factors of heart failure using an AI-ECG model",
+         "research", "Artificial-intelligence enabled electrocardiogram models predict heart failure."),
+        ("Gilead Sciences Partners with Chai Discovery for AI-Enabled Drug Design", "industry", ""),
+    ]
+    for t, layer, summ in kept:
+        it = {"title": t, "layer": layer, "summary": summ, "source": "x", "url": "https://example.org/a"}
+        assert build.adjacent_reason(it) == "", t
+        assert build.healthcare_relevance(it) != "Adjacent AI", t
+    # a health-system domain is health by its domain, whatever its text
+    for layer in build.HEALTH_SYSTEM_LAYERS:
+        assert not build.is_adjacent({"title": "Novo wins approval for CagriSema", "layer": layer, "summary": ""})
+    # a care channel alone is not a technology signal
+    assert not build.has_tech_signal({"title": "Glimmer Health expands chronic pain care via telehealth", "summary": ""})
+    # digital health without an AI term is not a technology signal; a named digital-health pathway is
+    assert build.adjacent_reason({"title": "Global Digital Health Forum 2026", "layer": "industry", "summary": ""}) \
+        == "health without AI"
+    for t in ("FDA adds two behavioral health firms to TEMPO pilot", "Sleep app listed in the DiGA directory",
+              "Payer covers prescription digital therapeutics", "PECAN listing for a remote monitoring app"):
+        assert build.has_tech_signal({"title": t, "summary": ""}), t
+    assert build.has_tech_signal({"title": "Predictive analytics enable preventive care", "summary": ""})
+    assert build.has_health_signal("Hippocratic AI raises funds", "")
+    assert build.has_health_signal("CHAI publishes AI playbooks", "")
+    # health-operations terms are health signals, so a health-AI item cannot drop on a thin summary
+    for t in ("AI agent for care coordination", "AI copilot for clinicians", "Startup sells AI to providers",
+              "Payers adopt AI", "AI assistant answers patient messages"):
+        assert build.has_health_signal(t, ""), t
+    assert not build.has_health_signal("AI agents write research ideas", "")
+
+
+def test_280_title_only_grading_runs_the_title_decidable_test_only():
+    raw = {"title": "Siemens Healthineers, Philips awarded ARPA-H funds for stroke robots", "source": "MedTech Dive",
+           "url": "https://example.org/a", "declared_layer": "industry", "gnews": False}
+    assert build.graded_adjacent_reason(raw, "industry", "", title_only=True) == ""
+    mis = dict(raw, title=_ADJ_CASES[3][0], source="arXiv", declared_layer="research")
+    assert build.graded_adjacent_reason(mis, "research", "", title_only=True) == "basic biology"
+    assert build.graded_adjacent_reason(raw, "(excluded)", "", title_only=False) == ""
+
+
+def test_280_split_adjacent_and_pipeline_routing():
+    """Adjacent AI is in no published list; it is logged. main() routes the full set to the detection log, the cache,
+    backfill and source health, and only the published set to counts, history, pages, RSS and exports."""
+    import inspect
+    pub = {"title": "AI triage tool cuts ED waits for patients", "layer": "industry", "summary": "", "id": "p"}
+    adj = {"title": _ADJ_CASES[1][0], "layer": "industry", "summary": _ADJ_CASES[1][2], "id": "a"}
+    p, a = build.split_adjacent([pub, adj])
+    assert [i["id"] for i in p] == ["p"] and [i["id"] for i in a] == ["a"]
+    src = inspect.getsource(build.main)
+    assert "items, adjacent = split_adjacent(items)" in src and "all_items = items + adjacent" in src
+    assert "log_detections(all_items" in src
+    # source health counts the published items, as the validator recounts them (checks B01, B04)
+    assert "health = diagnostics(items," in src and "diagnostics(all_items" not in src
+    for call in ("overview_stats(items)", "log_history(items", "overview_html(items", "render(items", "write_rss(items)",
+                 "write_topic_feeds(items)", "write_manifest(items", "write_export(items"):
+        assert call in src, call
+    assert src.index("split_adjacent(items)") < src.index("overview_stats(items)")
+
+
+def test_280_vendor_release_is_excluded_in_every_domain():
+    wire = {"title": "Subtle Medical Expands AI Imaging Portfolio in Brazil with ANVISA Approval of SubtleHD",
+            "source": "A news search", "publisher": "PR Newswire", "gnews": True,
+            "url": "https://news.google.com/rss/articles/CBMiABC", "summary": ""}
+    for layer in ("regulation", "industry", "clinical", "access"):
+        assert build.apply_classification_refiners([dict(wire, layer=layer)]) == [], layer
+    by_host = dict(wire, publisher="", source="x", gnews=False, url="https://www.businesswire.com/news/home/1/en/")
+    assert build.is_vendor_release(by_host)
+    # a release whose title names a public or academic issuer is not a vendor release
+    assert not build.is_vendor_release(dict(wire, title="University of Leeds launches AI pathology programme"))
+    # the same approval reported by a news outlet stays, as an unconfirmed report
+    news = dict(wire, publisher="Kalkine", source="A news search", layer="regulation")
+    kept = build.apply_classification_refiners([dict(news)])
+    assert kept and build.classify_evidence(kept[0])[0] == build.REPORTED_AUTH
+
+
+def test_280_stock_tips_and_stock_lists_are_excluded_in_every_domain():
+    tips = ("3 Medical Device Stocks for 2027 as AI Moves Into More Clinical Uses",
+            "Best AI healthcare stocks to buy now", "Top health AI stocks for the next decade",
+            "Vaccine stocks to buy as AI speeds up discovery", "3 hospital stocks for 2027",
+            "Five medical AI stocks analysts like", "Medical AI shares to watch this week",
+            "Imaging AI maker's stock gets a buy rating", "Analyst lifts price target on health AI stock",
+            "AI diagnostics movers: Alpha (NASDAQ: AAA), Beta (NYSE: BBB)")
+    item = {"source": "A news search", "publisher": "A news site", "gnews": True, "summary": "",
+            "url": "https://news.google.com/rss/articles/CBMiABC"}
+    for t in tips:
+        assert build.is_stock_tip(t), t
+        for layer in ("regulation", "industry", "clinical", "access", "heor", "research"):
+            assert build.apply_classification_refiners([dict(item, title=t, layer=layer)]) == [], (t, layer)
+    # supplies, a report that mentions a share price, one ticker, and a plan to stock something stay
+    for t in ("AI model forecasts vaccine stocks for 2027", "Top 10 countries by blood stocks: an AI forecast",
+              "What Does NMPA Approval Mean for CurveBeam AI's Orthopaedic Imaging Expansion (ASX:CVB)?",
+              "AI firm's shares rise after Medicaid coverage", "Hospitals shares AI playbook to buy time",
+              "Coalition for Health AI shares AI cybersecurity playbooks for healthcare orgs",
+              "Medicare sets price targets for AI devices"):
+        assert not build.is_stock_tip(t), t
+    assert "Investor content (stock tips" in build.SCOPE_NOTE
+
+
+def test_280_a_journal_article_is_never_a_news_round_up():
+    art = {"title": "R WE ready for reimbursement? A round-up of developments in real-world evidence relating to health "
+                    "technology assessment: part 29.", "source": "PubMed", "summary": "", "layer": "heor",
+           "url": "https://pubmed.ncbi.nlm.nih.gov/43204476/", "pubtype": ["Journal Article"]}
+    assert [i["layer"] for i in build.apply_classification_refiners([dict(art)])] == ["heor"]
+    # a news round-up still leaves the evidence domains, also when found through a news search
+    for over in ({"source": "Fierce Healthcare", "url": "https://www.fiercehealthcare.com/a", "pubtype": []},
+                 {"url": "https://news.google.com/rss/articles/CBMiABC", "gnews": True}):
+        news = dict(art, **over)
+        assert build.refine_roundups_out_of_evidence([news])[0]["layer"] == "industry", over
+
+
+def test_280_clinical_areas_anatomy_and_diseases_are_health_terms_in_every_relevance_test():
+    for t in ("CPU-benchmarked deep learning for expert-defined myocardial perfusion classification",
+              "Machine learning for cardiac amyloidosis", "Neural network segments tumours", "AI for stroke triage",
+              "Deep learning flags septic shock", "Language models in hepatocellular carcinoma", "AI reads chest x-rays",
+              "Polyp detection with deep learning", "Transformer model of renal function"):
+        assert build.has_clinical_term(t) and build._health_relevant(t) and build.has_health_signal(t), t
+        for layer in ("research", "industry"):
+            assert build.adjacent_reason({"title": t, "summary": "", "layer": layer, "source": "x", "url": ""}) == "", t
+    # every clinical area of the clinical-focus figure counts (one vocabulary)
+    for label, keys in build.SPECIALTIES:
+        for k in keys:
+            assert build.has_health_signal(f"AI and {k}"), (label, k)
+    # figurative uses are not clinical
+    for t in ("AI brain drain hits a search company", "Trust is at the heart of agentic AI", "AI anxiety grips workers",
+              "AI funding surges again", "AI bio startup Polyphron raises $82M"):
+        assert not build.has_clinical_term(t) and not build.has_health_signal(t), t
+    # the validator's scope check reads the same vocabulary
+    item = {"id": "s6", "title": "Deep learning for myocardial perfusion", "summary": "", "layer": "research",
+            "source": "x", "url": "https://example.org/s6"}
+    assert build._health_relevant(item["title"], item["summary"])
+    # 2026-12-19: emergency, operative and genetic-variant papers, on the title alone
+    for t in ("Artificial intelligence in emergency trauma perioperative management: applications, performance "
+              "benchmarks, and translation barriers.",
+              "Risk Stratification of Non-Missense KCNH2 Variants Using Deep Generative Models Pretrained on Public Data",
+              "Machine learning for postoperative complications"):
+        assert build._health_relevant(t) and build.has_health_signal(t), t
+    assert not build.has_health_signal("WiFo-2: a generalist foundation model unifies heterogeneous wireless system design.")
+
+
+def test_280_rank_trial_registration_and_training():
+    base = {"title": "AI triage tool randomised trial", "source": "ClinicalTrials.gov", "layer": "clinical",
+            "url": "https://clinicaltrials.gov/study/NCT00000000", "summary": ""}
+    s, why = build.rank_score(base)
+    assert any(w.startswith("Trial registration") for w in why) and not any(w == "Registered trial" for w in why)
+    assert s == build.rank_score(dict(base, url="https://example.org/a", source="x"))[0] - 1
+    news = {"title": "This hospital started AI training with the CEO", "source": "MobiHealthNews", "layer": "industry",
+            "url": "https://example.org/a", "summary": ""}
+    assert build.is_training_only(news)
+    s2, why2 = build.rank_score(news)
+    assert any(w.startswith("Education or training only") for w in why2)
+    assert s2 == build.rank_score(dict(news, title="This hospital started AI scheduling with the CEO"))[0] - 1
+    for t in ("STAT+: Why health AI pilots in Utah may be on a collision course with the FDA",
+              "GPs should receive mandatory training on AI tools, MHRA recommends",
+              "FDA robotic medical device workshop focuses on safety"):
+        assert not build.is_training_only(dict(news, title=t)), t
+    # a study of an education intervention is evidence, not training-only
+    assert not build.is_training_only({"title": "AI-Integrated Mobile Education in Hemodialysis", "layer": "clinical",
+                                       "source": "ClinicalTrials.gov", "url": "https://clinicaltrials.gov/study/NCT1"})
+    assert "Trial registration" in build.RANKING_RULES_HTML and "Education or training only" in build.RANKING_RULES_HTML
+
+
+def test_280_tie_break_and_clinical_slot():
+    off = {"title": "CMS final rule: payment for an AI system", "source": "CMS", "layer": "access",
+           "url": "https://www.federalregister.gov/d/1", "summary": "", "materiality": "coverage_or_payment_change",
+           "record_status": "other"}
+    reg = {"title": "AI tool trial", "source": "ClinicalTrials.gov", "layer": "clinical",
+           "url": "https://clinicaltrials.gov/study/NCT1", "summary": "", "record_status": "trial registry record"}
+    pre = {"title": "AI tool preprint", "source": "medRxiv", "layer": "clinical", "url": "https://www.medrxiv.org/x",
+           "summary": "", "record_status": "preprint"}
+    news = {"title": "AI tool news", "source": "STAT", "layer": "industry", "url": "https://example.org/n", "summary": "",
+            "record_status": "other", "materiality": "news_commentary"}
+    assert build.source_role(off) == "official"
+    assert build.tie_rank(off) == 0 and build.tie_rank(news) == 1 and build.tie_rank(reg) == build.tie_rank(pre) == 2
+    # equal score: the official decision first, the registration last, whatever the feed order
+    items = [dict(reg, id="r", is_primary=True), dict(news, id="n", is_primary=True), dict(off, id="o", is_primary=True)]
+    order = [e["lead"]["id"] for e in build.select_top_updates(items, score=lambda i: 3, per_source=5)]
+    assert order == ["o", "n", "r"]
+    # the Clinical evidence slot prefers a journal-indexed article, then a preprint, then a registration
+    today = build.datetime.now(build.timezone.utc).date()
+    d = today.isoformat()
+    art = {"title": "AI tool cohort study", "source": "PubMed", "layer": "clinical", "url": "https://pubmed.ncbi.nlm.nih.gov/1/",
+           "summary": "", "record_status": "journal-indexed article", "date": d, "id": "a", "is_primary": True}
+    # the registration (economic endpoint) and the preprint outrank the article, so only the preference picks it
+    pool = [dict(reg, date=d, id="r", is_primary=True, tier="daily", summary="Primary outcome: cost per patient."),
+            dict(pre, date=d, id="p", is_primary=True, tier="daily"), art]
+    assert build.rank_score(pool[0])[0] > build.rank_score(pool[1])[0] > build.rank_score(art)[0]
+    slot = [s for s in build.featured_slots({"featured_pool": pool}, today=today) if s["layer"] == "clinical"]
+    assert slot and slot[0]["item"]["id"] == "a"
+    slot = [s for s in build.featured_slots({"featured_pool": pool[:2]}, today=today) if s["layer"] == "clinical"]
+    assert slot and slot[0]["item"]["id"] == "p"
+    # the Evidence importance sort breaks ties the same way
+    assert "((b.score||0)-(a.score||0))||((a.tb??1)-(b.tb??1))" in (_ROOT / "build.py").read_text(encoding="utf-8")
+    assert "tb" in build.CLIENT_FIELDS
 
 if __name__ == "__main__":
     sys.exit(_run())

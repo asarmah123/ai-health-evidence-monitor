@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.79**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.80**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -143,6 +143,41 @@ decides nothing (2.73).
    peer-review status is not independently verified. It was `peer-reviewed article` in 2.78. The rule that assigns it
    is unchanged (2.78 rule 2), and no other facet changes.
 
+*2.80 rules.*
+
+1. **Relevance gate.** A Research or Industry item is `Adjacent AI` when it is *health without AI* (no AI term
+   (including predictive analytics) or AI method in its title or summary, and not from an AI-native source; digital
+   health without an AI term, such as an app, a wearable, telehealth or "digital health", is not a technology signal,
+   except a named digital-health pathway: DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot), *AI without health*
+   (no health term; health-operations terms such as revenue cycle, EHR, care coordination, clinician, patient,
+   provider and payer, named EHR vendors and health-AI organisations, and the clinical areas, anatomy and diseases
+   the clinical-focus figure reads, such as cardiac, myocardial, tumour, stroke or sepsis, count as health), or
+   *basic biology* (a title about proteins, genes, cells or molecules with no health term in the title). Adjacent AI
+   is not published: it is in no page, count, featured slot, RSS feed or export, and stays in the private detection
+   log. A Clinical, Regulatory, HEOR & HTA or Market-access item is health by its domain and is never Adjacent AI. A
+   Research or Industry item with both signals and no more specific relevance is `Direct clinical` (Research) or
+   `Healthcare operations` (Industry). The gold grader reads each row's summary terms; a row that stores none is graded
+   on the basic-biology test only, because the absence of a term cannot be read from a title alone.
+2. **Geography keys are whole tokens.** A key matches only with a non-alphanumeric character before it and, after an
+   optional demonym ending (-n, -ese, -ian, -an, -i), after it: "EMA" no longer matches the end of a drug name
+   ("CagriSema"), "G-BA" no longer matches "learning-based", "NECA" no longer matches "AstraZeneca", "Elevance" no
+   longer matches "relevance"; "Korean", "Japanese" and "Indian" still place an item.
+3. **Vendor press.** An item carried by a press-release wire (the feed name, the publisher a news search names, or the
+   link host) is excluded in every domain unless its title names a public, academic or professional issuer. A
+   regulator approval reported only in such a release is excluded, not kept as a reported authorisation (unconfirmed).
+   (Since 2.58 only coverage and regulatory claims were excluded, and only by feed name.)
+   **Investor content** is excluded in every domain too, read from the title: stocks to buy or watch, stocks for a
+   year, "best" or numbered stock lists, buy / sell ratings, stock price targets, and lists of two or more exchange
+   tickers. A report that only mentions a company's share price or one ticker stays, and supplies ("vaccine stocks")
+   are not shares.
+   **Round-ups.** A journal-indexed article is never a news round-up, whatever its title: a journal's review column
+   ("A round-up of developments in real-world evidence…") keeps its domain instead of moving to Industry.
+4. **Ranking.** A trial registration −1 (was +1 "Registered trial", so −2 net); a news item or web page about education or
+   training only −1. At equal score an official formal decision (formal materiality at the deciding body's own channel)
+   ranks first and a trial registration or a preprint last, in Top updates, the RSS feeds, the featured slots and the
+   Evidence importance sort. The Clinical evidence featured slot prefers, within its window, a journal-indexed
+   article, then a preprint, then a trial registration.
+
 ---
 
 ## 3. Evidence strength (`evidence_strength`)
@@ -157,7 +192,7 @@ How much weight the item's content carries.
 
 | Facet | Values |
 |---|---|
-| **Healthcare relevance** (`healthcare_relevance`) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` · `General AI` |
+| **Healthcare relevance** (`healthcare_relevance`; 2.80) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` (not published since 2.80) · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
 | **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74); `Trial registration` (2.76) (stored labels; displayed wording below) |
 | **Study design** (`study_design`, 2.77; 2.78) | `rct` · `prospective` · `retrospective` · `diagnostic_accuracy` · `external_validation` · `real_world` · `systematic_review` · `meta_analysis` · `economic_evaluation`; `not_stated`; `not applicable` (other domains); with `design_source` (`pubtype` · `title rule` · `none`) and `design_tags` |
@@ -184,7 +219,7 @@ Facets are automated triage signals, not authoritative determinations, and may c
 
 Country read from structured metadata (a trial's location, a regulator's jurisdiction) or a
 distinctive body/geography term — never inferred from a news query's target country or from the publisher's
-location. An item with neither is "not specified" in the exports and is counted as "Not specified" in the regions
+location, and never from a key inside a longer word (2.80: "EMA" is not the end of "CagriSema"). An item with neither is "not specified" in the exports and is counted as "Not specified" in the regions
 figure (A8). Country maps to a macro-region:
 
 **North America · Europe · Asia-Pacific · Latin America · Middle East & Africa**
@@ -230,7 +265,9 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
 
 - **Ranking** is additive and self-explaining — explicit signals (device authorisations,
   economic-endpoint trials, major-regulator actions, recency) sum to a score, and each item exposes
-  its own "why ranked" breakdown. Ranking reflects **priority, not confidence**.
+  its own "why ranked" breakdown. Ranking reflects **priority, not confidence**. A trial registration scores −1 and
+  an education or training-only news item −1; at equal score an official formal decision ranks first and a trial
+  registration or a preprint last (2.80).
 - **Trends** compare each tracked term to its own trailing 28-day baseline, framed as **attention,
   not importance**; term counts use a leading word-boundary match so "agent" isn't inflated by "reagent".
 - **Trending** ranks a term only with at least 3 mentions in the build and a baseline of at least 1 per build;
@@ -252,7 +289,8 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
 - **Featured.** Up to three slots (Regulatory, Market access, Clinical evidence), each the highest-ranked primary
   or official-source item of its domain in the last 72 hours, else 7 days, else a secondary report. The Regulatory
   slot takes only an item from a regulator (source type Regulator) or one that reports a formal regulatory decision
-  or a proposed decision (2.75).
+  or a proposed decision (2.75). The Clinical evidence slot prefers a journal-indexed article, then a preprint, then a
+  trial registration (2.80).
 - **No causal or predictive claims** — the monitor reports *what changed and how unusual it is versus
   a baseline*, never *why* or *what's next*.
 

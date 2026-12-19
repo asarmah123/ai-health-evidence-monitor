@@ -231,14 +231,13 @@
    "url": "https://www.fiercehealthcare.com/health-tech/fierce-healthcare-fundraising-tracker-26",
    "declared_layer": "industry",
    "gnews": false,
-   "expect_stage": "industry",
+   "expect_stage": "(excluded)",
    "expect_source_type": "Industry press",
    "expect_region": "",
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "news_commentary",
    "summary_terms": [
     "digital health"
    ]
@@ -1176,6 +1175,166 @@
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
    "expect_payer_type": ""
+  },
+  {
+   "title": "Updated: Novo wins approval for CagriSema, gets aggressive on pricing",
+   "source": "Endpoints News",
+   "url": "https://endpoints.news/novo-wins-approval-for-cagrisema-first-in-new-class-of-weight-loss-drugs/",
+   "declared_layer": "industry",
+   "gnews": false,
+   "case": "2.80",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Industry press",
+   "expect_region": "",
+   "expect_evidence_type": "Industry news",
+   "expect_strength": "Market signal",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "summary_terms": [
+    "obesity drug",
+    "fda approval",
+    "telehealth providers"
+   ]
+  },
+  {
+   "title": "AI lab launches Conjectures, AI-made catalog of research ideas",
+   "source": "Endpoints News",
+   "url": "https://endpoints.news/ai-lab-launches-conjectures-ai-made-catalog-of-research-ideas/",
+   "declared_layer": "industry",
+   "gnews": false,
+   "case": "2.80",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Industry press",
+   "expect_region": "",
+   "expect_evidence_type": "Product launch",
+   "expect_strength": "Market signal",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "summary_terms": [
+    "ai agents"
+   ]
+  },
+  {
+   "title": "STAT+: Experiments show AI agents currently lack the ability to reason about science",
+   "source": "STAT",
+   "url": "https://www.statnews.com/2026/12/18/neurips-conference-news-researchers-find-gaps-ai-scientific-reasoning/?utm_campaign=rss",
+   "declared_layer": "industry",
+   "gnews": false,
+   "case": "2.80",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Industry press",
+   "expect_region": "",
+   "expect_evidence_type": "Industry news",
+   "expect_strength": "Market signal",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "summary_terms": [
+    "machine learning",
+    "ai agents"
+   ]
+  },
+  {
+   "title": "MisLocus: A single-cell imaging benchmark for protein mislocalization",
+   "source": "arXiv",
+   "url": "https://arxiv.org/abs/2612.29218v1",
+   "declared_layer": "research",
+   "gnews": false,
+   "case": "2.80",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Preprint / research",
+   "expect_region": "",
+   "expect_evidence_type": "Preprint",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "summary_terms": [
+    "automated detection",
+    "disease"
+   ]
+  },
+  {
+   "title": "Subtle Medical Expands AI Imaging Portfolio in Brazil with ANVISA Approval of SubtleHD™(PET) and SubtleSYNTH™",
+   "source": "PR Newswire",
+   "url": "https://news.google.com/rss/articles/CBMi8wFBVV95cUxNNlpyT2hpWkxJem5zck1MVGJ5STdwZ0pVanpKRVlEZjhCN0tCX0N0UDRsT1RkeldFbDJMLW9qcGRQQlZZTnNma2ZwMnY4YUt5ZjVvUzlaVVllN3JoTkZRaG9wdFM2WldJbzFac09taVh0amxjTUlRZHhFY3V5X0tzTHZ2Y3Y5RWRORFkyTWRZaDdrWTRacGk5d0J0VWljTmRBX1JPZlk3NFhpSVdfUGxtVkExa3ZLQVlRRkdUdVo4RTU2SlNhUzJvUW9ITnBxNWFrVy15dWt0V1kwclp1OXQ1WUJVOUdiaHM2ZlpNdTM1SEQzYUE?oc=5",
+   "declared_layer": "regulation",
+   "gnews": true,
+   "case": "2.80",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Reported authorisation (unconfirmed)",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "3 Medical Device Stocks for 2027 as AI Moves Into More Clinical Uses",
+   "source": "NewsBreak: Local News & Alerts",
+   "url": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxNZ0V6QmVDbFd4dkxFU3FxQ0s1SnhUX05VdFRWbUVtazRkXzlScjBibC1UNVNZS0d1M2I3OVAwVFZEdE5CZHNkb3FOYkxPdHZXWGRKYm9HWnZFbUUwWERtak1lRDZ4Y1RXc3ZZRnlpYllEdTN4T3NmRmMwTDVncWUyd3Y2SUc5S1dvdDJMdlJQUU55a0owVTB3bFNSTkE0cnNka01KWjJLTERZeHJfaVQwNkFlM0o5UUNtX1NRY3U2aDRRUlc2TXA0YWN2N01uY2EzMHBqeHpabFZmVXdq?oc=5",
+   "declared_layer": "regulation",
+   "gnews": true,
+   "case": "2.80",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Regulatory guidance",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "R WE ready for reimbursement? A round-up of developments in real-world evidence relating to health technology assessment: part 29.",
+   "source": "PubMed — AI × HTA/HEOR",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43204476/",
+   "declared_layer": "heor",
+   "gnews": false,
+   "case": "2.80",
+   "expect_stage": "heor",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Real-world evidence",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence",
+   "expect_record_status": "journal-indexed article",
+   "summary_terms": [
+    "large language models"
+   ]
+  },
+  {
+   "title": "AI-Assisted Virtual Patient Practice for Nursing Care Planning",
+   "source": "ClinicalTrials.gov",
+   "url": "https://clinicaltrials.gov/study/NCT07954154",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "case": "2.80",
+   "expect_stage": "clinical",
+   "expect_source_type": "Trial registry",
+   "expect_region": "",
+   "expect_evidence_type": "Trial registry",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence",
+   "expect_record_status": "trial registry record"
+  },
+  {
+   "title": "CMS CY2027 OPPS final rule: payment for DeepView AI® System",
+   "source": "CMS",
+   "url": "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment#h-340",
+   "declared_layer": "access",
+   "gnews": false,
+   "case": "2.80",
+   "expect_stage": "access",
+   "expect_source_type": "HTA / payer",
+   "expect_region": "North America",
+   "expect_evidence_type": "Payment policy",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "Payment policy",
+   "expect_payer_type": "National payer",
+   "expect_materiality": "coverage_or_payment_change",
+   "expect_record_status": "other"
   }
  ]
 }
