@@ -1811,9 +1811,11 @@ def test_mut_featured_not_rendered():
     import datetime as _dt
 
     def m(it):
-        it[2]["date"] = _dt.datetime.now(_dt.timezone.utc).date().isoformat()     # a fresh regulatory item
+        for x in it:                                                             # two slots filled, so they show
+            x["date"] = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+            x["_text"] = "An AI tool."                                           # read by the relevance gate
         o = build.overview_stats(it)
-        feat = build.featured_slots(o)[0]["item"]
+        feat = build.shown_slots(o)[0]["item"]
         html = _render_html(it, o).replace(f'"id": "{feat["id"]}"', '"id": "MOVED"')
         return html
     assert "R03_featured_rendered" in _codes_after(m)
@@ -3154,21 +3156,27 @@ def test_featured_slots_one_per_domain_primary_first_72h_then_7_days_none_omitte
     assert one([sec, gn, prim]) == [("Regulatory", "prim")]                  # primary in 72 h
     assert one([sec, prim5]) == [("Regulatory", "prim5")]                    # a primary in 7 days beats a fresh report
     assert one([gn, sec]) == [("Regulatory", "sec")]                         # secondary only: an open link first
-    assert one([old]) == [] and _slots([]) == []                             # nothing in 7 days: slot omitted
+    # 2026-12-20: an official-channel item has a 30-day window in this slot; past it, the slot is omitted
+    assert one([old]) == [("Regulatory", "old")] and one([sec, old]) == [("Regulatory", "old")]
+    assert one([dict(old, date=_feat_item("z", 31)["date"])]) == [] and _slots([]) == []
     paid = _feat_item("p", 0, title="STAT+: FDA digital health leader promises generative AI guidance")
     assert one([paid]) == []                                                 # never paywalled
     acc = _feat_item("acc", 2, layer="access", source="CMS", url="https://www.cms.gov/a",
                      title="CMS finalises payment for AI-enabled imaging analysis")
     cli = _feat_item("cli", 1, layer="clinical", source="ClinicalTrials.gov",
-                     url="https://clinicaltrials.gov/study/NCT1", title="AI sepsis alert randomised trial")
+                     url="https://clinicaltrials.gov/study/NCT1", title="AI sepsis alert randomised trial",
+                     _text="An AI sepsis alert.")
     ind = _feat_item("ind", 0, layer="industry", title="Vendor raises funds for AI scribe")
     sl = _slots([ind, cli, acc, prim])
     assert [(x["label"], x["item"]["id"]) for x in sl] == [("Regulatory", "prim"), ("Market access", "acc"),
                                                           ("Clinical evidence", "cli")]
     assert all(x["item"]["layer"] == k for x, (k, _l) in zip(sl, build.FEATURED_SLOTS))
-    assert sl[0]["why"] == ("The highest-ranked primary or official-source Regulatory item dated in the last 72 "
+    assert sl[0]["why"] == ("The highest-ranked official-source Regulatory item dated in the last 30 days, by the "
+                            "published ranking rules.")
+    assert sl[2]["why"] == ("The highest-ranked primary or official-source Clinical evidence item dated in the last 72 "
                             "hours, by the published ranking rules.")
-    assert _slots([prim5])[0]["why"].endswith("dated in the last 7 days, by the published ranking rules.")
+    cli5 = _slots([dict(cli, date=prim5["date"])])
+    assert cli5[0]["why"].endswith("dated in the last 7 days, by the published ranking rules.")
     assert "no primary or official-source Regulatory item is dated in the last 7 days" in _slots([sec])[0]["why"]
 
 
@@ -3178,17 +3186,26 @@ def test_featured_slots_render_with_their_rule_and_no_filler():
     today = _dt.datetime.now(_dt.timezone.utc).date()
     items, o = _pipeline()
     for it in items:
-        it["date"] = (today - _dt.timedelta(days=30)).isoformat()           # nothing in 7 days: no slot, no filler
+        it["date"] = (today - _dt.timedelta(days=31)).isoformat()           # nothing in any window: no section
     o = build.overview_stats(items)
     home, _a = build.overview_html(items, None, o, [], "")
     assert "art-flag" not in home and "A quiet day" not in home and "Why featured" not in home
+    assert 'id="b-featured"' not in home and ">Featured<" not in home
+    # one slot only: still no section, and its item stays in Latest
     reg = [it for it in items if it["layer"] == "regulation"][0]
     reg["date"] = today.isoformat()
     o = build.overview_stats(items)
     home, _a = build.overview_html(items, None, o, [], "")
+    assert len(build.featured_slots(o)) == 1 and build.shown_slots(o) == [] and 'id="b-featured"' not in home
+    assert build.FEATURED_RULE_LINE not in _html_unescape(home)
+    assert _html_escape(reg["title"]) in home.split('id="b-latest"', 1)[1]
+    for it in items:
+        it["date"] = today.isoformat()
+    o = build.overview_stats(items)
+    home, _a = build.overview_html(items, None, o, [], "")
     flags = _re.findall(r'<span class="art-flag">([^<]+)</span>', home)
     assert flags == [_html_escape("Featured \u00b7 " + x["label"]) for x in build.featured_slots(o)]
-    assert len(flags) >= 1 and "Why featured" not in home
+    assert len(flags) >= 2 and "Why featured" not in home
     assert home.count(_html_escape(build.FEATURED_RULE_LINE)) == 1
     assert (f'How featured items are chosen</summary><div class="howto-b"><p>{_html_escape(build.FEATURED_RULE_LINE)}'
             '</p></div></details>') in home
@@ -5199,10 +5216,9 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     # "Latest developments": the top updates without the featured documents (those sit under Featured)
     top = home.split('id="b-latest"', 1)[1]
     feat = home.split('id="b-featured"', 1)[1].split('id="b-latest"', 1)[0]
-    _feat_docs = {build.doc_key(x["item"]) for x in build.featured_slots(o)}
-    _n_top = min(build.BRIEFING_LATEST_N, sum(
-        1 for e in build.select_top_updates(items, n=build.BRIEFING_LATEST_N + len(_feat_docs))
-        if build.doc_key(e["lead"]) not in _feat_docs))
+    _feat_docs = {build.doc_key(x["item"]) for x in build.shown_slots(o)}
+    _n_top = len(build.latest_updates(items, build.BRIEFING_LATEST_N, skip=_feat_docs))
+    assert _n_top
     assert top.count('<article class="fc">') == 0 and top.count('<article class="lr">') == _n_top
     assert feat.count('<article class="fc">') == len(_feat_docs)
     top = feat + top
@@ -5211,7 +5227,9 @@ def test_top_updates_one_entry_per_source_document_and_at_most_two_per_source():
     assert 'href="evidence.html?q=CMS%20CY2027%20OPPS%20final%20rule%3A" class="tbgroup"' in top   # opens the group
     assert "p.get('q')" in _render_page()                                # the Evidence page reads ?q=
     # featured story: a member of a multi-item document is shown as the group, never as one of its items
-    items2 = _k_items(today, fda=False)
+    items2 = _k_items(today, fda=False) + [_feat_item("k-cli", 1, layer="clinical", source="ClinicalTrials.gov",
+                                                      url="https://clinicaltrials.gov/study/NCT1", title="AI sepsis trial",
+                                                      _text="An AI sepsis alert.")]
     o2 = build.overview_stats(items2)
     why, hi = build.select_featured(o2)
     assert hi.get("doc_id") == "2026-22739", hi
@@ -6211,10 +6229,14 @@ def test_badges_and_lines_on_home_evidence_and_rss():
     items, o = _pipeline()
     for i in items:
         i["materiality"] = build.materiality(i)
+    _now_d = build.datetime.now(build.timezone.utc).date().isoformat()
+    for i in items:
+        i["date"] = _now_d
+    o = build.overview_stats(items)
     home, _analysis = build.overview_html(items, None, o, [], "")
-    # the Briefing shows its featured slots and BRIEFING_LATEST_N latest rows (the fixture fills no featured slot)
-    assert not build.featured_slots(o)
-    top = build.select_top_updates(items, n=build.BRIEFING_LATEST_N)
+    # the Briefing shows its featured slots and the latest rows
+    skip = {build.doc_key(x["item"]) for x in build.shown_slots(o)}
+    top = build.latest_updates(items, build.BRIEFING_LATEST_N, skip=skip)
     assert top
     for e in top:
         lead = e["lead"]
@@ -6463,8 +6485,12 @@ _SITE_COV = [{"key": "us-fda", "sources": 2, "authorisations": "database", "guid
               "hta": "official feed", "payer": "n/a"}]
 
 
-def _render_site(health=_SITE_HEALTH, cov=_SITE_COV):
+def _render_site(health=_SITE_HEALTH, cov=_SITE_COV, fresh=False):
     items, o = _pipeline()
+    if fresh:                          # every item dated today, so the Featured slots and Latest fill
+        for i in items:
+            i["date"] = build.datetime.now(build.timezone.utc).date().isoformat()
+        o = build.overview_stats(items)
     saved = build.DOCS
     build.DOCS = Path(tempfile.mkdtemp())
     try:
@@ -6480,7 +6506,7 @@ def _render_site(health=_SITE_HEALTH, cov=_SITE_COV):
 
 def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_footer():
     import re as _re
-    items, o, pages, joined = _render_site()
+    items, o, pages, joined = _render_site(fresh=True)
     assert [fn for _t, fn, _l in build.SITE_PAGES] == ["index.html", "analysis.html", "evidence.html", "methods.html",
                                                        "about.html"]
     own = {"index.html": "How featured items are chosen", "evidence.html": "Topic streams",
@@ -7175,7 +7201,7 @@ def test_tab_order_is_the_same_in_the_tabs_and_the_footer_on_every_page():
 
 def test_every_page_uses_labelled_sections_and_questions_only_on_briefing_and_analysis():
     import re as _re
-    _items, _o, pages, _j = _render_site()
+    _items, _o, pages, _j = _render_site(fresh=True)
     secs = {fn: _sections(pg) for fn, pg in pages.items()}
     assert [(i, l, t, q) for i, l, t, q in secs["index.html"]] == list(build.BRIEFING_SECTIONS)
     assert [i for i, *_r in build.BRIEFING_SECTIONS] == ["b-glance", "b-featured", "b-latest"]
@@ -7293,7 +7319,7 @@ def test_one_spacing_scale_on_every_page_and_no_hard_coded_section_gaps():
 
 def test_briefing_is_condensed_glance_featured_latest_and_no_band():
     import re as _re
-    items, o, pages, _j = _render_site()
+    items, o, pages, _j = _render_site(fresh=True)
     home = pages["index.html"]
     main = home.split('<main id="main"', 1)[1].split("</main>", 1)[0]
     assert _re.search(r'<div class="bpg"><div class="ptop"><p class="dateline">Daily briefing · (Mon|Tues|Wednes|Thurs|Fri|'
@@ -7322,12 +7348,13 @@ def test_briefing_is_condensed_glance_featured_latest_and_no_band():
         assert gone not in main, gone
     # featured: compact cards (domain label, title, outlined label, source · date), equal height, no grid margin
     feat = main.split('id="b-featured"', 1)[1].split("</section>", 1)[0]
-    n = len(build.featured_slots(o))
+    n = len(build.shown_slots(o))
+    assert n >= 2
     assert (f'<div class="grid g{n} slots">' in feat) == bool(n) and feat.count('<div class="slot"><article class="fc">') == n
     assert feat.startswith('><div class="sec-lrow"><h2 class="sec-l">Featured</h2><details class="howto">')
     for card in _re.findall(r'<article class="fc">(.*?)</article>', feat, _re.S):
         assert _re.match(r'<p class="fc-k"><span class="art-flag">Featured · [^<]+</span></p><h3 class="fc-t"><a [^>]+>[^<]+'
-                         r'</a></h3><div class="fc-m"><span class="bdg bdg-[\w-]+">[^<]+</span><span class="fc-s">', card), card
+                         r'</a></h3><div class="fc-m"><span class="bdg bdg-[\w-]+">[^<]+</span>' + _re.escape(build.VH_SEP) + r'<span class="fc-s">', card), card
     css = build.CSS
     assert ".bpg .slots{align-items:stretch;margin:0}" in css and ".bpg .slot{display:flex}" in css
     assert ".fc{display:flex;flex-direction:column;width:100%;" in css and "margin-top:auto" in css
@@ -7373,11 +7400,11 @@ def test_of_note_shows_only_points_the_strip_does_not_and_four_latest_entries():
     if not build.of_note(items, o, []):
         assert 'class="ofnote"' not in home
     # eight Latest entries when eight are available besides the featured ones (2026-12-19; was four)
-    many = []
+    many, _now_d = [], build.datetime.now(build.timezone.utc).date().isoformat()
     for k in range(12):
         it = copy.deepcopy(items[k % len(items)])
         it.update(id=f"lt{k}", url=f"https://example.org/lt{k}", link=f"https://example.org/lt{k}", source=f"S{k}",
-                  cluster_id=None, title=f"Latest test item {k}")
+                  cluster_id=None, title=f"Latest test item {k}", date=_now_d)
         many.append(it)
     o2 = build.overview_stats(many)
     home2, _a2 = build.overview_html(many, None, o2, [], "")
@@ -7692,7 +7719,7 @@ def test_regulatory_slot_takes_only_a_regulator_or_a_regulatory_decision_or_prop
                       "proposed_decision", 6, "https://www.gov.uk/government/consultations/b")
     # today's case: the HTA body's news item is not eligible; the regulator's proposal is (7-day window)
     sl = {x["layer"]: x for x in build.featured_slots({"featured_pool": [hta_news, mhra]}, today)}
-    assert sl["regulation"]["item"]["id"] == "m1" and sl["regulation"]["days"] == build.FEATURED_MAX_DAYS
+    assert sl["regulation"]["item"]["id"] == "m1" and sl["regulation"]["days"] == build.FEATURED_OFFICIAL_DAYS == 30
     assert build.regulatory_slot_eligible(mhra) and not build.regulatory_slot_eligible(hta_news)
     # a formal regulatory decision qualifies whatever the source type; a secondary one only as the fallback
     press = _slot_item("p1", "Regulator clears AI triage software", "Industry press", "formal_regulatory_decision", 1,
@@ -9510,6 +9537,7 @@ def test_280_tie_break_and_clinical_slot():
     d = today.isoformat()
     art = {"title": "AI tool cohort study", "source": "PubMed", "layer": "clinical", "url": "https://pubmed.ncbi.nlm.nih.gov/1/",
            "summary": "", "record_status": "journal-indexed article", "date": d, "id": "a", "is_primary": True}
+    reg, pre, art = (dict(x, _text="An AI tool.") for x in (reg, pre, art))      # read by the relevance gate
     # the registration (economic endpoint) and the preprint outrank the article, so only the preference picks it
     pool = [dict(reg, date=d, id="r", is_primary=True, tier="daily", summary="Primary outcome: cost per patient."),
             dict(pre, date=d, id="p", is_primary=True, tier="daily"), art]
@@ -9598,11 +9626,10 @@ def test_fda_recent_list_rows_window_order_cap_and_empty_or_failed_states():
     empty = build.fda_recent_html({"ok": True, "rows": []})
     assert "No FDA AI-enabled device authorisations in the last 90 days." in empty and build.FDA_RECENT_LAG in empty
     assert "could not be read in this build" in build.fda_recent_html({"ok": False, "rows": []})
-    # the list reads the source the build already uses, with a 90-day window
+    # the panel reads the FDA's own list (2026-12-20)
     import inspect
     src = inspect.getsource(build.main)
-    assert "fetch_openfda(cfg.get(\"openfda\"), st[\"lookback_days\"], since_days=FDA_RECENT_DAYS)" in src
-    assert 'o["fda_recent"] = fda_recent' in src
+    assert "fda_panel_data(*fetch_fda_list())" in src and 'o["fda_recent"] = fda_panel' in src
 
 
 def test_registry_status_and_phase_are_plain_text():
@@ -10138,6 +10165,203 @@ def test_281_history_rows_carry_the_counting_rules_version():
     assert build.COUNTING_RULES[-1] == ("2026-12-20", "2.81") and build.COUNTING_RULES_VERSION == "2.81"
     assert [d for d, _v in build.COUNTING_RULES] == sorted(d for d, _v in build.COUNTING_RULES)
     assert '"counting_rules": COUNTING_RULES_VERSION' in (_ROOT / "build.py").read_text(encoding="utf-8")
+
+
+# --- 2026-12-20: front-page selection ---------------------------------------------------------------------------------
+def test_featured_official_items_have_30_days_and_everything_else_keeps_its_windows():
+    ids = lambda pool: {x["layer"]: (x["item"]["id"], x["days"]) for x in _slots(pool)}
+    mk = lambda i, d, layer, st, **k: _feat_item(i, d, layer=layer, stype=st, url=f"https://x.example/{i}", **k)
+    for layer, st in (("regulation", "Regulator"), ("access", "HTA / payer")):
+        off = mk("off", 29, layer, st)
+        fresh = _feat_item("sec", 0, layer=layer, materiality="formal_regulatory_decision")
+        assert ids([off, fresh]) == {layer: ("off", 30)}, layer
+        assert ids([mk("off", 30, layer, st)]) == {layer: ("off", 30)} and ids([mk("off", 31, layer, st)]) == {}
+        assert ids([mk("off", 31, layer, st), fresh]) == {layer: ("sec", 2)}
+        # a journal article is a primary source but not an official channel: 7 days at most
+        art = mk("art", 8, layer, "Journal / evidence", materiality="proposed_decision")
+        assert ids([art]) == {} and ids([dict(art, date=_feat_item("z", 6)["date"])]) == {layer: ("art", 7)}
+    # within the window the highest-ranked official item leads, not the newest
+    hi = mk("hi", 20, "access", "HTA / payer", title="Payer final coverage decision: reimbursement for an AI tool")
+    lo = mk("lo", 12, "access", "HTA / payer", title="Payer newsletter on AI")
+    assert build.rank_score(hi)[0] > build.rank_score(lo)[0] and ids([lo, hi])["access"][0] == "hi"
+    # the clinical slot has no 30-day window, whatever the source
+    assert ids([mk("c", 8, "clinical", "Regulator")]) == {}
+
+
+def test_featured_clinical_slot_prefers_an_identified_design():
+    base = dict(layer="clinical", stype="Journal / evidence", record_status="journal-indexed article")
+    design = _feat_item("design", 1, study_design="retrospective", url="https://pubmed.ncbi.nlm.nih.gov/1/", **base)
+    nodesign = _feat_item("nodesign", 0, study_design="not_stated", url="https://pubmed.ncbi.nlm.nih.gov/2/", tier="daily", **base)
+    pre = _feat_item("pre", 0, layer="clinical", stype="Preprint / research", record_status="preprint", study_design="rct",
+                     url="https://www.medrxiv.org/content/1", tier="daily")
+    reg = _feat_item("reg", 0, layer="clinical", stype="Trial registry", record_status="trial registry record",
+                     url="https://clinicaltrials.gov/study/NCT1", tier="daily")
+    reg, pre, nodesign, design = (dict(x, _text="An AI tool.") for x in (reg, pre, nodesign, design))
+    lead = lambda pool: _slots(pool)[0]["item"]["id"]
+    assert build.rank_score(nodesign)[0] > build.rank_score(design)[0]             # only the preference picks it
+    assert lead([reg, pre, nodesign, design]) == "design" and lead([reg, pre, nodesign]) == "nodesign"
+    assert lead([reg, pre]) == "pre" and lead([reg]) == "reg"
+    # the design is computed when the item does not carry it yet
+    t = dict(nodesign, id="t", title="A randomised controlled trial of an AI triage tool", pubtype=["Randomized Controlled Trial"])
+    t.pop("study_design")
+    assert build.clinical_slot_pref(t) == 0 and build.clinical_slot_pref(nodesign) == 1
+    # the preference works inside a window: an article with a design 5 days old does not displace today's
+    assert lead([nodesign, dict(design, date=_feat_item("z", 5)["date"])]) == "nodesign"
+
+
+def test_featured_rule_text_states_the_windows_the_preference_and_the_minimum():
+    for want in ("from an official channel (a regulator, HTA body or payer) dated in the last 30 days",
+                 "dated in the last 72 hours, else the last 7 days",
+                 "with fewer than two slots filled the section is not shown",
+                 "Clinical evidence prefers a journal-indexed article with an identified study design, then one whose design "
+                 "is not identified, then a preprint, then a trial registration",
+                 "An item the relevance check could read only by its title (no abstract or registry description available) "
+                 "is not featured"):
+        assert want in build.FEATURED_RULE_LINE, want
+    _i, _o, pages, _j = _render_site(fresh=True)
+    assert build.FEATURED_RULE_LINE in _html_unescape(pages["index.html"])
+    assert build.FEATURED_RULE_LINE in _html_unescape(pages["methods.html"])
+    assert "Briefing, Latest</b>: newest first by date, items dated in the last 7 days only" in pages["methods.html"]
+
+
+def test_latest_is_newest_first_within_seven_days_and_rank_breaks_ties():
+    import datetime as _dt
+    today = _dt.date(2026, 12, 20)
+    def it(i, days, src=None, **k):
+        d = "" if days is None else (today - _dt.timedelta(days=days)).isoformat()
+        return dict({"id": i, "title": f"AI item {i}", "summary": "", "source": src or f"S{i}", "url": f"https://x.example/{i}",
+                     "layer": "industry", "date": d, "is_primary": True, "topics": []}, **k)
+    top = it("top", 7, layer="access", title="Payer final coverage decision: reimbursement for an AI tool")
+    pool = [it("old", 8), it("undated", None), it("future", -1), top, it("b", 1), it("a", 0),
+            it("a2", 0, layer="access", title="Coverage decision for an AI tool"), it("dup", 3, is_primary=False)]
+    got = [e["lead"]["id"] for e in build.latest_updates(pool, 8, today=today)]
+    assert got == ["a2", "a", "b", "top"]                       # date first, whatever the score; rank within the day
+    assert [e["lead"]["id"] for e in build.latest_updates(pool, 2, today=today)] == ["a2", "a"]
+    assert "a2" not in [e["lead"]["id"] for e in build.latest_updates(pool, 8, skip={build.doc_key(pool[6])}, today=today)]
+    same = [it(f"s{k}", 0, src="One source") for k in range(5)] + [it("other", 6)]
+    assert [e["lead"]["source"] for e in build.latest_updates(same, 8, today=today)].count("One source") == 2
+    many = [it(f"m{k}", k % 7) for k in range(20)]
+    dates = [e["lead"]["date"] for e in build.latest_updates(many, build.BRIEFING_LATEST_N, today=today)]
+    assert len(dates) == 8 and dates == sorted(dates, reverse=True)
+    # Evidence keeps the importance order
+    assert build.select_top_updates(pool, today=today)[0]["lead"]["id"] in ("top", "a2")
+
+
+def _hist_row(day, n=10, v=None, tax=None, **k):
+    r = {"date": day, "layers": {l: n for l in build.LAYERS}, "total": n * 6, "events_total": n * 6,
+         "terms": {"llm": n}}
+    if v:
+        r["counting_rules"] = v
+    if tax:
+        r["taxonomy_version"] = tax
+    return dict(r, **k)
+
+
+def test_trend_comparisons_restart_after_a_change_of_counting_rules():
+    import datetime as _dt
+    old = [_hist_row(f"2026-12-{d:02d}", 4) for d in range(5, 19)]
+    r280 = _hist_row("2026-12-19", 4, tax="2.80")
+    new = lambda k: [_hist_row(f"2026-12-{20 + j}", 10, v="2.81") for j in range(k)]
+    assert [build.counting_rules_of(r) for r in (old[0], r280, new(1)[0])] == ["", "2.80", "2.81"]
+    items, o = _pipeline()
+    def page(hist):
+        h, an = build.overview_html(items, None, dict(o), hist, "", cov_summary=_SITE_COV, health=_SITE_HEALTH,
+                                     built_at=_dt.datetime.fromisoformat(hist[-1]["date"] + "T07:13:00+00:00"))
+        return h, _html_unescape(an)
+    note = "Comparison restarts after the methods change of 20 Dec 2026"
+    for k in (1, 4, 7):                                        # this build plus k-1 earlier ones under its rules
+        hist = old + [r280] + new(k)
+        assert build.comparison_note(hist).startswith(note) and f"({k - 1} of 7 comparable" in build.comparison_note(hist)
+        h, an = page(hist)
+        assert note in an and "highest in" not in an and 'class="pd' not in an and "typical" not in h, k
+        assert "\u25b2\u25bc" not in an, k
+        assert note in _html_unescape(build.trends_html(items, hist))
+    hist = old + [r280] + new(8)                                # 7 comparable earlier builds: comparisons are back
+    assert build.comparison_note(hist) == "" and len(build.comparable_history(hist)[0]) == 8
+    _h, an = page(hist)
+    assert note not in an and "\u25b2\u25bc" in an and 'class="pd' in an
+    # the baseline holds comparable builds only: the older, lower counts are never read
+    hist[-1] = dict(hist[-1], terms={"llm": 30})
+    ranked, _low = build.trend_movers(hist)
+    assert ranked[0][1:] == ("llm", 30, 10.0)
+    # a history without any change of rules is compared as before
+    assert build.comparison_note(old) == "" and len(build.comparable_history(old)[0]) == len(old)
+    assert build.comparison_note([]) == "" and build.comparison_note(new(1)) == ""
+    # the 30-build chart names the changes inside its window
+    _h, an = page(old + [r280] + new(1))
+    assert "Counting rules changed within this window (19 Dec 2026 and 20 Dec 2026)" in an
+
+
+_FDA_PAGE = ('<h2>List</h2><a href="/media/1/download?attachment"><span>Download a CSV File</span></a>'
+             '<div>Content current as of:</div> <time>12/09/2026</time>')
+_FDA_CSV = ("Date of Final Decision,Submission Number,Device,Company,Panel (Lead),Primary Product Code\r\n"
+            '09/22/2026,K262390,BoneXpert,Visiana,Radiology,QIH\r\n'
+            '09/30/2026,DEN260001,"Example, Viewer",Example Co,Radiology,QIH\r\n'
+            "09/21/2026,P260002,Tool P,Example Co,Pathology,QIH\r\n"
+            "09/19/2026,K260003,Too Old,Example Co,Pathology,QIH\r\n")
+
+
+def test_fda_panel_reads_the_fda_list_not_a_device_name_search():
+    """The device names on the list rarely contain an AI term, so a name search cannot reproduce it."""
+    import datetime as _dt
+    class R:
+        def __init__(s, t): s.content = t.encode("utf-8")
+        def raise_for_status(s): pass
+    asked = []
+    def get(url, **k):
+        asked.append(url)
+        return R(_FDA_PAGE if url == build.FDA_AI_LIST_PAGE else _FDA_CSV)
+    rows, updated, err = build.fetch_fda_list(get)
+    assert asked == [build.FDA_AI_LIST_PAGE, "https://www.fda.gov/media/1/download?attachment"] and err == ""
+    assert updated == "2026-12-09" and len(rows) == 4
+    p = build.fda_panel_data(rows, updated, err, _dt.date(2026, 12, 19))
+    assert [r["number"] for r in p["rows"]] == ["DEN260001", "K262390", "P260002"] and p["n"] == 3 and p["ok"]
+    h = _html_unescape(build.fda_recent_html(p))
+    assert "FDA list last updated 9 Dec 2026." in h and "Latest decision listed: 30 Sep 2026." in h
+    assert "BoneXpert (Visiana), 510(k)</a>" in h and "Example, Viewer (Example Co), De Novo</a>" in h
+    for link in ("pmn.cfm?ID=K262390", "denovo.cfm?id=DEN260001", "pma.cfm?id=P260002"):
+        assert link in h, link
+    assert "in this window" not in h
+    assert "K262390" not in h.replace("ID=K262390", "")                  # the number is in the link, not run into the title
+    more = build.fda_panel_data([dict(rows[0], number=f"K{k}", url=f"https://x.example/{k}") for k in range(9)], updated, "",
+                                _dt.date(2026, 12, 19))
+    assert len(more["rows"]) == 5 and "5 of 9 listed decisions in this window." in build.fda_recent_html(more)
+    # a page without a CSV link, an empty file or an error: the panel says the list could not be read
+    for bad in (lambda u, **k: R("<p>no link</p>"), lambda u, **k: R(_FDA_PAGE if u == build.FDA_AI_LIST_PAGE else "x\r\n")):
+        r, u, e = build.fetch_fda_list(bad)
+        assert r == [] and e and "could not be read in this build" in build.fda_recent_html(build.fda_panel_data(r, u, e))
+    def boom(u, **k): raise OSError("x")
+    assert build.fetch_fda_list(boom) == ([], "", "OSError")
+
+
+def test_featured_never_takes_an_item_the_relevance_gate_read_only_by_its_title():
+    """16 December 2026 case: a wound-care VR study whose feed carries no abstract led the Clinical evidence slot; the
+    next article the gate could read takes it."""
+    import datetime as _dt
+    day = _dt.date(2026, 12, 16)
+    mk = lambda i, title, url, source, **k: dict(
+        {"id": i, "title": title, "url": url, "source": source, "layer": "clinical", "summary": "", "date": "2026-12-15",
+         "tier": "weekly", "is_primary": True, "stype": "Journal / evidence", "record_status": "journal-indexed article",
+         "topics": []}, **k)
+    vr = mk("vr", "Patient intention to use and experiences with VR distraction in wound care: an observational study",
+            "https://www.nature.com/articles/s41746-026-03554-w", "npj Digital Medicine", study_design="real_world")
+    liver = mk("liver", "Deep Learning-Assisted Ultrasonography for Grading Liver Steatosis and Fibrosis in Chronic Liver "
+               "Disease: A Systematic Review", "https://pubmed.ncbi.nlm.nih.gov/43193223/", "PubMed",
+               study_design="systematic_review", _text="We reviewed deep learning models for ultrasonography.")
+    slot = lambda pool: [x["item"]["id"] for x in build.featured_slots({"featured_pool": pool}, day) if x["layer"] == "clinical"]
+    assert build.relevance_basis(vr) == build.BASIS_TITLE_ONLY and build.adjacent_reason(vr) == ""     # it stays in the feed
+    assert slot([vr, liver]) == ["liver"] and slot([liver, vr]) == ["liver"]
+    assert slot([vr]) == []                                                       # nothing else qualifies: omitted
+    assert slot([dict(vr, _text="Patients used virtual reality.")]) == ["vr"]      # only the missing text bars it
+    assert slot([dict(liver, relevance_basis=build.BASIS_TITLE_ONLY)]) == []      # the recorded basis is read too
+    # the fallback order is unchanged: an older readable article before any secondary report
+    old = dict(liver, id="old", date="2026-12-10")
+    news = mk("news", "AI tool helps clinicians", "https://outlet.example/a", "Outlet", stype="Industry press", record_status="other")
+    assert slot([vr, old, news]) == ["old"] and slot([vr, news]) == ["news"]
+    # Regulatory and Market access are not gated, so an official item there is unaffected
+    mhra = _slot_item("m1", "MHRA seeks views on software and AI medical devices improvements", "Regulator", "proposed_decision", 6,
+                      "https://www.gov.uk/government/consultations/b")
+    assert [x["item"]["id"] for x in build.featured_slots({"featured_pool": [mhra]}, day)] == ["m1"]
 
 
 if __name__ == "__main__":

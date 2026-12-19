@@ -481,7 +481,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
 
     # ---- snapshot for the per-build summary email (always populated) ----
     try:
-        feat0 = B.select_featured(o)
+        feat0 = next(((sl["label"], sl["item"]) for sl in B.shown_slots(o)), None)
         R.snapshot = {
             "n_items": len(items), "stages": dict(o.get("layers", {})),
             "featured": (f'{feat0[1].get("title","")[:70]} — {feat0[1].get("source","")}' if feat0 else "quiet day"),
@@ -710,7 +710,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         def _age(it):
             d = B._pdate(it.get("date", ""))
             return (_today - d).days if d else None
-        for sl in B.featured_slots(o, _today):
+        for sl in B.featured_slots(o, _today):           # every filled slot, shown or not
             hi = sl["item"]
             if hi.get("id") not in id_set:
                 R.err("Home", "H01_featured_absent", "Featured story is not in the feed", str(hi.get("id")))
@@ -728,13 +728,16 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             if _paid(hi):
                 R.err("Home", "H04_featured_paywalled", "Featured story is paywalled", hi.get("title", "")[:90])
             a_ = _age(hi)
-            if a_ is None or a_ > B.FEATURED_MAX_DAYS:
-                R.err("Home", "H04_featured_stale", f"Featured {sl['label']} item is not dated in the last 7 days",
+            _max = B.featured_max_days(hi, sl["layer"])          # 30 days for an official item in Regulatory / Market access
+            if a_ is None or a_ > _max:
+                R.err("Home", "H04_featured_stale", f"Featured {sl['label']} item is not dated in the last {_max} days",
                       hi.get("title", "")[:90])
             # within the slot's window a secondary report is featured only when no primary item qualifies
             if not B.is_primary_source(hi):
                 rivals = [it for it in B.featured_candidates(o) if it.get("layer") == sl["layer"]
-                          and B.is_primary_source(it) and _age(it) is not None and _age(it) <= B.FEATURED_MAX_DAYS]
+                          and B.is_primary_source(it) and _age(it) is not None
+                          and _age(it) <= B.featured_max_days(it, sl["layer"])
+                          and (sl["layer"] != "regulation" or B.regulatory_slot_eligible(it))]
                 if rivals:
                     R.err("Home", "H04_featured_secondary_over_primary",
                           f"Featured {sl['label']} item is a secondary report while a primary-source item qualified",
@@ -975,7 +978,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Render", "R02_embedded_ids", "Embedded ITEMS contain ids absent from the dataset",
                           f"{len(extra)} unknown id(s), e.g. {list(extra)[:3]}")
                 # R03 — featured + top-5 ids are actually present in the embedded/rendered payload
-                for sl in B.featured_slots(o, build_date):
+                for sl in B.shown_slots(o, build_date):
                     if sl["item"].get("id") not in set(eids):
                         R.err("Render", "R03_featured_rendered", "Featured story id is not in the rendered payload",
                               str(sl["item"].get("id")))
@@ -1178,7 +1181,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             R._skipped.add("Z")   # skipped ≠ passed: no rendered HTML to check empty-states against
             return
         # Z01 — the featured slots rendered are exactly the slots the rule fills (an empty slot is omitted, no filler)
-        want = [sl["label"] for sl in B.featured_slots(o, build_date)]
+        want = [sl["label"] for sl in B.shown_slots(o, build_date)]
         got = re.findall(r'<span class="art-flag">Featured \u00b7 ([^<]+)</span>', _html.unescape(h))
         if got != want:
             R.err("Empty-state", "Z01_featured_slots", "Rendered featured slots ≠ the slots the rule fills",

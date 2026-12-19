@@ -313,11 +313,14 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   Regulator, HTA-body and payer panels, the most-active line and the "above its recent norm" insight count events too,
   with items in brackets (2.73). The above-norm insight compares event counts only with event history, and stays off
   until 7 builds of it exist.
-- **Featured.** Up to three slots (Regulatory, Market access, Clinical evidence), each the highest-ranked primary
-  or official-source item of its domain in the last 72 hours, else 7 days, else a secondary report. The Regulatory
+- **Featured.** Up to three slots (Regulatory, Market access, Clinical evidence). In Regulatory and Market access the
+  highest-ranked official-channel item of the last 30 days leads; otherwise, and in Clinical evidence, the
+  highest-ranked primary or official-source item of the last 72 hours, else 7 days, else a secondary report. Clinical
+  evidence prefers a journal-indexed article with an identified design, then one without, then a preprint, then a
+  registration. An item whose `relevance_basis` is `title only — not gated` is never featured. With fewer than two
+  slots filled the section is not shown. The Regulatory
   slot takes only an item from a regulator (source type Regulator) or one that reports a formal regulatory decision
-  or a proposed decision (2.75). The Clinical evidence slot prefers a journal-indexed article, then a preprint, then a
-  trial registration (2.80).
+  or a proposed decision (2.75).
 - **No causal or predictive claims** — the monitor reports *what changed and how unusual it is versus
   a baseline*, never *why* or *what's next*.
 
