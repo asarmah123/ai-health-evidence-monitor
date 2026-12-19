@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.80**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.81**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -178,6 +178,24 @@ decides nothing (2.73).
    Evidence importance sort. The Clinical evidence featured slot prefers, within its window, a journal-indexed
    article, then a preprint, then a trial registration.
 
+*2.81 rules.*
+
+1. **Event and webinar listings** are excluded in every domain, read from the title: a virtual event, a webinar, an event
+   named as the title ("… Conference: <topic>", "… Forum 2026"), an announced or hosted conference or summit,
+   "register now", "join us", "save the date". A report from an event (takeaways, "at …", what was said) is not a
+   listing, nor is a journal article, preprint or trial record about one.
+2. **Relevance gate in Clinical evidence and HEOR & HTA.** These items now need the technology signal of 2.80 rule 1 too:
+   an AI term, an AI method or a named digital-health pathway; without it they are `Adjacent AI` (health without AI) and
+   are not published. Exception, in either domain: a methods paper on how digital health technologies are valued, assessed
+   or reimbursed (the title names the technologies, the value question and a method); an economic evaluation of one
+   digital product is not a methods paper. Regulatory and Market-access items are still not gated.
+3. **Which text the gate reads.** Title, full abstract and indexed keywords where available; for a trial registration the
+   official title, summary, detailed description, conditions, keywords, interventions and arms. Every other facet
+   reads the title and metadata with the short display summary. A journal, preprint or registry item in Clinical
+   evidence or HEOR & HTA whose abstract or description the build does not hold is **not judged** and stays:
+   `relevance_basis` is `title only — not gated`.
+4. **AI terms.** Added: classifier(s), semi-supervised, automated sleep staging or scoring.
+
 ---
 
 ## 3. Evidence strength (`evidence_strength`)
@@ -192,6 +210,7 @@ How much weight the item's content carries.
 
 | Facet | Values |
 |---|---|
+| **Relevance basis** (`relevance_basis`, export only; 2.81) | `title, full abstract and keywords` · `title and registry record` · `title and short summary` · `title only — not gated` · `AI-only source` · `not applied in this domain` |
 | **Healthcare relevance** (`healthcare_relevance`; 2.80) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` (not published since 2.80) · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
 | **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74); `Trial registration` (2.76) (stored labels; displayed wording below) |

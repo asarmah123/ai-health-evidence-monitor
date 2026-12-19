@@ -177,7 +177,8 @@ def test_export_schema():
             "cluster_lead", "source_role", "link_status",   # 2026-12-17: provenance, appended last
             "parent_doc", "parent_doc_id",                  # 2.76: the official instrument of a provision
             "study_design", "design_source", "design_tags", "heor_subtype",   # 2.77
-            "record_status"]   # 2.78
+            "record_status",   # 2.78
+            "relevance_basis"]   # 2.81
     items = [
         {"id": "e1", "title": "FDA cleared AI", "url": "https://accessdata.fda.gov/K1",
          "source": "FDA — AI device authorisations", "layer": "regulation", "date": "2026-07-20",
@@ -344,7 +345,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
 
 
 def test_relevance_gate():
@@ -4688,7 +4689,7 @@ def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
     assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
-                                      "2.76", "2.77", "2.78", "2.79", "2.80")
+                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -4779,15 +4780,15 @@ def test_materiality_on_items_filter_and_export_last_column():
         assert i["materiality"] in build.MATERIALITY_VALUES
     assert 'id="fmateriality"' in page and "i.materiality" in page
     _f = js["fields"]
-    assert _f[-16] == "materiality" and rows[0][-16] == "materiality"   # G4: source_ref appended after
-    assert _f[-15] == "source_ref" and "native_ref" not in _f and rows[0][-15] == "source_ref"
-    assert _f[-14:-12] == ["cluster_id", "is_primary"] and rows[0][-14:-12] == ["cluster_id", "is_primary"]
-    assert _f[-12:-10] == ["build_id", "generated_at"] and rows[0][-12:-10] == ["build_id", "generated_at"]
-    assert _f[-7:-5] == ["parent_doc", "parent_doc_id"] and rows[0][-7:-5] == ["parent_doc", "parent_doc_id"]   # 2.76
-    assert _f[-10:-7] == ["cluster_lead", "source_role", "link_status"] == rows[0][-10:-7]
-    assert _f[-1] == "record_status" == rows[0][-1]                                                       # 2.78
+    assert _f[-17] == "materiality" and rows[0][-17] == "materiality"   # G4: source_ref appended after
+    assert _f[-16] == "source_ref" and "native_ref" not in _f and rows[0][-16] == "source_ref"
+    assert _f[-15:-13] == ["cluster_id", "is_primary"] and rows[0][-15:-13] == ["cluster_id", "is_primary"]
+    assert _f[-13:-11] == ["build_id", "generated_at"] and rows[0][-13:-11] == ["build_id", "generated_at"]
+    assert _f[-8:-6] == ["parent_doc", "parent_doc_id"] and rows[0][-8:-6] == ["parent_doc", "parent_doc_id"]   # 2.76
+    assert _f[-11:-8] == ["cluster_lead", "source_role", "link_status"] == rows[0][-11:-8]
+    assert _f[-2:] == ["record_status", "relevance_basis"] == rows[0][-2:]                                                       # 2.78
     assert "Export column renamed to source_ref." in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert [r["materiality"] for r in js["items"]] == [r[-16] for r in rows[1:] if r]
+    assert [r["materiality"] for r in js["items"]] == [r[-17] for r in rows[1:] if r]
     assert {r["materiality"] for r in js["items"]} <= set(build.MATERIALITY_VALUES)
 
 
@@ -6113,15 +6114,16 @@ def test_gold_summary_terms_reproduce_the_gate_without_copied_text():
            "expect_strength": "Primary evidence", "expect_decision_type": "", "expect_payer_type": "",
            "expect_materiality": "new_evidence"}
     assert run_precision.grade([row])["gate_dropped"]
-    assert run_precision.grade([dict(row, summary_terms=["mobile application"])])["gate_dropped"] == []
+    assert run_precision.grade([dict(row, summary_terms=["mobile application", "AI"])])["gate_dropped"] == []
     assert run_precision._row_summary(dict(row, summary_terms=["mobile application"]), None)[1] == "terms"
-    vocab = (build._AI_METHOD_RE, build._DIGITAL_HEALTH_RE, build._PAIRED_ALGORITHM_RE, build._AI_RE, build._HEALTH_RE)
+    vocab = (build._AI_METHOD_RE, build._DIGITAL_HEALTH_RE, build._PAIRED_ALGORITHM_RE, build._AI_RE, build._HEALTH_RE,
+             build._REL_AI_TERMS_RE)                                                  # 2.81: the relevance gate's terms
     for path in ("classification_gold.json", "classification_gold_rolling.json"):
         for g in json.loads((_ROOT / path).read_text(encoding="utf-8"))["items"]:
             assert "summary" not in g, g["title"]                                    # no abstract text in gold
             for term in g.get("summary_terms", []):
-                assert len(term) <= 40 and any(rx.fullmatch(term) or rx.search(term) and len(term.split()) <= 4
-                                               for rx in vocab), (g["title"], term)
+                assert len(term) <= 40 and any(rx.fullmatch(t) or rx.search(t) and len(t.split()) <= 4
+                                               for rx in vocab for t in (term, term.lower())), (g["title"], term)
 
 
 def test_coverage_authorisations_only_where_the_source_publishes_them():
@@ -6523,7 +6525,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -6979,7 +6981,7 @@ def test_methods_is_a_one_open_accordion_with_six_sections_expanded_without_js()
     assert (va.index("Publication checks.") < va.index("About the accuracy figure")
             < va.index("A small sample: treat the figure as indicative, not precise.") < va.index("Figure M1."))
     li = me.split('id="limitations"', 1)[1].split('id="questions"', 1)[0]
-    for want in ("English-language bias.", "Reliance on news search.", "Titles and metadata only.",
+    for want in ("English-language bias.", "Reliance on news search.", "Titles, metadata and abstracts only.",
                  "Uneven depth by jurisdiction."):
         assert want in li, want
     assert 'href="coverage.html"' in li.split("Uneven depth by jurisdiction.", 1)[1].split("</li>", 1)[0]
@@ -7725,7 +7727,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80")
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -7962,8 +7964,8 @@ def test_export_provenance_columns_cluster_lead_source_role_document_ref_link_st
         head = (build.DOCS / "data" / "feed-latest.csv").read_text(encoding="utf-8-sig").splitlines()[0].split(",")
     finally:
         build.DOCS = saved
-    assert js["fields"][-12:-7] == ["build_id", "generated_at", "cluster_lead", "source_role", "link_status"]
-    assert head[-10:-7] == ["cluster_lead", "source_role", "link_status"] and "is_primary" in head
+    assert js["fields"][-13:-8] == ["build_id", "generated_at", "cluster_lead", "source_role", "link_status"]
+    assert head[-11:-8] == ["cluster_lead", "source_role", "link_status"] and "is_primary" in head
     r = {x["id"]: x for x in js["items"]}
     assert [r[k]["source_ref"] for k in ("pm", "mx", "ct", "fr", "ax", "jd", "gu")] == [
         "PMID:12345678", "DOI:10.1101/2026.01.02.12345678", "NCT01234567", "FR:2026-12345", "arXiv:2601.01234",
@@ -8398,7 +8400,7 @@ def test_export_carries_the_parent_document():
         d = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
     finally:
         build.DOCS = saved
-    assert d["fields"][-7:-5] == ["parent_doc", "parent_doc_id"]
+    assert d["fields"][-8:-6] == ["parent_doc", "parent_doc_id"]
     assert {(r["parent_doc"], r["parent_doc_id"]) for r in d["items"]} == {("CY2027 OPPS final rule", "FR:2026-00001")}
 
 
@@ -8454,7 +8456,7 @@ def test_trial_registrations_are_not_a_study_design():
 
 
 def test_taxonomy_276():
-    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80")
+    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
     import validate_build as vb
     for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
         assert et in vb._KNOWN_ETYPES, et
@@ -8565,7 +8567,8 @@ def test_design_is_exported_with_its_source_and_tags_and_defined_in_methods():
         d = _j.loads((build.DOCS / "data" / "feed-latest.json").read_text(encoding="utf-8"))
     finally:
         build.DOCS = saved
-    assert d["fields"][-5:] == ["study_design", "design_source", "design_tags", "heor_subtype", "record_status"]
+    assert d["fields"][-6:] == ["study_design", "design_source", "design_tags", "heor_subtype", "record_status",
+                                "relevance_basis"]
     r = d["items"][0]
     assert r["record_status"] == "journal-indexed article"                                            # 2.78
     assert (r["study_design"], r["design_source"], r["design_tags"]) == ("rct", "pubtype", "retrospective")
@@ -8835,7 +8838,7 @@ def test_accuracy_states_the_taxonomy_it_was_measured_on():
 
 
 def test_taxonomy_277():
-    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80")
+    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81")
 
 
 
@@ -9091,11 +9094,11 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
 
 
 def test_taxonomy_278():
-    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80")
+    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81")
 
 
 def test_taxonomy_279():
-    assert build.TAXONOMY_VERSION in ("2.79", "2.80")
+    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81")
 
 
 def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum_to_the_total():
@@ -9278,7 +9281,7 @@ def test_site_description_is_one_text_everywhere_and_the_old_framing_is_gone():
 
 # --------- 2.80: relevance gate, vendor press, ranking for the audience ---------
 def test_taxonomy_280():
-    assert build.TAXONOMY_VERSION == "2.80"
+    assert build.TAXONOMY_VERSION in ("2.80", "2.81")
 
 
 def test_280_geography_keys_are_whole_tokens():
@@ -9336,7 +9339,7 @@ def test_280_health_ai_items_are_not_adjacent():
         assert build.adjacent_reason(it) == "", t
         assert build.healthcare_relevance(it) != "Adjacent AI", t
     # a health-system domain is health by its domain, whatever its text
-    for layer in build.HEALTH_SYSTEM_LAYERS:
+    for layer in ("regulation", "access"):                       # 2.81: Clinical evidence and HEOR & HTA are gated too
         assert not build.is_adjacent({"title": "Novo wins approval for CagriSema", "layer": layer, "summary": ""})
     # a care channel alone is not a technology signal
     assert not build.has_tech_signal({"title": "Glimmer Health expands chronic pain care via telehealth", "summary": ""})
@@ -9993,6 +9996,148 @@ def test_schedule_gate_fails_open_on_network_errors_and_skips_only_a_confirmed_b
     steps, script = _gate_step_text()
     assert "${{" not in script                                  # the event arrives through env, testable as is
     assert "      - uses: actions/checkout@v5\n        continue-on-error: true\n      - id: g\n" in steps
+
+
+# --- 2.81: event and webinar listings are excluded in every domain (2026-12-20) ---------------------------------------
+def test_281_event_and_webinar_listings_are_excluded_in_every_domain():
+    listings = (
+        "Nordic and Poland LNG Virtual Event: Leveraging AI for regulatory assessment of medical devices",
+        "India LNG Virtual Event: Digital Transformation & AI in Pharmaceutical and Medical Device Regulation",
+        "RAPS Workshop: Software as a Medical Device", "Webinar: AI in health technology assessment",
+        "Register now: AI for market access", "Registration is open for the AI in Medicine course day",
+        "Join us to discuss AI and reimbursement", "Save the date: digital health week",
+        "Global WHO Conference: Shaping AI in Health", "Global Digital Health Forum 2026",
+        "Society announces 2027 AI in healthcare summit", "Hospital group to host AI conference in May")
+    for t in listings:
+        assert build.is_event_listing({"title": t, "source": "x", "url": "https://example.org/a"}), t
+        for layer in ("research", "clinical", "regulation", "heor", "access", "industry"):
+            got = build.classify_for_eval({"title": t, "source": "x", "url": "https://example.org/a", "declared_layer": layer})
+            assert got["stage"] == "(excluded)", (t, layer, got["stage"])
+    # reports of what was said, decided or shown at an event, and stories that only mention one, are not listings
+    for t in ("At IHI Forum, AI's promise takes center stage alongside the human side of healthcare",
+              "Times Network India Health Summit 2026 Key Takeaways: AI, Fertility, AYUSH, Cancer Care & More",
+              "FDA robotic medical device workshop focuses on safety and promise of autonomous, teleoperative capabilities",
+              "Medical device leaders share AI hot takes at The MedTech Conference",
+              "STAT+: CMS plans launch event for ACCESS, the Medicare chronic care pilot",
+              "Lunit's Summit deal lifts Korean medical AI stocks", "Deep Time-to-Event Models for Intrapartum Fetal Monitoring.",
+              "Progress on AI in health should be determined by strength of governance, WHO forum urges",
+              "HIMSS conference: five takeaways on AI scribes", "AI detects cardiac events from wearables",
+              "Digital health: Nearly 9 lakh Nagaland citizens register under Ayushman Bharat ecosystem"):
+        assert not build.is_event_listing({"title": t, "source": "x", "url": "https://example.org/a"}), t
+    # a study or a trial about a webinar is a study
+    t = "Webinar: effect of an AI education webinar on clinicians, a randomised trial"
+    assert not build.is_event_listing({"title": t, "source": "PubMed", "url": "https://pubmed.ncbi.nlm.nih.gov/43100001/"})
+    assert not build.is_event_listing({"title": t, "source": "ClinicalTrials.gov", "url": "https://clinicaltrials.gov/study/NCT01234567"})
+
+
+# --- 2.81: the relevance gate in Clinical evidence and HEOR & HTA, read on the full text the build holds --------------
+_AB = "We followed 400 adults for one year and report uptake, adherence and quality of life in routine care. " * 4
+
+
+def _gate_item(title, layer, text="", url="https://pubmed.ncbi.nlm.nih.gov/43100001/", **kw):
+    return dict({"title": title, "layer": layer, "source": "PubMed", "url": url, "summary": text[:380], "_text": text}, **kw)
+
+
+def test_281_clinical_and_heor_items_need_an_ai_term_or_a_digital_health_pathway():
+    r = build.adjacent_reason
+    for layer in ("clinical", "heor"):
+        assert r(_gate_item("Digital health literacy as a public health capability", layer, _AB)) == "health without AI"
+        for hit in ("A deep learning model was used.", "The app is listed as a DiGA.", "Two classifiers were trained.",
+                    "We propose a semi-supervised approach.", "Automated sleep staging was run.", "A semi\u2011supervised method.",
+                    "A binary classifier flagged events."):
+            # the term sits after the display cut: the gate reads the whole abstract
+            it = _gate_item("Uptake of a care programme", layer, _AB + hit)
+            assert hit not in it["summary"] and r(it) == "", (layer, hit)
+        assert r(_gate_item("Uptake of a care programme", layer, _AB, keywords=["Machine learning"])) == ""
+        assert r(_gate_item("Uptake of a care programme", layer, _AB, mesh=["Artificial Intelligence"])) == ""
+    for layer in ("regulation", "access"):
+        assert r(_gate_item("Uptake of a care programme", layer, _AB)) == ""
+    # a sponsor's name is not an AI signal
+    assert r(dict(_gate_item("Walking programme", "clinical", _AB), sponsor="Artificial Intelligence Group",
+                  summary="Artificial Intelligence Group \u00b7 Recruiting")) == "health without AI"
+
+
+def test_281_the_exception_is_for_methods_papers_on_valuing_digital_health_technologies():
+    keep = ("Evaluating information security in reimbursement decisions for digital health technologies in Germany and "
+            "Switzerland - stretching the fourth hurdle too far?",
+            "Assessing the Value of Digital Health Interventions: A Systematic Review of Evaluation Frameworks and "
+            "Approaches, Key Dimensions and Criteria.",
+            "Recommendations for the Economic Evaluation of Digital Health Technologies: A Modified Nominal Group Technique.")
+    drop = ("Cost-utility analysis of adding a digital intervention to health behavior counseling to prevent childhood obesity.",
+            "Experiential cost in virtual hospital care: a qualitative analysis of domains, facilitators and barriers in "
+            "patient and carer reported experience measures.",
+            "[Clinical practice guideline for digital smoking cessation technologies (2026 edition)].",
+            "Enabling QALY Estimation in Mental Health Interventions: Mapping the Health of the Nation Outcome Scales onto the EQ-5D-5L.",
+            "Cost-effectiveness analysis of a digital health app for asthma",
+            "Nivolumab dose stewardship in routine oncology practice: a real-world health-economic simulation.")
+    for t in keep:
+        for layer in ("heor", "clinical"):                  # the refiners file a systematic review of methods as clinical
+            assert build.adjacent_reason(_gate_item(t, layer, _AB)) == "", (layer, t)
+        assert build.adjacent_reason(_gate_item(t, "industry", _AB)) == "health without AI", t
+    for t in drop:
+        assert build.adjacent_reason(_gate_item(t, "heor", _AB)) == "health without AI", t
+
+
+def test_281_an_item_without_its_abstract_is_not_judged_on_the_title():
+    title = "BRIEF: brain-inspired network connection search enhances disease classification"
+    npj = ("npj Digital Medicine, Published online: 19 December 2026; doi:10.1038/s41746-026-03521-5 " + title)
+    saved = build.clean
+    build.clean = lambda t, limit=320: " ".join((t or "").split())[:limit]          # the test stubs have no HTML parser
+    try:
+        assert build.feed_abstract(npj, title) == "" and len(build.feed_abstract(_AB, title)) > 380
+        assert build.feed_abstract("A one-line standfirst about a trial.", title) == ""
+    finally:
+        build.clean = saved
+    nature, reg = "https://www.nature.com/articles/s41746-026-03521-5", "https://clinicaltrials.gov/study/NCT01234567"
+    for layer in ("clinical", "heor"):
+        for url, src in ((nature, "npj Digital Medicine"), (reg, "ClinicalTrials.gov"),
+                         ("https://www.medrxiv.org/content/10.1101/1v1", "medRxiv"), (None, "PubMed")):
+            it = _gate_item(title, layer, "", source=src, **({"url": url} if url else {}))
+            assert build.adjacent_reason(it) == "" and build.relevance_basis(it) == "title only \u2014 not gated", (layer, src)
+            assert build.adjacent_reason(dict(it, _text=_AB)) == "health without AI", (layer, src)
+    # a news item has no abstract to wait for: it is judged on its title and short summary
+    news = _gate_item("Hospital opens a new wing", "clinical", "", url="https://example.org/a", source="Some News")
+    assert build.adjacent_reason(news) == "health without AI" and build.relevance_basis(news) == "title and short summary"
+    assert build.relevance_basis(_gate_item("x", "clinical", _AB)) == "title, full abstract and keywords"
+    assert build.relevance_basis(_gate_item("x", "clinical", _AB, url=reg, source="ClinicalTrials.gov")) == "title and registry record"
+    assert build.relevance_basis(_gate_item("x", "access", _AB)) == "not applied in this domain"
+
+
+def test_281_the_registry_text_is_the_whole_record_without_the_sponsor():
+    p = {"identificationModule": {"officialTitle": "OFFICIAL"}, "descriptionModule": {"briefSummary": "BRIEF", "detailedDescription": "DETAIL"},
+         "conditionsModule": {"conditions": ["COND"], "keywords": ["KEY"]},
+         "armsInterventionsModule": {"interventions": [{"type": "DEVICE", "name": "INAME", "description": "IDESC"}],
+                                     "armGroups": [{"label": "ALABEL", "description": "ADESC"}]},
+         "sponsorCollaboratorsModule": {"leadSponsor": {"name": "AI Sponsor"}}}
+    t = build.ctgov_gate_text(p)
+    for want in ("OFFICIAL", "BRIEF", "DETAIL", "COND", "KEY", "DEVICE", "INAME", "IDESC", "ALABEL", "ADESC"):
+        assert want in t, want
+    assert "Sponsor" not in t and build.ctgov_gate_text({"conditionsModule": {"conditions": ["COND"]}}) == ""
+
+
+def test_281_uncut_text_is_internal_and_methods_says_which_text_each_rule_reads():
+    it = _gate_item("Deep learning for stroke triage", "clinical", _AB + "UNCUTMARK", id="u1", date="2026-12-19", score=1)
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_export([it])
+        files = [f.read_text(encoding="utf-8-sig") for f in (build.DOCS / "data").iterdir()]
+    finally:
+        build.DOCS = saved
+    assert len(files) == 2 and not any("UNCUTMARK" in f or "_text" in f for f in files)
+    assert all("title, full abstract and keywords" in f for f in files)
+    page = _html_unescape(_render_page())
+    assert build.RULE_TEXT_NOTE in page and 'id="text-read"' in page
+    for want in ("Relevance: title, full abstract and keywords where available", "Other facets: title and metadata",
+                 "is not judged on its title alone: it stays", "title only \u2014 not gated"):
+        assert want in build.RULE_TEXT_NOTE, want
+    assert build.SCOPE_NOTE in page and "Event and webinar listings are not published in any domain" in build.SCOPE_NOTE
+
+
+def test_281_history_rows_carry_the_counting_rules_version():
+    assert build.COUNTING_RULES[-1] == ("2026-12-20", "2.81") and build.COUNTING_RULES_VERSION == "2.81"
+    assert [d for d, _v in build.COUNTING_RULES] == sorted(d for d, _v in build.COUNTING_RULES)
+    assert '"counting_rules": COUNTING_RULES_VERSION' in (_ROOT / "build.py").read_text(encoding="utf-8")
 
 
 if __name__ == "__main__":
