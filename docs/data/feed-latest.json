@@ -1,8 +1,8 @@
 {
- "build_id": "50511975470",
- "generated_at": "2026-12-19T16:39:16Z",
- "taxonomy_version": "2.80",
- "count": 151,
+ "build_id": "50526552787",
+ "generated_at": "2026-12-19T18:59:08Z",
+ "taxonomy_version": "2.81",
+ "count": 138,
  "fields": [
   "id",
   "title",
@@ -42,7 +42,8 @@
   "design_source",
   "design_tags",
   "heor_subtype",
-  "record_status"
+  "record_status",
+  "relevance_basis"
  ],
  "notice": "Deterministic, rule-classified aggregation of public sources. Every row links to its source; verify there before acting. Empty date = no usable date at source (never estimated). URL semantics: when via_gnews=yes, `url` is an article-specific Google News REDIRECT (a discovery link, not the canonical publisher URL); `resolved_url` is the decoded publisher article when available, else blank; `publisher_url` is the outlet homepage (provenance only — never the article). For non-gnews rows, `url` is the native article URL. `link_status`: direct, resolved or unresolved via Google News. `cluster_lead` = yes for the lead report of a development; is_primary is deprecated (the same values, kept this release). `source_role`: official, journal, preprint, trial registry, industry press or other news/commentary. `source_ref`: the document identifier in the item's metadata (DOI, PMID, NCT, FR document number, official document id), else blank. Empty country or region: \"not specified\" (never inferred from the publisher's location).",
  "items": [
@@ -74,8 +75,8 @@
    "source_ref": "",
    "cluster_id": "ev-52a266720b8a",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -85,7 +86,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "4b5c24f2a979",
@@ -115,8 +117,8 @@
    "source_ref": "",
    "cluster_id": "ev-4b5c24f2a979",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "unresolved via Google News",
@@ -126,7 +128,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "cca8673a11b8",
@@ -156,8 +159,8 @@
    "source_ref": "",
    "cluster_id": "ev-cca8673a11b8",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "unresolved via Google News",
@@ -167,7 +170,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "836e2c76f759",
@@ -197,8 +201,8 @@
    "source_ref": "",
    "cluster_id": "ev-836e2c76f759",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "unresolved via Google News",
@@ -208,7 +212,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "3ed20ae298d4",
@@ -238,8 +243,8 @@
    "source_ref": "",
    "cluster_id": "ev-3ed20ae298d4",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -249,7 +254,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "4287c1438810",
@@ -279,8 +285,8 @@
    "source_ref": "",
    "cluster_id": "ev-4287c1438810",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -290,7 +296,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "c40d07bafd39",
@@ -320,8 +327,8 @@
    "source_ref": "",
    "cluster_id": "ev-c40d07bafd39",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -331,7 +338,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "27b7aa670d95",
@@ -361,8 +369,8 @@
    "source_ref": "",
    "cluster_id": "ev-27b7aa670d95",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -372,7 +380,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "3bbc8b29750f",
@@ -402,8 +411,8 @@
    "source_ref": "",
    "cluster_id": "ev-3bbc8b29750f",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -413,7 +422,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "4ddd69b7d63b",
@@ -443,8 +453,8 @@
    "source_ref": "arXiv:2612.29148",
    "cluster_id": "ev-4ddd69b7d63b",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -454,7 +464,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "4609d7ae8fba",
@@ -484,8 +495,8 @@
    "source_ref": "arXiv:2612.29117",
    "cluster_id": "ev-4609d7ae8fba",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -495,7 +506,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "46f4e1bf24f1",
@@ -525,8 +537,8 @@
    "source_ref": "",
    "cluster_id": "ev-46f4e1bf24f1",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "unresolved via Google News",
@@ -536,7 +548,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "5b5c70f0bcb6",
@@ -566,8 +579,8 @@
    "source_ref": "",
    "cluster_id": "ev-5b5c70f0bcb6",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "unresolved via Google News",
@@ -577,7 +590,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "a635620d8e24",
@@ -607,8 +621,8 @@
    "source_ref": "",
    "cluster_id": "ev-a635620d8e24",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "unresolved via Google News",
@@ -618,7 +632,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "ddc2d6a3d1c0",
@@ -648,8 +663,8 @@
    "source_ref": "",
    "cluster_id": "ev-ddc2d6a3d1c0",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -659,7 +674,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "e2ad163dd91c",
@@ -689,8 +705,8 @@
    "source_ref": "",
    "cluster_id": "ev-e2ad163dd91c",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -700,7 +716,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "4ee01e29ee02",
@@ -730,8 +747,8 @@
    "source_ref": "",
    "cluster_id": "ev-4ee01e29ee02",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "industry press",
    "link_status": "direct",
@@ -741,7 +758,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "a9d1ea5b82fe",
@@ -771,8 +789,8 @@
    "source_ref": "",
    "cluster_id": "ev-a9d1ea5b82fe",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -782,7 +800,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "b0c497e8c9d8",
@@ -812,8 +831,8 @@
    "source_ref": "",
    "cluster_id": "ev-b0c497e8c9d8",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -823,48 +842,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
-  },
-  {
-   "id": "371c578d1728",
-   "title": "Sleep staging from smartphone audio: the Sleep Cycle algorithm against at-home polysomnography in a community and clinical sample",
-   "url": "https://www.medrxiv.org/content/10.64898/2026.12.17.26370749v1?rss=1",
-   "resolved_url": "",
-   "source": "medRxiv",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Preprint / research",
-   "stage": "clinical",
-   "evidence_type": "Preprint",
-   "evidence_strength": "Primary evidence",
-   "evidence_maturity": 0,
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "Predictive ML",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-18",
-   "score": 2,
-   "topics": "ai-clinical-studies",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "DOI:10.64898/2026.12.17.26370749",
-   "cluster_id": "ev-371c578d1728",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "preprint",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "not_stated",
-   "design_source": "none",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "e614f7ad2503",
@@ -894,8 +873,8 @@
    "source_ref": "DOI:10.64898/2026.12.16.26369860",
    "cluster_id": "ev-e614f7ad2503",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -905,7 +884,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "40df93ab55b8",
@@ -935,8 +915,8 @@
    "source_ref": "DOI:10.64898/2026.12.17.26370649",
    "cluster_id": "ev-40df93ab55b8",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -946,7 +926,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "5c70f3802ece",
@@ -976,8 +957,8 @@
    "source_ref": "DOI:10.64898/2026.12.17.26370722",
    "cluster_id": "ev-5c70f3802ece",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -987,7 +968,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "12c09969b70e",
@@ -1017,8 +999,8 @@
    "source_ref": "DOI:10.64898/2026.12.17.26370728",
    "cluster_id": "ev-12c09969b70e",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -1028,7 +1010,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "c8db899b2011",
@@ -1058,8 +1041,8 @@
    "source_ref": "DOI:10.64898/2026.12.17.26370513",
    "cluster_id": "ev-c8db899b2011",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -1069,48 +1052,8 @@
    "design_source": "title rule",
    "design_tags": "prospective",
    "heor_subtype": "",
-   "record_status": "preprint"
-  },
-  {
-   "id": "b46614acbb5d",
-   "title": "Nordic and Poland LNG Virtual Event: Leveraging AI for regulatory assessment of medical devices",
-   "url": "https://news.google.com/rss/articles/CBMi2AFBVV95cUxOLWNhbGxiaFVjcVZ6YU0xc1cyMjc4MGZZRVIwbjNmTzdoSnFYLTBaWkhPUzdOVzVqeGxXTVNxV1Y2cDQya1ktVEhYTHBiQks2NVc2c2kyQ1JYTzVwYlpFSWpCc1JvTE5EajdsUjhLTjVzZjBiV3I4YXFteE44V0ROenlvZHladXBwTDlWZ3BMQW9VWTVMLUJnUmhDaXB1b01YNTJXa0czNFFtck1lTU5jMzhXWDd2U0JvcWRaMU1uVnJhNml5bVdPSHduRFRVQ0pILWdqRzg4My0?oc=5",
-   "resolved_url": "",
-   "source": "RAPS",
-   "publisher_url": "https://www.raps.org",
-   "via_gnews": "yes",
-   "feed": "",
-   "source_type": "Other",
-   "stage": "regulation",
-   "evidence_type": "Regulatory guidance",
-   "evidence_strength": "Policy signal",
-   "evidence_maturity": "",
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "Europe",
-   "country": "Poland",
-   "date": "2026-12-18",
-   "score": 4,
-   "topics": "regulatory-activity",
-   "subclass": "",
-   "materiality": "news_commentary",
-   "source_ref": "",
-   "cluster_id": "ev-b46614acbb5d",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "other news/commentary",
-   "link_status": "unresolved via Google News",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "not applicable",
-   "design_source": "",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "86970684d6ad",
@@ -1140,8 +1083,8 @@
    "source_ref": "",
    "cluster_id": "ev-fd5894ac7607",
    "is_primary": "no",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "no",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -1151,7 +1094,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "550ff0603409",
@@ -1181,8 +1125,8 @@
    "source_ref": "",
    "cluster_id": "ev-550ff0603409",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -1192,7 +1136,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "2c40d8b34a67",
@@ -1222,8 +1167,8 @@
    "source_ref": "NCT08003671",
    "cluster_id": "ev-2c40d8b34a67",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1233,7 +1178,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "title and registry record"
   },
   {
    "id": "0b2941207201",
@@ -1263,8 +1209,8 @@
    "source_ref": "NCT07105137",
    "cluster_id": "ev-0b2941207201",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1274,7 +1220,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "title and registry record"
   },
   {
    "id": "cf31a1af3a9b",
@@ -1304,8 +1251,8 @@
    "source_ref": "NCT07300761",
    "cluster_id": "ev-cf31a1af3a9b",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1315,7 +1262,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "title and registry record"
   },
   {
    "id": "70c9cdde29c6",
@@ -1345,8 +1293,8 @@
    "source_ref": "NCT08002553",
    "cluster_id": "ev-70c9cdde29c6",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1356,7 +1304,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "title and registry record"
   },
   {
    "id": "68aabb8dce7a",
@@ -1386,8 +1335,8 @@
    "source_ref": "NCT07946276",
    "cluster_id": "ev-68aabb8dce7a",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1397,7 +1346,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "title and registry record"
   },
   {
    "id": "8744905f65f9",
@@ -1427,8 +1377,8 @@
    "source_ref": "NCT07794007",
    "cluster_id": "ev-8744905f65f9",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1438,7 +1388,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "title and registry record"
   },
   {
    "id": "e62401b7aa3b",
@@ -1468,8 +1419,8 @@
    "source_ref": "NCT07954154",
    "cluster_id": "ev-e62401b7aa3b",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1479,7 +1430,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "title and registry record"
   },
   {
    "id": "780d97a4632c",
@@ -1509,8 +1461,8 @@
    "source_ref": "NCT08003528",
    "cluster_id": "ev-780d97a4632c",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1520,7 +1472,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "title and registry record"
   },
   {
    "id": "2606620f1520",
@@ -1550,8 +1503,8 @@
    "source_ref": "NCT08001903",
    "cluster_id": "ev-2606620f1520",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1561,7 +1514,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "ed1415607990",
@@ -1591,8 +1545,8 @@
    "source_ref": "NCT07825233",
    "cluster_id": "ev-ed1415607990",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -1602,7 +1556,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "699db5e9212b",
@@ -1632,8 +1587,8 @@
    "source_ref": "PMID:43212733",
    "cluster_id": "ev-699db5e9212b",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -1643,7 +1598,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "0e503ebd7eb1",
@@ -1673,8 +1629,8 @@
    "source_ref": "PMID:43212348",
    "cluster_id": "ev-0e503ebd7eb1",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -1684,7 +1640,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "57a1876074ac",
@@ -1714,8 +1671,8 @@
    "source_ref": "PMID:43212216",
    "cluster_id": "ev-57a1876074ac",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -1725,7 +1682,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "be8758634a3a",
@@ -1755,8 +1713,8 @@
    "source_ref": "PMID:43211884",
    "cluster_id": "ev-be8758634a3a",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -1766,7 +1724,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "0e9998942059",
@@ -1796,8 +1755,8 @@
    "source_ref": "PMID:43211874",
    "cluster_id": "ev-0e9998942059",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -1807,7 +1766,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "5e9ca37c5030",
@@ -1837,8 +1797,8 @@
    "source_ref": "PMID:43211322",
    "cluster_id": "ev-5e9ca37c5030",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -1848,7 +1808,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "129efb54dc8f",
@@ -1878,8 +1839,8 @@
    "source_ref": "PMID:43211188",
    "cluster_id": "ev-129efb54dc8f",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -1889,7 +1850,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "b1d54ca319e8",
@@ -1919,8 +1881,8 @@
    "source_ref": "PMID:43208846",
    "cluster_id": "ev-b1d54ca319e8",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -1930,7 +1892,8 @@
    "design_source": "title rule",
    "design_tags": "prospective",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "a4cd0ad67293",
@@ -1960,8 +1923,8 @@
    "source_ref": "DOI:10.64898/2026.12.15.26370092",
    "cluster_id": "ev-a4cd0ad67293",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -1971,7 +1934,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "985888ac42ac",
@@ -2001,8 +1965,8 @@
    "source_ref": "DOI:10.64898/2026.12.16.26370637",
    "cluster_id": "ev-985888ac42ac",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -2012,48 +1976,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
-  },
-  {
-   "id": "3f21d28e8b9c",
-   "title": "A Performance-based Chronotype Reveals Circadian Phase beyond Sleep-Wake Behavior: Implications for Academic Performance",
-   "url": "https://www.medrxiv.org/content/10.64898/2026.12.16.26370609v1?rss=1",
-   "resolved_url": "",
-   "source": "medRxiv",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Preprint / research",
-   "stage": "clinical",
-   "evidence_type": "Preprint",
-   "evidence_strength": "Primary evidence",
-   "evidence_maturity": 0,
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "Remote monitoring",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-17",
-   "score": 2,
-   "topics": "ai-clinical-studies",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "DOI:10.64898/2026.12.16.26370609",
-   "cluster_id": "ev-3f21d28e8b9c",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "preprint",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "not_stated",
-   "design_source": "none",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "56d20460a846",
@@ -2083,8 +2007,8 @@
    "source_ref": "DOI:10.64898/2026.12.15.26370566",
    "cluster_id": "ev-56d20460a846",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -2094,48 +2018,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
-  },
-  {
-   "id": "60f540705fba",
-   "title": "Remote Patient Monitoring for Chronic Heart Failure in a Safety Net Hospital System: A Propensity Matched Cohort Study Using Real World Data",
-   "url": "https://www.medrxiv.org/content/10.64898/2026.12.15.26370601v1?rss=1",
-   "resolved_url": "",
-   "source": "medRxiv",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Preprint / research",
-   "stage": "clinical",
-   "evidence_type": "Preprint",
-   "evidence_strength": "Primary evidence",
-   "evidence_maturity": 0,
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "Remote monitoring",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-17",
-   "score": 2,
-   "topics": "ai-clinical-studies;cardiology-ai",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "DOI:10.64898/2026.12.15.26370601",
-   "cluster_id": "ev-60f540705fba",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "preprint",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "real_world",
-   "design_source": "title rule",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "ef9ca3e64a28",
@@ -2165,8 +2049,8 @@
    "source_ref": "DOI:10.64898/2026.12.16.26370613",
    "cluster_id": "ev-ef9ca3e64a28",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -2176,7 +2060,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "fd5894ac7607",
@@ -2206,8 +2091,8 @@
    "source_ref": "",
    "cluster_id": "ev-fd5894ac7607",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -2217,7 +2102,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "febf76908e94",
@@ -2247,8 +2133,8 @@
    "source_ref": "PMID:43211192",
    "cluster_id": "ev-febf76908e94",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -2258,7 +2144,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "669b146f07ce",
@@ -2288,8 +2175,8 @@
    "source_ref": "PMID:43209097",
    "cluster_id": "ev-669b146f07ce",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -2299,7 +2186,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "Other / not identified",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "2dc71934550d",
@@ -2329,8 +2217,8 @@
    "source_ref": "PMID:43204476",
    "cluster_id": "ev-2dc71934550d",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -2340,7 +2228,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "Resource use / RWE",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "64c427400ac5",
@@ -2370,8 +2259,8 @@
    "source_ref": "PMID:43203165",
    "cluster_id": "ev-64c427400ac5",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -2381,7 +2270,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "Other / not identified",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "0add0a29239c",
@@ -2411,8 +2301,8 @@
    "source_ref": "DOI:10.64898/2026.12.14.26370489",
    "cluster_id": "ev-0add0a29239c",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -2422,7 +2312,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "8473d4e0866a",
@@ -2452,8 +2343,8 @@
    "source_ref": "DOI:10.64898/2026.12.15.26370514",
    "cluster_id": "ev-8473d4e0866a",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -2463,7 +2354,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "cda49606c976",
@@ -2493,8 +2385,8 @@
    "source_ref": "DOI:10.64898/2026.12.14.26370349",
    "cluster_id": "ev-cda49606c976",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -2504,48 +2396,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
-  },
-  {
-   "id": "4415d1dfe04e",
-   "title": "Tracking Antihypertensive Treatment Response using Cuffless Blood Pressure Measurement Without Individual Calibration",
-   "url": "https://www.medrxiv.org/content/10.64898/2026.12.15.26370506v1?rss=1",
-   "resolved_url": "",
-   "source": "medRxiv",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Preprint / research",
-   "stage": "clinical",
-   "evidence_type": "Preprint",
-   "evidence_strength": "Primary evidence",
-   "evidence_maturity": 0,
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "Remote monitoring",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-16",
-   "score": 1,
-   "topics": "ai-clinical-studies;cardiology-ai",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "DOI:10.64898/2026.12.15.26370506",
-   "cluster_id": "ev-4415d1dfe04e",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "preprint",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "not_stated",
-   "design_source": "none",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "e247b990d624",
@@ -2575,8 +2427,8 @@
    "source_ref": "",
    "cluster_id": "ev-e247b990d624",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -2586,89 +2438,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
-  },
-  {
-   "id": "d634cc325179",
-   "title": "Experiential cost in virtual hospital care: a qualitative analysis of domains, facilitators and barriers in patient and carer reported experience measures.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/43211618/",
-   "resolved_url": "",
-   "source": "PubMed",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Journal / evidence",
-   "stage": "heor",
-   "evidence_type": "HEOR / value",
-   "evidence_strength": "Secondary evidence",
-   "evidence_maturity": 2,
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-16",
-   "score": 3,
-   "topics": "hta-value-evidence",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "PMID:43211618",
-   "cluster_id": "ev-d634cc325179",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "journal",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "not applicable",
-   "design_source": "",
-   "design_tags": "",
-   "heor_subtype": "Other / not identified",
-   "record_status": "journal-indexed article"
-  },
-  {
-   "id": "2e8516468426",
-   "title": "My Health: Poland's 2025 population-wide adult health check in Primary Care.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/43211359/",
-   "resolved_url": "",
-   "source": "PubMed",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Journal / evidence",
-   "stage": "clinical",
-   "evidence_type": "Journal study",
-   "evidence_strength": "Primary evidence",
-   "evidence_maturity": "not_stated",
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "Europe",
-   "country": "Poland",
-   "date": "2026-12-16",
-   "score": 1,
-   "topics": "ai-clinical-studies",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "PMID:43211359",
-   "cluster_id": "ev-2e8516468426",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "journal",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "not_stated",
-   "design_source": "none",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "43873c614468",
@@ -2698,8 +2469,8 @@
    "source_ref": "DOI:10.64898/2026.12.11.26370250",
    "cluster_id": "ev-43873c614468",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -2709,7 +2480,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "fda2ca44820d",
@@ -2739,8 +2511,8 @@
    "source_ref": "",
    "cluster_id": "ev-fda2ca44820d",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -2750,7 +2522,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "57408a80d86e",
@@ -2780,8 +2553,8 @@
    "source_ref": "",
    "cluster_id": "ev-57408a80d86e",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -2791,7 +2564,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "9c9d01ec97fc",
@@ -2821,8 +2595,8 @@
    "source_ref": "",
    "cluster_id": "ev-9c9d01ec97fc",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -2832,7 +2606,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "92790df74633",
@@ -2862,8 +2637,8 @@
    "source_ref": "",
    "cluster_id": "ev-92790df74633",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -2873,7 +2648,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "8101f4e66038",
@@ -2903,8 +2679,8 @@
    "source_ref": "NCT07994597",
    "cluster_id": "ev-8101f4e66038",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -2914,7 +2690,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "ab1b02658286",
@@ -2944,8 +2721,8 @@
    "source_ref": "PMID:42932180",
    "cluster_id": "ev-ab1b02658286",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -2955,7 +2732,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "61d54270d918",
@@ -2985,8 +2763,8 @@
    "source_ref": "PMID:43205355",
    "cluster_id": "ev-61d54270d918",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -2996,7 +2774,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "bf28c910aa09",
@@ -3026,8 +2805,8 @@
    "source_ref": "",
    "cluster_id": "ev-bf28c910aa09",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3037,7 +2816,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "2e77e396cecf",
@@ -3067,8 +2847,8 @@
    "source_ref": "",
    "cluster_id": "ev-ad0ca744535f",
    "is_primary": "no",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "no",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3078,7 +2858,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "bdf66f77e8dc",
@@ -3108,8 +2889,8 @@
    "source_ref": "",
    "cluster_id": "ev-ad0ca744535f",
    "is_primary": "no",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "no",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3119,7 +2900,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "a76423215416",
@@ -3149,8 +2931,8 @@
    "source_ref": "",
    "cluster_id": "ev-ad0ca744535f",
    "is_primary": "no",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "no",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3160,7 +2942,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "a68fb8864913",
@@ -3190,8 +2973,8 @@
    "source_ref": "",
    "cluster_id": "ev-a68fb8864913",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3201,7 +2984,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "77fd3f84eb6b",
@@ -3231,8 +3015,8 @@
    "source_ref": "",
    "cluster_id": "ev-77fd3f84eb6b",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3242,7 +3026,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "4e298bde0e74",
@@ -3272,8 +3057,8 @@
    "source_ref": "",
    "cluster_id": "ev-4e298bde0e74",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3283,7 +3068,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "a4b134f3a0cd",
@@ -3313,8 +3099,8 @@
    "source_ref": "",
    "cluster_id": "ev-a4b134f3a0cd",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3324,7 +3110,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "8b2c3d0c906e",
@@ -3354,8 +3141,8 @@
    "source_ref": "PMID:43106733",
    "cluster_id": "ev-8b2c3d0c906e",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -3365,7 +3152,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "6f49976f6309",
@@ -3395,8 +3183,8 @@
    "source_ref": "DOI:10.64898/2026.12.10.26370125",
    "cluster_id": "ev-6f49976f6309",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -3406,7 +3194,8 @@
    "design_source": "title rule",
    "design_tags": "real_world",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "c7bae6d6710a",
@@ -3436,8 +3225,8 @@
    "source_ref": "DOI:10.64898/2026.12.11.26370234",
    "cluster_id": "ev-c7bae6d6710a",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -3447,7 +3236,8 @@
    "design_source": "title rule",
    "design_tags": "real_world",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "d7b53ef39168",
@@ -3477,8 +3267,8 @@
    "source_ref": "PMID:43212468",
    "cluster_id": "ev-d7b53ef39168",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -3488,7 +3278,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "1705ca2d58cb",
@@ -3518,8 +3309,8 @@
    "source_ref": "PMID:43211617",
    "cluster_id": "ev-1705ca2d58cb",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -3529,89 +3320,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
-  },
-  {
-   "id": "887471a4f2fb",
-   "title": "Occupational Technostress in Healthcare Workers: Magnitude, Dimensions, and Associated Outcomes. A Systematic Review and Meta-Analysis.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/43207967/",
-   "resolved_url": "",
-   "source": "PubMed",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Journal / evidence",
-   "stage": "clinical",
-   "evidence_type": "Review",
-   "evidence_strength": "Secondary evidence",
-   "evidence_maturity": "not_stated",
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-12",
-   "score": 1,
-   "topics": "ai-clinical-studies",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "PMID:43207967",
-   "cluster_id": "ev-887471a4f2fb",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "journal",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "meta_analysis",
-   "design_source": "title rule",
-   "design_tags": "systematic_review;real_world",
-   "heor_subtype": "",
-   "record_status": "journal-indexed article"
-  },
-  {
-   "id": "9bee63a9ad2c",
-   "title": "Cost-utility analysis of adding a digital intervention to health behavior counseling to prevent childhood obesity.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/43180394/",
-   "resolved_url": "",
-   "source": "PubMed",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Journal / evidence",
-   "stage": "heor",
-   "evidence_type": "Economic evaluation",
-   "evidence_strength": "Primary evidence",
-   "evidence_maturity": 2,
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-12",
-   "score": 3,
-   "topics": "hta-value-evidence",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "PMID:43180394",
-   "cluster_id": "ev-9bee63a9ad2c",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "journal",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "not applicable",
-   "design_source": "",
-   "design_tags": "",
-   "heor_subtype": "Cost-effectiveness / cost-utility",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "ad0ca744535f",
@@ -3641,8 +3351,8 @@
    "source_ref": "",
    "cluster_id": "ev-ad0ca744535f",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "official",
    "link_status": "direct",
@@ -3652,7 +3362,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "5f36b2c78a8c",
@@ -3682,8 +3393,8 @@
    "source_ref": "",
    "cluster_id": "ev-5f36b2c78a8c",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3693,48 +3404,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
-  },
-  {
-   "id": "03c6f371975a",
-   "title": "India LNG Virtual Event: Digital Transformation & AI in Pharmaceutical and Medical Device Regulation",
-   "url": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxNbURCTWpySjcwa0E0U0FxZjY5SjhiVWFPRWxtVFFoX3AwbE1UMWNhbjdiaEtyblhRa3Z6cmJnZ05VNU4xWVVITEhsMUREUWhDVDhQN3NycXgtcnZ3aG1ybXFjZzV4MC1QRXhVRVZnSzdxNUgwNDloYnJHbks2WmZCN1VsWnVVSVBfejZtR1gyYlJvT3g5eG1mNU4zX3RoemNienhsbGUyZkZ2NUduUnVFcXM1cnd6YS16MHpuemZxMklMUmNSZGtjem9KWEVibkpINUx0UkhFT1BQbzZj?oc=5",
-   "resolved_url": "",
-   "source": "RAPS",
-   "publisher_url": "https://www.raps.org",
-   "via_gnews": "yes",
-   "feed": "",
-   "source_type": "Other",
-   "stage": "regulation",
-   "evidence_type": "Regulatory guidance",
-   "evidence_strength": "Policy signal",
-   "evidence_maturity": "",
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "Asia-Pacific",
-   "country": "India",
-   "date": "2026-12-11",
-   "score": 2,
-   "topics": "regulatory-activity",
-   "subclass": "",
-   "materiality": "news_commentary",
-   "source_ref": "",
-   "cluster_id": "ev-03c6f371975a",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "other news/commentary",
-   "link_status": "unresolved via Google News",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "not applicable",
-   "design_source": "",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "a5cc2304ea84",
@@ -3764,8 +3435,8 @@
    "source_ref": "NCT07573540",
    "cluster_id": "ev-a5cc2304ea84",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "trial registry",
    "link_status": "direct",
@@ -3775,7 +3446,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "trial registry record"
+   "record_status": "trial registry record",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "49af1ef8ec68",
@@ -3805,8 +3477,8 @@
    "source_ref": "PMID:43170940",
    "cluster_id": "ev-49af1ef8ec68",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -3816,7 +3488,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "Other / not identified",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "8eb3319e8072",
@@ -3846,8 +3519,8 @@
    "source_ref": "DOI:10.64898/2026.12.08.26370000",
    "cluster_id": "ev-8eb3319e8072",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -3857,7 +3530,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "c0b6478e0a33",
@@ -3887,8 +3561,8 @@
    "source_ref": "",
    "cluster_id": "ev-c0b6478e0a33",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3898,7 +3572,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "648c734ecb10",
@@ -3928,8 +3603,8 @@
    "source_ref": "",
    "cluster_id": "ev-648c734ecb10",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3939,7 +3614,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "e742327834c1",
@@ -3969,8 +3645,8 @@
    "source_ref": "",
    "cluster_id": "ev-e742327834c1",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -3980,7 +3656,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "306600e38cc3",
@@ -4010,8 +3687,8 @@
    "source_ref": "DOI:10.64898/2026.12.07.26369707",
    "cluster_id": "ev-306600e38cc3",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -4021,7 +3698,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "3b5ae01bd32c",
@@ -4051,8 +3729,8 @@
    "source_ref": "",
    "cluster_id": "ev-3b5ae01bd32c",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -4062,7 +3740,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "1adac8ba4145",
@@ -4092,8 +3771,8 @@
    "source_ref": "",
    "cluster_id": "ev-1adac8ba4145",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -4103,7 +3782,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "09f61e17fdad",
@@ -4133,8 +3813,8 @@
    "source_ref": "DOI:10.64898/2026.12.03.26369596",
    "cluster_id": "ev-09f61e17fdad",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "preprint",
    "link_status": "direct",
@@ -4144,7 +3824,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "preprint"
+   "record_status": "preprint",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "e7a5bbf800f7",
@@ -4174,8 +3855,8 @@
    "source_ref": "PMID:43211529",
    "cluster_id": "ev-e7a5bbf800f7",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4185,7 +3866,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "dbfefbbb817a",
@@ -4215,8 +3897,8 @@
    "source_ref": "PMID:43133760",
    "cluster_id": "ev-dbfefbbb817a",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4226,7 +3908,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "3c5b6dc482d4",
@@ -4256,8 +3939,8 @@
    "source_ref": "",
    "cluster_id": "ev-3c5b6dc482d4",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -4267,7 +3950,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "e3bee2ea1ae0",
@@ -4297,8 +3981,8 @@
    "source_ref": "",
    "cluster_id": "ev-e3bee2ea1ae0",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -4308,48 +3992,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
-  },
-  {
-   "id": "692324bee831",
-   "title": "Digital health literacy as a public health capability: a systematic review of behavioral mechanisms, digital inequalities, and intervention pathways.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/43201252/",
-   "resolved_url": "",
-   "source": "PubMed",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Journal / evidence",
-   "stage": "clinical",
-   "evidence_type": "Systematic review",
-   "evidence_strength": "Secondary evidence",
-   "evidence_maturity": 2,
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-02",
-   "score": 0,
-   "topics": "ai-clinical-studies",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "PMID:43201252",
-   "cluster_id": "ev-692324bee831",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "journal",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "systematic_review",
-   "design_source": "pubtype",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "be35905784cd",
@@ -4379,8 +4023,8 @@
    "source_ref": "",
    "cluster_id": "ev-be35905784cd",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -4390,7 +4034,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "0829747b42f7",
@@ -4420,8 +4065,8 @@
    "source_ref": "PMID:43212277",
    "cluster_id": "ev-0829747b42f7",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4431,7 +4076,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "bcb145f0e990",
@@ -4461,8 +4107,8 @@
    "source_ref": "PMID:43171098",
    "cluster_id": "ev-bcb145f0e990",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4472,7 +4118,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "f79581013472",
@@ -4502,8 +4149,8 @@
    "source_ref": "PMID:43165184",
    "cluster_id": "ev-f79581013472",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4513,7 +4160,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "dfcc9c510887",
@@ -4543,8 +4191,8 @@
    "source_ref": "PMID:42833392",
    "cluster_id": "ev-dfcc9c510887",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4554,48 +4202,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
-  },
-  {
-   "id": "1a56bc963062",
-   "title": "Digital versus in-person lifestyle interventions to prevent type 2 diabetes: A systematic review and meta-analysis of head-to-head randomized controlled trials.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/43168859/",
-   "resolved_url": "",
-   "source": "PubMed",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Journal / evidence",
-   "stage": "clinical",
-   "evidence_type": "Review",
-   "evidence_strength": "Secondary evidence",
-   "evidence_maturity": "not_stated",
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-01",
-   "score": 0,
-   "topics": "ai-clinical-studies",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "PMID:43168859",
-   "cluster_id": "ev-1a56bc963062",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "journal",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "meta_analysis",
-   "design_source": "title rule",
-   "design_tags": "systematic_review;rct",
-   "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "b9a59e9cf6e3",
@@ -4625,8 +4233,8 @@
    "source_ref": "PMID:42020185",
    "cluster_id": "ev-b9a59e9cf6e3",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4636,7 +4244,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "Other / not identified",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "d6209d47a6f2",
@@ -4666,8 +4275,8 @@
    "source_ref": "PMID:43111809",
    "cluster_id": "ev-d6209d47a6f2",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4677,7 +4286,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "5d340d77cb42",
@@ -4707,8 +4317,8 @@
    "source_ref": "FR:2026-22743",
    "cluster_id": "ev-5d340d77cb42",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "official",
    "link_status": "direct",
@@ -4718,7 +4328,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "6a6e9095e0d3",
@@ -4748,8 +4359,8 @@
    "source_ref": "FR:2026-22739",
    "cluster_id": "ev-6a6e9095e0d3",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "official",
    "link_status": "direct",
@@ -4759,7 +4370,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "6b6d785b0a20",
@@ -4789,8 +4401,8 @@
    "source_ref": "FR:2026-22739",
    "cluster_id": "ev-6b6d785b0a20",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "official",
    "link_status": "direct",
@@ -4800,7 +4412,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "707e2c915950",
@@ -4830,8 +4443,8 @@
    "source_ref": "FR:2026-22739",
    "cluster_id": "ev-707e2c915950",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "official",
    "link_status": "direct",
@@ -4841,7 +4454,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "4f240887ef09",
@@ -4871,8 +4485,8 @@
    "source_ref": "FR:2026-22739",
    "cluster_id": "ev-4f240887ef09",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "official",
    "link_status": "direct",
@@ -4882,7 +4496,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "f64b2eba4ef5",
@@ -4912,8 +4527,8 @@
    "source_ref": "DOI:10.1038/s41746-026-03521-5",
    "cluster_id": "ev-f64b2eba4ef5",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4923,7 +4538,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title only — not gated"
   },
   {
    "id": "fe1842d8210d",
@@ -4953,8 +4569,8 @@
    "source_ref": "DOI:10.1038/s41746-026-03741-9",
    "cluster_id": "ev-fe1842d8210d",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -4964,7 +4580,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title only — not gated"
   },
   {
    "id": "74f62a45b801",
@@ -4994,8 +4611,8 @@
    "source_ref": "DOI:10.1038/s41746-026-03537-x",
    "cluster_id": "ev-74f62a45b801",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5005,7 +4622,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title only — not gated"
   },
   {
    "id": "b8ce87ad8760",
@@ -5035,8 +4653,8 @@
    "source_ref": "DOI:10.1038/s41746-026-03557-7",
    "cluster_id": "ev-b8ce87ad8760",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5046,7 +4664,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title only — not gated"
   },
   {
    "id": "9a04dc33f5e5",
@@ -5076,8 +4695,8 @@
    "source_ref": "DOI:10.1038/s41746-026-03718-8",
    "cluster_id": "ev-9a04dc33f5e5",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5087,7 +4706,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title only — not gated"
   },
   {
    "id": "df6134b7baad",
@@ -5117,8 +4737,8 @@
    "source_ref": "DOI:10.1038/s41746-026-03703-1",
    "cluster_id": "ev-df6134b7baad",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5128,7 +4748,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title only — not gated"
   },
   {
    "id": "f24ffcd0b970",
@@ -5158,8 +4779,8 @@
    "source_ref": "",
    "cluster_id": "ev-f24ffcd0b970",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -5169,7 +4790,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "7406e860dd11",
@@ -5199,8 +4821,8 @@
    "source_ref": "",
    "cluster_id": "ev-7406e860dd11",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -5210,7 +4832,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "dbbc894971c4",
@@ -5240,8 +4863,8 @@
    "source_ref": "PMID:43206555",
    "cluster_id": "ev-dbbc894971c4",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5251,7 +4874,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "0b159c2960dc",
@@ -5281,8 +4905,8 @@
    "source_ref": "",
    "cluster_id": "ev-0b159c2960dc",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "official",
    "link_status": "direct",
@@ -5292,7 +4916,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "HTA-body news",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "6a40e3c5d953",
@@ -5322,8 +4947,8 @@
    "source_ref": "PMID:43198590",
    "cluster_id": "ev-6a40e3c5d953",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5333,7 +4958,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "4c86a182f361",
@@ -5363,8 +4989,8 @@
    "source_ref": "PMID:43190964",
    "cluster_id": "ev-4c86a182f361",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5374,7 +5000,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "Methodology",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "8d4c2eb213f5",
@@ -5404,8 +5031,8 @@
    "source_ref": "PMID:43184028",
    "cluster_id": "ev-8d4c2eb213f5",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5415,48 +5042,8 @@
    "design_source": "title rule",
    "design_tags": "real_world",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
-  },
-  {
-   "id": "def0e1418fd0",
-   "title": "Digital health interventions to increase awareness of alcohol as a modifiable risk factor for breast cancer.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/43182926/",
-   "resolved_url": "",
-   "source": "PubMed",
-   "publisher_url": "",
-   "via_gnews": "",
-   "feed": "",
-   "source_type": "Journal / evidence",
-   "stage": "clinical",
-   "evidence_type": "Study protocol",
-   "evidence_strength": "Primary evidence",
-   "evidence_maturity": 2,
-   "healthcare_relevance": "Direct clinical",
-   "ai_modality": "",
-   "decision_type": "",
-   "payer_type": "",
-   "region": "not specified",
-   "country": "not specified",
-   "date": "2026-12-14",
-   "score": 1,
-   "topics": "ai-clinical-studies;oncology-ai",
-   "subclass": "",
-   "materiality": "new_evidence",
-   "source_ref": "PMID:43182926",
-   "cluster_id": "ev-def0e1418fd0",
-   "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
-   "cluster_lead": "yes",
-   "source_role": "journal",
-   "link_status": "direct",
-   "parent_doc": "",
-   "parent_doc_id": "",
-   "study_design": "prospective",
-   "design_source": "title rule",
-   "design_tags": "",
-   "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "0aa561050478",
@@ -5486,8 +5073,8 @@
    "source_ref": "PMID:43171299",
    "cluster_id": "ev-0aa561050478",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5497,7 +5084,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "b314f849ab3b",
@@ -5527,8 +5115,8 @@
    "source_ref": "PMID:43167147",
    "cluster_id": "ev-b314f849ab3b",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5538,7 +5126,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "dd9999be8ca3",
@@ -5568,8 +5157,8 @@
    "source_ref": "PMID:43164422",
    "cluster_id": "ev-dd9999be8ca3",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5579,7 +5168,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "5167057da57e",
@@ -5609,8 +5199,8 @@
    "source_ref": "PMID:43161175",
    "cluster_id": "ev-5167057da57e",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5620,7 +5210,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "3d45d1c6d7c6",
@@ -5650,8 +5241,8 @@
    "source_ref": "PMID:43149469",
    "cluster_id": "ev-3d45d1c6d7c6",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5661,7 +5252,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "8d4271327334",
@@ -5691,8 +5283,8 @@
    "source_ref": "PMID:43148506",
    "cluster_id": "ev-8d4271327334",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5702,7 +5294,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "5fe87620a066",
@@ -5732,8 +5325,8 @@
    "source_ref": "PMID:43082043",
    "cluster_id": "ev-5fe87620a066",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5743,7 +5336,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "c44d78912835",
@@ -5773,8 +5367,8 @@
    "source_ref": "PMID:43037489",
    "cluster_id": "ev-c44d78912835",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5784,7 +5378,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "9b238e2a4d22",
@@ -5814,8 +5409,8 @@
    "source_ref": "PMID:43037483",
    "cluster_id": "ev-9b238e2a4d22",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5825,7 +5420,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "5e6cd9a9be75",
@@ -5855,8 +5451,8 @@
    "source_ref": "PMID:43212040",
    "cluster_id": "ev-5e6cd9a9be75",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5866,7 +5462,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "title, full abstract and keywords"
   },
   {
    "id": "0f99a019b741",
@@ -5896,8 +5493,8 @@
    "source_ref": "PMID:43119776",
    "cluster_id": "ev-0f99a019b741",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5907,7 +5504,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "7ec565fb14d4",
@@ -5937,8 +5535,8 @@
    "source_ref": "PMID:43113310",
    "cluster_id": "ev-7ec565fb14d4",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -5948,7 +5546,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "d99e9b2aab7c",
@@ -5978,8 +5577,8 @@
    "source_ref": "",
    "cluster_id": "ev-d99e9b2aab7c",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "direct",
@@ -5989,7 +5588,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "f3a522a110c0",
@@ -6019,8 +5619,8 @@
    "source_ref": "PMID:43055642",
    "cluster_id": "ev-f3a522a110c0",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -6030,7 +5630,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "48b7cc5be1f0",
@@ -6060,8 +5661,8 @@
    "source_ref": "PMID:43051923",
    "cluster_id": "ev-48b7cc5be1f0",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -6071,7 +5672,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "e389626d359e",
@@ -6101,8 +5703,8 @@
    "source_ref": "PMID:43020584",
    "cluster_id": "ev-e389626d359e",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "journal",
    "link_status": "direct",
@@ -6112,7 +5714,8 @@
    "design_source": "none",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "journal-indexed article"
+   "record_status": "journal-indexed article",
+   "relevance_basis": "AI-only source"
   },
   {
    "id": "2604dd5f9792",
@@ -6142,8 +5745,8 @@
    "source_ref": "",
    "cluster_id": "ev-2604dd5f9792",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "unresolved via Google News",
@@ -6153,7 +5756,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "not applied in this domain"
   },
   {
    "id": "a796654f73f3",
@@ -6183,8 +5787,8 @@
    "source_ref": "",
    "cluster_id": "ev-a796654f73f3",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "direct",
@@ -6194,7 +5798,8 @@
    "design_source": "",
    "design_tags": "",
    "heor_subtype": "Other / not identified",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   },
   {
    "id": "961ddcc3cdcb",
@@ -6224,8 +5829,8 @@
    "source_ref": "",
    "cluster_id": "ev-961ddcc3cdcb",
    "is_primary": "yes",
-   "build_id": "50511975470",
-   "generated_at": "2026-12-19T16:39:16Z",
+   "build_id": "50526552787",
+   "generated_at": "2026-12-19T18:59:08Z",
    "cluster_lead": "yes",
    "source_role": "other news/commentary",
    "link_status": "direct",
@@ -6235,7 +5840,8 @@
    "design_source": "title rule",
    "design_tags": "",
    "heor_subtype": "",
-   "record_status": "other"
+   "record_status": "other",
+   "relevance_basis": "title and short summary"
   }
  ]
 }

@@ -1,10 +1,10 @@
 {
-  "build_id": "50511975470",
-  "generated_at": "2026-12-19T16:39:16Z",
-  "taxonomy_version": "2.80",
-  "git_commit": "72544a34e619d928b4a63ed3f2d4a1139cb3f5c0",
-  "items_published": 151,
-  "sources_contributing": 47,
+  "build_id": "50526552787",
+  "generated_at": "2026-12-19T18:59:08Z",
+  "taxonomy_version": "2.81",
+  "git_commit": "09579f13c36c83db0390272a675f6aa57b6b011d",
+  "items_published": 138,
+  "sources_contributing": 46,
   "sources_expected": 109,
   "silent_sources": 1,
   "errored_sources": 0,
@@ -12,23 +12,23 @@
   "daily_sources_updated": 4,
   "daily_sources_expected": 7,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 43,
+  "weekly_monthly_search_sources_updated": 42,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 43,
+  "weekly_monthly_sources_updated": 42,
   "failed_sources": 0,
   "undated_items": 2,
   "source_status": {
     "totals": {
-      "updated": 47,
-      "no new items": 62,
+      "updated": 46,
+      "no new items": 63,
       "failed": 0,
       "fallback": 0,
       "validation failure": 0
     },
     "by_type": {
       "Database or API": {
-        "updated": 17,
-        "no new items": 9,
+        "updated": 16,
+        "no new items": 10,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -113,29 +113,29 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 31,
-        "no new items": 18,
+        "updated": 30,
+        "no new items": 19,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 44,
-  "geography_completeness_pct": 29.1,
-  "native_url_pct": 74.8,
-  "gnews_redirect_items": 38,
+  "geography_placed": 41,
+  "geography_completeness_pct": 29.7,
+  "native_url_pct": 73.9,
+  "gnews_redirect_items": 36,
   "gnews_resolution": {
-    "attempted": 38,
+    "attempted": 36,
     "resolved": 0,
     "reasons": {
       "decode request returned no link (HTTP 200)": 6,
-      "circuit breaker (after 6 consecutive failures)": 32
+      "circuit breaker (after 6 consecutive failures)": 30
     }
   },
   "qa": {
-    "input": 159,
-    "published": 159,
+    "input": 156,
+    "published": 156,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -144,7 +144,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 19,
-    "new_backfill": 3
+    "new": 0,
+    "new_backfill": 0
   }
 }

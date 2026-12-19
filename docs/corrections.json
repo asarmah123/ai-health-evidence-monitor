@@ -160,6 +160,38 @@
    "facet": "Counts (near-duplicate merge)",
    "what": "Unrelated items are no longer merged as near-duplicates. An item merges only with a lead report whose title shares most of its specific words, never through a third item, and never when the two carry different document identifiers. 19 December build: 34 items were merged away before, 3 after; 25 of those restored are journal articles, preprints, trial registrations or institutional reports.",
    "why": "Shared generic words chained different studies together, so the counts of clinical evidence and other developments were too low."
+  },
+  {
+   "date": "2026-12-20",
+   "taxonomy": "2.81",
+   "page": "All pages; RSS; export",
+   "facet": "Scope (event listings)",
+   "what": "Event and webinar listings (virtual events, webinars, conference and summit announcements) are excluded in every domain, read from the title. 18 December build: 2 items; 19 December build: 2 items.",
+   "why": "An invitation to an event reports no evidence, decision or policy."
+  },
+  {
+   "date": "2026-12-20",
+   "taxonomy": "2.81",
+   "page": "All pages; RSS; export",
+   "facet": "Relevance (Clinical evidence, HEOR & HTA)",
+   "what": "A Clinical evidence or HEOR & HTA item is published only when its title, full abstract or keywords (for a trial registration, the registry record) name AI or a digital-health pathway; methods papers on valuing digital health technologies stay. An item whose abstract is not available is not judged and stays. 18 December build: 6 clinical and 1 HEOR & HTA items excluded; last 19 December build: 10 clinical and 2 HEOR & HTA.",
+   "why": "Studies of digital health with no AI were counted as evidence on AI in health."
+  },
+  {
+   "date": "2026-12-20",
+   "taxonomy": "2.81",
+   "page": "Analysis (recent FDA AI-enabled device authorisations)",
+   "facet": "Source query",
+   "what": "The panel showed one authorisation from the last 90 days, found by device name and not on the FDA list. The FDA's own list, last updated 9 December 2026, has 16 decisions in that window. The panel now reads the FDA list and shows the date it was last updated.",
+   "why": "The query looked for AI terms in device names, which few listed devices contain."
+  },
+  {
+   "date": "2026-12-20",
+   "taxonomy": "2.81",
+   "page": "Analysis; Briefing (typical figure)",
+   "facet": "Trend comparisons",
+   "what": "Changes versus earlier builds and \"highest in N builds\" compared builds counted under different rules after the 2.80 change of 19 December 2026. They now compare only builds counted under the same rules and restart after a change.",
+   "why": "A change in the counting rules looked like a change in activity."
   }
  ]
 }
