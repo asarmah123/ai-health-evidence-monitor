@@ -270,7 +270,8 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   registration or a preprint last (2.80).
 - **Trends** compare each tracked term to its own trailing 28-day baseline, framed as **attention,
   not importance**; term counts use a leading word-boundary match so "agent" isn't inflated by "reagent".
-- **Trending** ranks a term only with at least 3 mentions in the build and a baseline of at least 1 per build;
+- **Trending** ranks a term only with at least 3 mentions in the build, at least +50% vs its baseline (2026-12-19, a
+  display floor; no classification change) and a baseline of at least 1 per build;
   the count, baseline and percentage are shown together, and smaller counts are listed as "low counts, not
   ranked"; the Home insights use the same floor (2.72).
 - **Events.** Items reporting the same development (the same body named, overlapping key terms, dates within ±3

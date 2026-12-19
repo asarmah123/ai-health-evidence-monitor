@@ -90,6 +90,25 @@ def is_published(rel, pats):
     return False
 
 
+def jurisdiction_count_issues(pages):
+    """[problem] when the published jurisdiction counts ("N jurisdictions or groups") differ between or within pages,
+    use another noun, or are missing from the Coverage, Methods or Analysis page. `pages`: {file name: html}."""
+    import html as _h
+    found, out = {}, []
+    for fn, page in pages.items():
+        body = re.sub(r"<(script|style)\b.*?</\1>", " ", page, flags=re.S)
+        txt = re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", body)))
+        for m in re.finditer(r"\b(\d+) jurisdictions?\b( or groups\b)?", txt):
+            found.setdefault(fn, []).append(int(m.group(1)))
+            if not m.group(2):
+                out.append(f"{fn}: '{txt[m.start():m.end() + 25]}' is not 'N jurisdictions or groups'")
+    if len({n for ns in found.values() for n in ns}) > 1:
+        out.append("counts differ: " + "; ".join(f"{fn} {sorted(set(ns))}" for fn, ns in sorted(found.items())))
+    out += [f"{fn}: no jurisdiction count" for fn in ("coverage.html", "methods.html", "analysis.html")
+            if fn in pages and fn not in found]
+    return out
+
+
 def footer_link_issues(pages, docs_dir, pats):
     """[(page, href, problem)] for each internal footer link whose target is not written under docs_dir or not in
     the publish list (a link the live site would answer with 404)."""
@@ -889,15 +908,19 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         norm = _html.unescape(h)
         n = len(items)
         # R01 — every rendered item-count equals the canonical feed size (2026-12-16: the header reads
-        # "N developments (M items)"; the Evidence result count reads "M of M items" before any filter)
+        # "N developments (M items)"; 2026-12-19: the Evidence result count reads "N developments (M items) match"
+        # before any filter, the items in brackets only where they differ from the developments)
         for pat, where in ((r"·\s*[\d,]+\s*(?:<[^>]+>)?developments?(?:</[^>]+>)?\s*\(([\d,]+)\s*items?\)", "header"),
-                           (r'<span id="count"[^>]*>[\d,]+ of ([\d,]+) items', "result count")):
+                           (r'<span id="count"[^>]*><span class="vh">([\d,]+) developments?'
+                            r'(?: \(([\d,]+) items?\))? match</span>', "result count")):
             m = re.search(pat, h)
             if not m:
                 R.warn("Render", "R00_parse", f"could not read the {where} item count", pat)
-            elif int(m.group(1).replace(",", "")) != n:
+                continue
+            got = (m.group(2) if m.lastindex and m.lastindex >= 2 and m.group(2) else m.group(1)).replace(",", "")
+            if int(got) != n:
                 R.err("Render", "R01_item_count", f"Rendered {where} count ≠ feed size",
-                      f"rendered={m.group(1)} vs items={n}")
+                      f"rendered={got} vs items={n}")
         # R01 — the header's development count equals the recomputed events (as the Key points)
         m = re.search(r"·\s*([\d,]+)\s*(?:<[^>]+>)?developments?(?:</[^>]+>)?\s*\(", h)
         if not m:
@@ -1033,7 +1056,16 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Render", "R07_domain_units", f"Evidence chip '{k}' ≠ recomputed developments / items",
                           f"rendered={got} vs {(e_, n_)}")
         # R08 — Analysis A2: the study-design distribution reconciles with the A1 clinical evidence count; the
-        # footnote states the covered and the total developments and the remainder
+        # footnote states the covered and the total developments and the remainder (one sentence for design and
+        # record status when both cover all of them, 2026-12-19)
+        def _design_recon_both(cov_, tot_):
+            if not hasattr(B, "clinical_record_status_breakdown"):
+                return B.design_reconciliation(cov_, tot_)
+            rs = sum(n_ for _l, n_ in B.clinical_record_status_breakdown(items))
+            try:
+                return B.design_reconciliation(cov_, tot_, rs)
+            except TypeError:
+                return B.design_reconciliation(cov_, tot_)
         m = re.search(r'<span class="recon" data-covered="(\d+)" data-total="(\d+)">([^<]*)</span>', h)
         if m:
             cov_, tot_ = int(m.group(1)), int(m.group(2))
@@ -1041,7 +1073,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
             if (cov_, tot_) != (exp_design, _events("clinical")):
                 R.err("Render", "R08_design_reconciliation", "A2 reconciliation ≠ recomputed design / clinical counts",
                       f"rendered={cov_}/{tot_} vs {exp_design}/{_events('clinical')}")
-            elif _html.unescape(m.group(3)) != B.design_reconciliation(cov_, tot_):
+            elif _html.unescape(m.group(3)) not in {B.design_reconciliation(cov_, tot_), _design_recon_both(cov_, tot_)}:
                 R.err("Render", "R08_design_reconciliation", "A2 reconciliation footnote wording", m.group(3))
             if cov_ > tot_:
                 R.err("Render", "R08_design_reconciliation", "A2 covers more developments than A1 counts",
@@ -1456,7 +1488,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                    f"{len(unc)} source(s): " + "; ".join(unc) + " — add a jurisdiction field to its entry in the private configuration")
 
     def check_coverage_page():
-        """B03 (ERROR) — the published coverage page (docs/coverage.html) has a row for every jurisdiction."""
+        """B03 (ERROR) — the published coverage page (docs/coverage.html) has a row for every jurisdiction.
+        B05 (ERROR) — every published jurisdiction count is the same number with the same noun."""
         import html as _h
         from pathlib import Path
         if not meta.get("docs_dir"):
@@ -1469,6 +1502,14 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         if missing:
             R.err("Coverage", "B03_coverage_jurisdiction_missing", "A jurisdiction is missing from the coverage page",
                   f"{len(missing)} missing: " + "; ".join(missing))
+        d = Path(meta["docs_dir"])
+        pages = {fn: (d / fn).read_text(encoding="utf-8") for fn in
+                 ("index.html", "analysis.html", "evidence.html", "methods.html", "about.html", "coverage.html")
+                 if (d / fn).exists()}
+        bad = jurisdiction_count_issues(pages)
+        if bad:
+            R.err("Coverage", "B05_jurisdiction_counts", "The published jurisdiction counts do not agree",
+                  "; ".join(bad))
 
     def check_build_identity():
         """I01 (ERROR) — every page (Briefing, Analysis, Evidence, Methods, About, coverage), build.json and every CSV
