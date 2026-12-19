@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-19 (pre-launch polish; taxonomy unchanged)
+
+- Briefing: the clinical key figure shows only "N of M with design not identified" (the record-status breakdown stays
+  in Analysis A2); "Of note" reads "this build's regulatory reports"; Latest shows 8 items; an unresolved Google News
+  link reads "(via Google News)" in secondary text.
+- Analysis: the A1 legend reads "▲▼ vs the average of the previous 7 builds", as its data note; a figure mentions items
+  in small text only when it shows them; A2 says once that study design and record status cover all developments;
+  Trending ranks a term only at +50% or more vs its baseline and 3+ mentions; the HEOR & HTA subtype table sits under
+  Institutional assessment, with a note above A6 on where formal decisions are monitored directly (counted from the
+  coverage table) and a list of up to 5 FDA AI-enabled device authorisations from the last 90 days (FDA publishes
+  the list with a lag of about a month).
+- Evidence: registry statuses in plain text and no "NA" phase; scraped link text keeps a space at element boundaries
+  and the text-layer test reads summaries; the Daily / Weekly / Monthly tag is explained (how often the source is
+  checked); one count line ("119 developments (123 items) match"); "Why ranked" sits beside "Mark read".
+- Methods: a plain-language overview in the summary box; "classification rules are public; the source list and search
+  queries are kept private" replaces "transparent" rules. About: the "For" line names the lead's audience; "Rebuilt
+  daily (scheduled from 07:13 UTC, with retries later in the day)".
+- Jurisdictions: Analysis A6 (note and table), Methods and Coverage state one generated count in one wording ("N
+  jurisdictions or groups"); validate_build fails a build whose published counts differ (B05).
+- Coverage and Corrections use the shared header, navigation and title format; Corrections opens the latest taxonomy
+  and collapses older ones. Site-wide: a favicon (SVG and ICO, self-contained), a Beta badge after the site name, and
+  page tabs that wrap at narrow widths instead of being cut off.
+
 ## 2026-12-19 (taxonomy 2.80: relevance gate, vendor press and ranking)
 
 - Relevance gate: a Research or Industry item that is health without AI, AI without health, or basic biology with

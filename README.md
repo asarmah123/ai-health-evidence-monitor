@@ -8,7 +8,7 @@ A public, rule-based monitor of AI in healthcare, covering research and clinical
 
 Regulators, HTA and payer bodies across many jurisdictions (the count is on the coverage page, rebuilt each day); depth varies by jurisdiction (official database, the body's own feed, or a news search only): see the **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page.
 
-It pulls public signals from regulators, journals, trial registries and industry press into one briefing that refreshes every morning.
+It pulls public signals from regulators, journals, trial registries and industry press into one briefing, rebuilt daily (scheduled from 07:13 UTC, with retries later in the day).
 
 For researchers and practitioners in HTA, HEOR, regulatory science and market access who need regulatory, evidentiary and payment signals in one place rather than five.
 

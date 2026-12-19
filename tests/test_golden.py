@@ -3287,7 +3287,7 @@ def test_key_points_templates_each_shown_only_when_its_condition_holds():
               is_primary=(n == 0), materiality="proposed_decision", title="MHRA seeks views on AI devices")
            for n in range(3)]
     kp = build.key_points(reg, _kp_o(reg))
-    assert kp[-1] == "One MHRA consultation accounted for 3 of the day\u2019s regulatory reports." and len(kp) <= 4
+    assert kp[-1] == "One MHRA consultation accounted for 3 of this build\u2019s regulatory reports." and len(kp) <= 4
     kp2 = build.key_points(reg[:2], _kp_o(reg[:2]))
     assert not any("accounted for" in x for x in kp2)
 
@@ -4635,7 +4635,7 @@ def test_site_claims_n_jurisdictions_with_depth_caveat_not_25_markets():
     for prop in ('name="description"', 'property="og:description"'):
         m = _re.search(r'<meta ' + prop + r' content="([^"]*)"', page)
         assert m and m.group(1) == build.W5_SHORT, prop        # meta / og: the canonical short description (W5)
-    assert "regulators, HTA and payer bodies across 18 jurisdictions; depth varies by jurisdiction" in page
+    assert "regulators, HTA and payer bodies across 18 jurisdictions or groups; depth varies by jurisdiction" in page
     assert page.count('href="coverage.html"') >= 3
     assert "maintained separately" not in page
 
@@ -5857,12 +5857,17 @@ def test_counts_show_events_with_items_in_brackets():
 
 
 def test_trending_ranks_only_terms_with_enough_mentions():
-    prior = [{"date": f"2026-12-0{d}", "terms": {"scribe": 2, "agent": 0, "sandbox": 1}} for d in range(1, 9)]
-    today = {"date": "2026-12-09", "terms": {"scribe": 6, "agent": 4, "sandbox": 2}}
+    prior = [{"date": f"2026-12-0{d}", "terms": {"scribe": 2, "agent": 0, "sandbox": 1, "llm": 4}} for d in range(1, 9)]
+    today = {"date": "2026-12-09", "terms": {"scribe": 6, "agent": 4, "sandbox": 2, "llm": 5}}
     ranked, low = build.trend_movers(prior + [today])
     assert [r[1] for r in ranked] == ["scribe"] and ranked[0][2:] == (6, 2.0) and round(ranked[0][0]) == 200
-    assert sorted(t for t, _n, _a in low) == ["agent", "sandbox"]           # baseline 0, or fewer than 3 now
-    assert "Low counts, not ranked:" in build._low_counts_html(low)
+    # baseline 0, fewer than 3 now, or under +50% vs the baseline (llm: 5 vs 4 is +25%) (2026-12-19)
+    assert sorted(t for t, _n, _a in low) == ["agent", "llm", "sandbox"]
+    assert build.TREND_MIN_PCT == 50 and build.TREND_MIN_NOW == 3
+    at50 = build.trend_movers([{"terms": {"x": 2}}] * 8 + [{"terms": {"x": 3}}])[0]      # exactly +50%: ranked
+    assert [r[1] for r in at50] == ["x"]
+    assert "Below the ranking floor, not ranked:" in build._low_counts_html(low)
+    assert "+50% or more vs the baseline" in build.TREND_FLOOR
     assert build._trend_counts_txt(6, 2.0, 200.0) == "6 this build · baseline 2.0 · +200%"
 
 
@@ -5874,8 +5879,15 @@ def test_analysis_wording_for_endpoints_geography_and_scope():
     assert (f'<p class="econ"><b>Economic-endpoint trials:</b> {len(o["econ"])} of {len(o["trials"])} registered AI '
             "trials in this build. A registered endpoint is not a published economic evaluation.</p>") in a2
     assert "HTA &amp; value evidence" not in both and '<div class="tl">' not in both
-    assert ("Developments detected in monitored sources (items in small text where they differ), not the level "
-            "of AI development or adoption.") in both
+    # the phrase about small item counts appears only in a figure that shows one (2026-12-19)
+    phrase = "(items in small text where they differ)"
+    figs = [f for f in both.split('<figure class="fig"')[1:] if "Developments detected in monitored sources" in f]
+    assert figs
+    for geo in figs:
+        geo = geo.split("</figure>", 1)[0]
+        assert (phrase in geo) == bool(build._SMALL_ITEMS_RE.search(geo))
+        assert ("Developments detected in monitored sources" + (" " + phrase if phrase in geo else "")
+                + ", not the level of AI development or adoption.") in geo
     assert "Registered AI trials with an economic endpoint: " not in both
     page = _render_page()
     assert "The monitor supports automated evidence discovery; it does not appraise evidence quality." in page
@@ -6395,7 +6407,7 @@ def test_maturity_filter_options_and_counts_match_the_breakdown():
     # the display label appears on Home and Analysis; "Discovery" appears in no rendered page
     assert '<span class="dsg-l">Preprint (not peer-reviewed)</span><span class="vh">: </span><span class="dsg-n">2</span>' \
         in analysis
-    assert "4 of " in home and " with design not identified (title/metadata): " in home       # the strip
+    assert "4 of " in home and " with design not identified" in home       # the strip (count only, 2026-12-19)
     for text in (page, home, analysis):
         assert "Discovery" not in text
     assert "maturity_lab" not in page                                   # the page ships the display label only
@@ -6542,7 +6554,7 @@ def test_a6_source_coverage_row_counts_official_feeds_per_formal_decision_column
     _home, analysis = build.overview_html(items, None, o, [], "", cov_summary=_SITE_COV)
     fig = analysis.split("Activity, formal decisions and source coverage", 1)[1].split("</figure>", 1)[0]
     row = fig.split('<tr class="covrow">', 1)[1].split("</tr>", 1)[0]
-    assert "Source coverage (official feed or database, of 4 jurisdictions)" in row
+    assert "Source coverage (official feed or database, of 4 jurisdictions or groups)" in row
     cells = _re.findall(r"<td(?: data-cov=\"(\w+)\")?>([^<]*)</td>", row)
     assert [k for k, _v in cells] == [""] + [k if k in build.A6_COVERAGE else "" for k, _l in build.A6_COLS]
     for k, v in cells:
@@ -6608,11 +6620,24 @@ def test_evidence_filters_show_removable_chips_live_count_reset_and_a_named_empt
     ev = pages["evidence.html"]
     assert 'id="activef"' in ev and 'id="freset"' in ev and ">Reset</button>" in ev
     assert 'id="freset"' in ev and 'id="freset" style' not in ev                           # visible
-    assert f'role="status" aria-live="polite">{len(items)} of {len(items)} items</span>' in ev
+    # one count line (2026-12-19): the live region repeats the results heading for screen readers, no "x of y items"
+    e_all = o.get("events_total", len(items))
+    iw = f" ({len(items)} items)" if len(items) != e_all else ""
+    assert (f'role="status" aria-live="polite"><span class="vh">{e_all} '
+            f'{"development" if e_all == 1 else "developments"}{iw} match</span></span>') in ev
+    assert f"of {len(items)} items" not in ev.split('id="ev-search"', 1)[1].split("</section>", 1)[0]
+    # the validator reads the new count line (R01) and finds nothing to report
+    import validate_build as _vb
+    _codes = lambda h: {(i.code, i.title) for i in _vb.run_validation(items, o, _SITE_HEALTH, {"check_links": False},
+                                                                      build, rendered_html=h).issues}
+    assert not {c for c in _codes(joined) if c[0] in ("R00_parse", "R01_item_count")}
+    _bad = joined.replace(f'<span class="vh">{e_all} ', f'<span class="vh">{e_all + 5} ', 1) if iw == "" else \
+        joined.replace(iw + " match</span>", f" ({len(items) + 5} items) match</span>", 1)
+    assert ("R01_item_count", "Rendered result count count ≠ feed size") in _codes(_bad)
     assert '<details class="moref"><summary>More filters</summary>' in ev
     js = build.JS
     assert "data-clear=" in js and "aria-label=\"Remove filter" in js                       # removable chips
-    assert "of ${ITEMS.length} items" in js                                                 # live count
+    assert "<b>${list.length}</b> of ${ITEMS.length} items" not in js and "${nev} ${dw}${iw} match" in js  # live count
     assert "items match ${named.join(' · ')}" in js and "data-reset>Reset all filters" in js  # named empty state
     for k in ("region", "stype", "mat", "matl", "dwin", "strength", "relevance", "modality", "layer", "topic", "q"):
         assert k + ":" in js.split("const FNAME=", 1)[1].split("};", 1)[0], k
@@ -6653,12 +6678,12 @@ def test_jurisdiction_denominator_is_the_same_on_every_page():
     items, o, pages, joined = _render_site()
     n = build.coverage_jurisdiction_count(_SITE_COV)
     an = _html_unescape(pages["analysis.html"])
-    dens = {int(x) for x in _re.findall(r"in \d+ of (\d+)(?: jurisdictions)?|official feed or database, of (\d+) "
-                                        r"jurisdictions", an) for x in x if x}
+    dens = {int(x) for x in _re.findall(r"in \d+ of (\d+) jurisdictions or groups|official feed or database, of (\d+) "
+                                        r"jurisdictions or groups", an) for x in x if x}
     assert dens == {n}, dens
-    assert f"across {n} jurisdictions" in _html_unescape(pages["methods.html"])
+    assert f"across {n} jurisdictions or groups" in _html_unescape(pages["methods.html"])
     page, _docs, _rows, summary = _cov_write()
-    assert f"· {build.coverage_jurisdiction_count(summary)} jurisdictions or regional groups with at least one source" \
+    assert f"· {build.coverage_jurisdiction_count(summary)} jurisdictions or groups with at least one source" \
         in _html_unescape(page)
     for cat in ("authorisations", "guidance", "hta", "payer"):
         assert 0 <= build.coverage_official_count(summary, cat) <= build.coverage_jurisdiction_count(summary)
@@ -6799,8 +6824,11 @@ def test_developments_has_a_definition_on_hover_and_focus_where_it_labels_a_numb
         for d in _re.findall(term, pg):
             assert _html_unescape(d) == build.DEVELOPMENTS_DEF
     assert _re.search(r'<span class="kf-l">' + term, pages["index.html"])                 # the strip
-    assert _re.search(r'<span id="res-n">\d+</span> ' + term + " match", pages["evidence.html"])
-    assert _re.search(r'<div class="fig-s">' + term + ", with items", pages["analysis.html"])   # A1
+    assert _re.search(r'<span id="res-n">\d+</span> ' + term + r'<span id="res-i">(?: \(\d+ items\))?</span> match',
+                      pages["evidence.html"])
+    _a1 = pages["analysis.html"].split("Figure A1.", 1)[1].split("</figure>", 1)[0]
+    assert _re.search(r'<div class="fig-s">' + term + (", with items" if build._SMALL_ITEMS_RE.search(_a1) else ";"),
+                      _a1)                                                                    # A1
     css = build.CSS
     assert ".dterm:hover::after,.dterm:focus::after{content:attr(data-def)" in css
     assert ".dterm:focus-visible{outline:2px solid var(--focus)" in css
@@ -7047,7 +7075,13 @@ def test_about_is_condensed_lead_three_blocks_key_distinction_and_one_row():
     assert row.index('id="audience"') < row.index('id="maintained"')
     aud = row.split('id="audience"', 1)[1].split("</section>", 1)[0]
     assert '<h2 class="sec-l">For</h2>' in aud and _html_escape(build.ABOUT_AUDIENCE) in aud
-    assert build.ABOUT_AUDIENCE == "HTA and HEOR · regulatory science · market access"
+    # the "For" line names the lead's audience, in its order (2026-12-19)
+    assert build.ABOUT_AUDIENCE == ("Clinical AI researchers · healthcare practitioners · developers · HTA, HEOR, "
+                                    "regulatory science and market access")
+    lead = build.W1_WHAT.lower()
+    groups = [g.strip().lower() for g in build.ABOUT_AUDIENCE.split("·")]
+    pos = [lead.index(g.split(",")[0]) for g in groups]
+    assert pos == sorted(pos)
     mnt = row.split('id="maintained"', 1)[1].split("</section>", 1)[0]
     txt = _text(mnt)
     for w in ("Maintained by", "Archita Sarmah, PhD", "@asarmah123", "corrections and source suggestions via GitHub",
@@ -7297,10 +7331,10 @@ def test_briefing_is_condensed_glance_featured_latest_and_no_band():
     lc = lat.split('<div class="lcol">')[1:]
     assert '<div class="grid g2 lcols">' in lat and len(lc) == 2
     nl, nr = lc[0].count('<article class="lr">'), lc[1].count('<article class="lr">')
-    assert nl - nr in (0, 1) and nl + nr <= build.BRIEFING_LATEST_N == 4
+    assert nl - nr in (0, 1) and nl + nr <= build.BRIEFING_LATEST_N == 8
     for row in _re.findall(r'<article class="lr">(.*?)</article>', lat, _re.S):
         assert _re.match(r'<h3 class="lr-t"><a [^>]+>[^<]+</a></h3><div class="lr-m"><span class="bdg bdg-[\w-]+">[^<]+</span>'
-                         r'<span class="vh"> · </span><span class="lr-s">[^<]+(<span class="viagn">via Google News</span>)?</span></div>$', row), row
+                         r'<span class="vh"> · </span><span class="lr-s">[^<]+( <span class="viagn-q">\(via Google News\)</span>)?</span></div>$', row), row
     assert ".lr-t{font:600 15px/1.3 var(--serif);" in css and "-webkit-line-clamp:2" in css
     assert ".lr{border-top:1px solid var(--line);" in css
     # spacing: the shared scale (28 px between sections, a 28 px title on desktop), no Briefing-only overrides
@@ -7329,7 +7363,7 @@ def test_of_note_shows_only_points_the_strip_does_not_and_four_latest_entries():
     home, _a = build.overview_html(items, None, o, [], "")
     if not build.of_note(items, o, []):
         assert 'class="ofnote"' not in home
-    # four Latest entries when four are available besides the featured ones
+    # eight Latest entries when eight are available besides the featured ones (2026-12-19; was four)
     many = []
     for k in range(12):
         it = copy.deepcopy(items[k % len(items)])
@@ -7339,7 +7373,7 @@ def test_of_note_shows_only_points_the_strip_does_not_and_four_latest_entries():
     o2 = build.overview_stats(many)
     home2, _a2 = build.overview_html(many, None, o2, [], "")
     lat = home2.split('id="b-latest"', 1)[1].split("</section>", 1)[0]
-    assert lat.count('<article class="lr">') == 4
+    assert lat.count('<article class="lr">') == 8
 
 
 def test_key_statements_each_appear_on_at_least_one_page():
@@ -7441,11 +7475,19 @@ def test_analysis_has_nine_figures_in_five_sections_and_the_status_line():
         assert gone not in an, gone
     assert ('<p class="bline">Publication checks: passed · Source retrieval: partial (1 of 9 failed) — '
             '<a href="methods.html#validation">see Methods</a></p>') in an
-    assert "▲▼ vs last week" in an.split("Figure A1.", 1)[1].split("</figure>", 1)[0]
+    # the A1 legend says what the data note says (2026-12-19)
+    a1 = an.split("Figure A1.", 1)[1].split("</figure>", 1)[0]
+    assert "▲▼ vs the average of the previous 7 builds" in a1 and "vs last week" not in a1
+    assert "change vs the average of the previous 7 builds" in a1
 
 
 def test_a2_reconciliation_footnote_both_branches_and_the_validator():
     assert build.design_reconciliation(46, 46) == "Covers all 46 clinical evidence developments."
+    # one sentence when record status covers all of them too; the record-status footnote is then empty (2026-12-19)
+    assert build.design_reconciliation(46, 46, 46) == ("Study design and record status cover all 46 clinical evidence "
+                                                       "developments.")
+    assert build.record_status_reconciliation(46, 46, 46) == ""
+    assert build.record_status_reconciliation(46, 46, 40) == "Record status covers all 46 clinical evidence developments."
     assert build.design_reconciliation(40, 46) == (
         "Study-design distribution covers 40 of 46 clinical evidence developments; the remaining 6 have no "
         "applicable study-design classification.")
@@ -7456,7 +7498,8 @@ def test_a2_reconciliation_footnote_both_branches_and_the_validator():
     cov, tot = int(m.group(1)), int(m.group(2))
     assert cov == sum(n for _l, n in build.clinical_design_breakdown(items))
     assert tot == (o.get("layer_events") or {}).get("clinical", o["layers"]["clinical"])
-    assert m.group(3) == _html_escape(build.design_reconciliation(cov, tot))
+    rs = sum(n for _l, n in build.clinical_record_status_breakdown(items))
+    assert m.group(3) == _html_escape(build.design_reconciliation(cov, tot, rs))
     meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items),
             "check_links": False}
     run = lambda h: {i.code for i in validate_build.run_validation(
@@ -8040,9 +8083,10 @@ def test_evidence_sections_results_heading_topic_columns_and_download_line():
     srch = ev.split('id="ev-search"', 1)[1].split("</section>", 1)[0]
     for want in ('id="q"', 'id="sort"', 'class="dchip cat', "More filters", 'id="activef"', 'id="count"', 'id="freset"'):
         assert want in srch, want
+    _iw = f' ({len(items)} items)' if len(items) != o["events_total"] else ""
     assert (f'<h2 class="sec-h" id="res-h"><span id="res-n">{o["events_total"]}</span> '
-            f'{build.dterm("developments")} match</h2>') in ev
-    assert "if(rn) rn.textContent=nev; if(rw) rw.textContent=nev===1?'development':'developments';" in ev
+            f'{build.dterm("developments")}<span id="res-i">{_iw}</span> match</h2>') in ev
+    assert "if(rn) rn.textContent=nev; if(rw) rw.textContent=dw; if(ri) ri.textContent=iw;" in ev
     assert "class=\"card crow" in ev and '<div class="c-l">' in ev and '<div class="c-r">' in ev
     fol = ev.split('id="ev-follow"', 1)[1].split("</section>", 1)[0]
     assert fol.count('<div class="tpc-col">') == len(build.TOPIC_COLUMNS) == 3
@@ -8761,7 +8805,7 @@ def test_corrections_log_page_json_footer_and_validator():
         js = _j.loads((build.DOCS / "corrections.json").read_text(encoding="utf-8"))
     finally:
         build.DOCS = saved
-    assert js["entries"] == log["entries"] and "<h1>Corrections</h1>" in page
+    assert js["entries"] == log["entries"] and '<h1 class="ptitle">Corrections</h1>' in page
     assert vb.corrections_issues({"entries": log["entries"]}, "## x (taxonomy 2.77: y)", "2.77") == []
     assert vb.corrections_issues({"entries": [e for e in log["entries"] if e["taxonomy"] != "2.77"]},
                                  "## x (taxonomy 2.77: y)", "2.77")
@@ -8839,8 +8883,11 @@ def test_a2_has_a_design_part_and_a_record_status_part_and_the_validator_checks_
         assert (f'<span class="dsg-l">{lbl}</span><span class="vh">: </span><span class="dsg-n">{n}</span>') in a2, lbl
     total = o["layer_events"]["clinical"]
     assert sum(n for _l, n in rows) == total
+    _dcov = sum(n for _l, n in build.clinical_design_breakdown(items))
     assert (f'<span class="rrecon" data-covered="{total}" data-total="{total}">'
-            f'Record status covers all {total} clinical evidence developments.</span>') in a2
+            f'{build.record_status_reconciliation(total, total, _dcov)}</span>') in a2
+    # never both "Covers all ..." and "Record status covers all ..." (the duplicated sentence, 2026-12-19)
+    assert not ("Covers all" in a2 and "Record status covers all" in a2)
     assert build.RECORD_STATUS_NOTE in _html_unescape(a2)
     run = lambda h: {i.code for i in validate_build.run_validation(
         items, o, _SITE_HEALTH, {"check_links": False}, build, rendered_html=h).issues}
@@ -9057,7 +9104,11 @@ def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum
                         r"|other records?)\b", txt.split(": ", 1)[1])
     assert sum(int(n) for n, _w in shown) == d and len(shown) == len(parts)            # the parts sum to the total
     page, home, analysis, opts, page_items = _render_items(items)
-    assert _h_esc(txt) in home                                                         # the key figure
+    # the key figure shows the count only; the record-status breakdown stays in A2 (2026-12-19)
+    short = build.design_not_identified_short(items, total)
+    assert short == f"{d} of {total} with design not identified"
+    assert f'<span class="kf-s">{_h_esc(short)}</span>' in home or _h_esc(short) + "<" in home
+    assert _h_esc(txt) not in home and "(title/metadata):" not in home.split('class="kf"', 1)[1].split("</div></div>", 1)[0]
     m = _re.search(r'<p class="dni" data-total="(\d+)"([^>]*)>([^<]*)</p>', analysis)  # A2
     assert m and int(m.group(1)) == d == sum(int(x) for x in _re.findall(r'="(\d+)"', m.group(2)))
     assert m.group(3) == _h_esc(build._cap1(txt))
@@ -9461,5 +9512,237 @@ def test_280_tie_break_and_clinical_slot():
     assert "((b.score||0)-(a.score||0))||((a.tb??1)-(b.tb??1))" in (_ROOT / "build.py").read_text(encoding="utf-8")
     assert "tb" in build.CLIENT_FIELDS
 
+
+# --- Pre-launch polish (2026-12-19) ---------------------------------------------------------------------------------
+def test_every_published_jurisdiction_count_agrees_and_the_validator_checks_it():
+    import re as _re
+    items, o, pages, _j = _render_site()
+    n = build.coverage_jurisdiction_count(_SITE_COV)
+    want = build.jurisdictions_text(n)
+    assert want == f"{n} jurisdictions or groups"
+    site = {k: pages[k] for k in ("index.html", "analysis.html", "evidence.html", "methods.html", "about.html")}
+    site["coverage.html"] = f'<div class="sub">6 sources · {want} with at least one source</div>'
+    check = validate_build.jurisdiction_count_issues
+    assert check(site) == []
+    an = _html_unescape(_re.sub(r"<[^>]+>", " ", pages["analysis.html"]))
+    assert an.count(want) == 2                                                    # the note above A6 and its table row
+    assert want in _html_unescape(_re.sub(r"<[^>]+>", " ", pages["methods.html"]))
+    # one page with another number, another noun, or no count
+    assert any("counts differ" in x for x in check(dict(site, **{"coverage.html": site["coverage.html"].replace(
+        want, build.jurisdictions_text(n + 1))})))
+    for fn in ("analysis.html", "methods.html"):
+        assert any("counts differ" in x for x in check(dict(site, **{fn: site[fn].replace(
+            want, build.jurisdictions_text(n + 1), 1)}))), fn
+    assert any("is not" in x for x in check(dict(site, **{"methods.html": site["methods.html"].replace(
+        want, f"{n} jurisdictions")})))
+    assert "coverage.html: no jurisdiction count" in check(dict(site, **{"coverage.html": "<p>none</p>"}))
+    # the validator runs it on the written pages
+    d = Path(tempfile.mkdtemp())
+    page, _docs, _rows, _s = _cov_write()
+    for fn, pg in dict(site, **{"coverage.html": page}).items():
+        (d / fn).write_text(pg, encoding="utf-8")
+    run = lambda: {i.code for i in validate_build.run_validation(
+        items, o, _SITE_HEALTH, {"check_links": False, "docs_dir": str(d)}, build, rendered_html=None).issues}
+    m = build.coverage_jurisdiction_count(_s)
+    for fn, pg in site.items():
+        if fn != "coverage.html":
+            (d / fn).write_text(pg.replace(want, build.jurisdictions_text(m)), encoding="utf-8")
+    assert "B05_jurisdiction_counts" not in run()
+    (d / "coverage.html").write_text(page.replace(build.jurisdictions_text(m), build.jurisdictions_text(m + 1)),
+                                     encoding="utf-8")
+    assert "B05_jurisdiction_counts" in run()
+
+
+def test_analysis_institutional_assessment_holds_heor_table_fda_list_and_the_direct_monitoring_note():
+    import re as _re
+    items, o = _pipeline()
+    o = dict(o, fda_recent={"ok": True, "rows": [
+        {"title": "FDA 510(k) cleared: Example AI triage", "url": "https://www.accessdata.fda.gov/x?ID=K1",
+         "date": "2026-12-01"}]})
+    _home, an = build.overview_html(items, None, o, [], "", cov_summary=_SITE_COV, health=_SITE_HEALTH)
+    ev = an.split('id="evidence-generation"', 1)[1].split('id="institutional-assessment"', 1)[0]
+    ia = an.split('id="institutional-assessment"', 1)[1].split('id="routes-to-adoption"', 1)[0]
+    assert "HEOR &amp; HTA developments by subtype" in ia and "HEOR &amp; HTA developments by subtype" not in ev
+    # the note above A6, with its numbers from the coverage table (US counted once; Korea has no source; global out)
+    note = ('Formal decisions are monitored directly in 1 of 4 jurisdictions or groups for regulatory decisions, 1 for HTA and '
+            '2 for payers; elsewhere through news searches.')
+    assert note in ia and ia.index(note) < ia.index("Activity, formal decisions and source coverage")
+    assert build.coverage_jurisdiction_count(_SITE_COV) == 4
+    assert [build.coverage_official_count(_SITE_COV, c) for c in ("authorisations", "hta", "payer")] == [1, 1, 2]
+    # the FDA list: up to five, the last 90 days, the lag stated
+    assert "Recent FDA AI-enabled device authorisations" in ia and build.FDA_RECENT_LAG in ia
+    assert ">FDA 510(k) cleared: Example AI triage</a>" in ia
+    assert an.count('<figure class="fig"') == 9                                   # the list and note are not figures
+
+
+def test_fda_recent_list_rows_window_order_cap_and_empty_or_failed_states():
+    from datetime import date as _d
+    today = _d(2026, 12, 19)
+    mk = lambda n, d: {"title": f"FDA 510(k) cleared: D{n}", "url": f"https://www.accessdata.fda.gov/x?ID=K{n}", "date": d}
+    rows = [mk(1, "2026-12-18"), mk(2, "2026-09-01"), mk(3, "2026-11-30"), mk(4, "2026-10-02"), mk(5, "2026-12-02"),
+            mk(6, "2026-12-10"), mk(7, "2026-11-01"), mk(1, "2026-12-18"), mk(8, "2026-12-20")]
+    got = build.fda_recent_rows(rows, today=today)
+    assert [r["title"][-2:] for r in got] == ["D1", "D6", "D5", "D3", "D7"]       # newest first, 5, no dup, no future
+    assert all(r["date"] >= "2026-09-20" for r in got)                              # 90 days
+    assert build.fda_recent_html(None) == ""
+    empty = build.fda_recent_html({"ok": True, "rows": []})
+    assert "No FDA AI-enabled device authorisations in the last 90 days." in empty and build.FDA_RECENT_LAG in empty
+    assert "could not be read in this build" in build.fda_recent_html({"ok": False, "rows": []})
+    # the list reads the source the build already uses, with a 90-day window
+    import inspect
+    src = inspect.getsource(build.main)
+    assert "fetch_openfda(cfg.get(\"openfda\"), st[\"lookback_days\"], since_days=FDA_RECENT_DAYS)" in src
+    assert 'o["fda_recent"] = fda_recent' in src
+
+
+def test_registry_status_and_phase_are_plain_text():
+    assert build.ctgov_status_text("ACTIVE_NOT_RECRUITING") == "Active, not recruiting"
+    assert build.ctgov_status_text("NOT_YET_RECRUITING") == "Not yet recruiting"
+    assert build.ctgov_status_text("RECRUITING") == "Recruiting"
+    assert build.ctgov_status_text("COMPLETED") == "Completed"
+    assert build.ctgov_status_text("SOME_NEW_CODE") == "Some new code"
+    assert build.CTGOV_PHASE["NA"] == "" and build.CTGOV_PHASE["PHASE2"] == "Phase 2"
+
+    class _R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self):
+            return {"studies": [{"protocolSection": {
+                "identificationModule": {"nctId": "NCT00000001", "briefTitle": "AI triage study"},
+                "sponsorCollaboratorsModule": {"leadSponsor": {"name": "Example University"}},
+                "designModule": {"phases": ["NA"]}, "statusModule": {"overallStatus": "ACTIVE_NOT_RECRUITING",
+                                                                     "lastUpdatePostDateStruct": {"date": "2026-12-10"}},
+                "outcomesModule": {"primaryOutcomes": [{"measure": "Accuracy"}]}}}]}
+    saved, saved_clean = getattr(build.requests, "get", None), build.clean
+    build.requests.get = lambda *a, **k: _R()
+    build.clean = lambda t, limit=320: t                        # this file stubs the HTML parser clean() uses
+    try:
+        items, _dead = build.fetch_ctgov([{"name": "x", "tier": "daily", "layer": "clinical", "query": "q"}], 7)
+    finally:
+        build.clean = saved_clean
+        if saved is None:
+            del build.requests.get
+        else:
+            build.requests.get = saved
+    assert items and items[0]["summary"] == "Example University · Active, not recruiting — primary endpoint: Accuracy"
+
+
+def test_summary_text_has_a_space_at_element_boundaries_and_the_text_layer_reads_summaries():
+    # the real parser (this file stubs bs4 for speed): element boundaries become spaces
+    stub = sys.modules.pop("bs4", None)
+    try:
+        import importlib
+        real = importlib.import_module("bs4")
+    except ImportError:
+        real = None
+    finally:
+        sys.modules.pop("bs4", None)
+        if stub is not None:
+            sys.modules["bs4"] = stub
+    if real is not None:
+        saved = build.BeautifulSoup
+        build.BeautifulSoup = real.BeautifulSoup
+        try:
+            assert build.clean("<p>Final</p><p>first-choice accuracy</p>") == "Final first-choice accuracy"
+            assert build.clean("Cost<br>effectiveness <b>model</b>") == "Cost effectiveness model"
+            # a link text built from inline elements (a scraped list) keeps its word boundaries
+            a = real.BeautifulSoup('<a href="/x"><span>Final</span><span>report</span></a>', "html.parser").a
+            assert build.clean(a.get_text(" "), 200) == "Final report"
+            assert build.clean(a.get_text(), 200) == "Finalreport"                   # what the old code produced
+        finally:
+            build.BeautifulSoup = saved
+    import inspect
+    assert 'clean(a.get_text(" "), 200)' in inspect.getsource(build) and "clean(a.get_text(), 200)" not in \
+        inspect.getsource(build)
+    # every summary the Evidence page ships passes the text-layer check
+    items, o, pages, _j = _render_site()
+    own = [x for i in items for x in (i.get("title"), i.get("source"), i.get("publisher"), build.publisher_name(i))]
+    summaries = [i.get("summary") for i in items if i.get("summary")]
+    assert summaries
+    for t in summaries:
+        assert not _text_layer_defects(t, own), t
+    assert _text_layer_defects("primary endpoint: 12of 40 patients", [])               # the check catches a join
+
+
+def test_evidence_cadence_tag_is_explained_and_why_ranked_sits_beside_mark_read():
+    items, o, pages, _j = _render_site()
+    ev = pages["evidence.html"]
+    assert '<p class="tierleg">Daily, Weekly, Monthly: how often the source is checked.</p>' in ev
+    assert 'aria-label="How often the source is checked"><span class="tierl">Source checked:</span>' in ev
+    assert "title=\"How often the source is checked: ${esc(LABEL[i.tier]||'')}\"" in build.JS
+    css = build.CSS
+    assert ".acts{margin-top:var(--sp-lab);display:flex;flex-wrap:wrap;gap:4px 16px;align-items:flex-start}" in css
+    assert ".whyrank{flex:1 1 220px;min-width:0}" in css and "flex:none}" in css.split(".acts button{", 1)[1][:260]
+
+
+def test_methods_overview_three_lines_and_public_rules_private_sources_wording():
+    import re as _re
+    items, o, pages, _j = _render_site()
+    me = pages["methods.html"]
+    box = me.split('<section class="msum"', 1)[1].split("</section>", 1)[0]
+    ov = _re.findall(r"<p>([^<]+)</p>", box.split('<div class="msum-o">', 1)[1].split("</div>", 1)[0])
+    assert [_html_unescape(x) for x in ov] == list(build.METHODS_OVERVIEW) and len(ov) == 3
+    assert box.index('class="msum-o"') < box.index("<ul>")
+    allp = "".join(pages.values())
+    assert "transparent rule" not in allp.lower() and "transparent, deterministic" not in allp.lower()
+    assert "The classification rules are public; the source list and search queries are kept private." in me
+
+
+def test_about_rebuilt_line_states_the_schedule():
+    items, o, pages, _j = _render_site()
+    ab = pages["about.html"]
+    assert build.REBUILT_LINE == "Rebuilt daily (scheduled from 07:13 UTC, with retries later in the day)."
+    assert build.REBUILT_LINE in _html_unescape(ab) and "every morning" not in ab
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    assert 'cron: "13 7 * * *"' in wf                                                  # the line matches the schedule
+    assert "every morning" not in (_ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_coverage_and_corrections_share_the_header_navigation_and_title_format():
+    import re as _re
+    items, o, pages, _j = _render_site()
+    cov, _docs, _rows, _s = _cov_write()
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_corrections("2026-12-16T07:13:00Z")
+        corr = (build.DOCS / "corrections.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+    for name, pg, h1 in (("Coverage", cov, "Source coverage"), ("Corrections", corr, "Corrections")):
+        assert f"<title>{build.page_title(name)}</title>" in pg
+        assert '<a class="skip" href="#main">Skip to content</a>' in pg and '<main id="main">' in pg
+        hdr = pg.split('<header class="mh">', 1)[1].split("</header>", 1)[0]
+        assert [l for _t, _f, l in build.SITE_PAGES] == _re.findall(r'<a class="tab" href="[^"]+" data-tab="\w+">(\w+)',
+                                                                    hdr)
+        assert 'aria-current="page"' not in hdr and "Updated " in hdr and 'id="fresh"' in hdr
+        assert f'<h1 class="ptitle">{h1}</h1>' in pg and "back to the monitor" not in pg
+        assert build.FAVICON_LINKS in pg and "script-src 'self' 'unsafe-inline'" in pg
+    for fn, pg in pages.items():
+        assert pg.split("<title>", 1)[1].split("</title>", 1)[0].endswith(build.SITE_NAME) or fn == "index.html"
+    # corrections: the latest taxonomy open, older ones collapsed
+    groups = _re.findall(r'<details class="corrg"( open)?><summary><span class="sec">Taxonomy ([\d.]+)</span>', corr)
+    assert groups[0] == (" open", build.TAXONOMY_VERSION) and all(not o_ for o_, _t in groups[1:]) and len(groups) > 1
+
+
+def test_favicon_beta_badge_and_mobile_tabs():
+    items, o, pages, _j = _render_site()
+    for fn, pg in pages.items():
+        assert build.FAVICON_LINKS in pg, fn
+        assert '<span class="beta">Beta</span>' in pg.split('<p class="mh-word">', 1)[1].split("</p>", 1)[0], fn
+    svg = (_ROOT / "docs" / "favicon.svg").read_text(encoding="utf-8")
+    assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"') and "#8E2A2A" in svg and "href" not in svg
+    ico = (_ROOT / "docs" / "favicon.ico").read_bytes()
+    assert ico[:4] == b"\x00\x00\x01\x00" and ico[4] >= 2 and b"\x89PNG" in ico                # self-contained ICO
+    css = build.CSS
+    mob = css.split("@media(max-width:640px){", 1)[1]
+    assert ".tabs{margin:0 -16px;padding:0 12px;flex-wrap:wrap;gap:0 2px;overflow:visible}" in mob
+    assert "mask-image" not in mob.split(".tabs{", 1)[1].split("}", 1)[0]
+    assert ".beta{display:inline-block;" in css
+    # the badge reads as a word after the site name in the text layer
+    assert "Evidence Monitor Beta" in _css_free_text(pages["index.html"])
+
+
 if __name__ == "__main__":
     sys.exit(_run())
+
