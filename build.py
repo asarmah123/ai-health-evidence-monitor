@@ -4587,13 +4587,10 @@ def _sd_of(i):
 
 
 # 2026-12-17: the Methods source examples, grouped by type; a body sits in the group of its main function (BODY_ROLE).
-# "(via news search)": the body has no source of its own here; news searches name it.
 METHODS_SOURCE_GROUPS = (
-    ("Regulators", ("FDA (openFDA)", "EMA", "MHRA", "PMDA (via news search)", "NMPA", "Health Canada", "Swissmedic",
-                    "TGA (via news search)", "MFDS (via news search)", "SFDA (via news search)", "ANVISA",
-                    "COFEPRIS")),
-    ("HTA bodies", ("NICE", "IQWiG", "HAS", "CADTH", "PBAC", "MSAC", "TLV", "Zorginstituut", "HITAP",
-                    "ACE (via news search)",
+    ("Regulators", ("FDA (openFDA)", "EMA", "MHRA", "PMDA", "NMPA", "Health Canada", "Swissmedic", "TGA", "MFDS",
+                    "SFDA", "ANVISA", "COFEPRIS")),
+    ("HTA bodies", ("NICE", "IQWiG", "HAS", "CADTH", "PBAC", "MSAC", "TLV", "Zorginstituut", "HITAP", "ACE",
                     "CONITEC")),
     ("Payers", ("CMS", "G-BA", "HIRA", "AIFA")),
     ("Registries", ("ClinicalTrials.gov", "EU CTR (EudraCT)")),
@@ -4604,9 +4601,15 @@ METHODS_SOURCE_GROUPS = (
 )
 
 
+# 2026-12-20: shown under the examples (the same sentence as README and SOURCES.md)
+METHODS_SOURCE_NOTE = ("Many bodies outside the US and UK, and US commercial payers, are followed through news searches rather "
+                       "than their own feeds; the Coverage page shows which.")
+
+
 def methods_source_groups_html():
-    return "\n  ".join(f'<details class="faqi"><summary>{html.escape(g)}</summary>{html.escape(", ".join(ns))}</details>'
-                       for g, ns in METHODS_SOURCE_GROUPS)
+    note = html.escape(METHODS_SOURCE_NOTE).replace("Coverage page", '<a href="coverage.html">Coverage page</a>')
+    return ("\n  ".join(f'<details class="faqi"><summary>{html.escape(g)}</summary>{html.escape(", ".join(ns))}</details>'
+                        for g, ns in METHODS_SOURCE_GROUPS) + f'\n  <p class="abt" id="source-note">{note}</p>')
 
 
 def study_design_methods_html():
@@ -8442,20 +8445,20 @@ COV_NOT_MONITORED = {
     "uk-mhra": "MHRA device registrations (PARD) database",
     "uk-nice": "NICE guidance database (only the NICE news page and news searches)",
     "de": "BfArM DiGA directory, InEK NUB lists and G-BA decision database (news search only)",
-    "fr": "ANSM (not monitored); HAS opinions found by news search only",
+    "fr": "ANSM (not monitored); HAS opinions found by news search only; PECAN found by news search only",
     "ca": "Health Canada MDALL licence database; CDA-AMC reports found by site-scoped news search only",
     "au": "ARTG (TGA) database; PBAC/MSAC outcomes found by news search only",
     "jp": "PMDA approvals database and Chuikyo minutes (news search only)",
-    "cn": "NMPA approvals database (news search only)",
+    "cn": "NMPA approvals database (news search only); NHSA decisions found by news search only",
     "kr": "MFDS approvals database; HIRA decisions found by news search only",
-    "in": "CDSCO device registration database (news search only)",
+    "in": "CDSCO device registration database (news search only); ABDM and other payer programmes found by news search only",
     "it": "AIFA/regional HTA decisions (news search only)",
     "se": "TLV decisions database (news search only)",
     "nl": "Zorginstituut package advice database (news search only)",
     "ch": "Device authorisations (conformity assessment by notified bodies; swissdamed registration); federal HTA "
           "and coverage decisions (FOPH)",
     "eu-other": "National HTA and payer databases (news search only)",
-    "apac-other": "HSA (Singapore) register; HITAP reports via its own feed only",
+    "apac-other": "HSA (Singapore) register; HITAP reports via its own feed only; ACE evaluations (Singapore) found by news search only",
     "latam": "ANVISA, COFEPRIS and ANMAT registers; CONITEC reports (news search only)",
     "mea": "SFDA, SAHPRA and MOHAP registers (news search only)",
     "global": "—",

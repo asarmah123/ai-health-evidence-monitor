@@ -4284,7 +4284,7 @@ def test_coverage_jurisdiction_comes_from_the_source_entry_not_its_name():
     assert not hasattr(build, "_COV_RULES")
     src = (_ROOT / "build.py").read_text(encoding="utf-8")
     for name in ("MHRA — device & drug safety", "Digital therapeutics & DiGA", "AI-enabled device clearances",
-                 "Additional European HTA", "LATAM — HTA", "US commercial payer", "APAC AI device",
+                 "Additional European HTA", "LATAM — HTA", "US commercial payer AI", "APAC AI device",
                  "Digital-health reimbursement programmes", "AI health funding", "Regulatory science & AI policy"):
         assert name not in src, name
     cfg = {"settings": {"lookback_days": 10},
@@ -9105,9 +9105,9 @@ def test_methods_validation_states_accuracy_in_plain_terms():
 
 
 def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
-    before = {"FDA (openFDA)", "EMA", "MHRA", "US Federal Register", "PMDA (via news search)", "NMPA", "Health Canada", "Swissmedic",
-              "TGA (via news search)", "MFDS (via news search)", "SFDA (via news search)", "ANVISA", "COFEPRIS", "NICE", "CMS", "IQWiG", "G-BA", "HAS", "CADTH", "PBAC",
-              "MSAC", "HIRA", "AIFA", "TLV", "Zorginstituut", "HITAP", "ACE (via news search)", "CONITEC", "ClinicalTrials.gov",
+    before = {"FDA (openFDA)", "EMA", "MHRA", "US Federal Register", "PMDA", "NMPA", "Health Canada", "Swissmedic",
+              "TGA", "MFDS", "SFDA", "ANVISA", "COFEPRIS", "NICE", "CMS", "IQWiG", "G-BA", "HAS", "CADTH", "PBAC",
+              "MSAC", "HIRA", "AIFA", "TLV", "Zorginstituut", "HITAP", "ACE", "CONITEC", "ClinicalTrials.gov",
               "EU CTR (EudraCT)", "PubMed (E-utilities)", "NEJM AI", "Lancet Digital Health", "Nature Medicine",
               "JAMIA", "medRxiv", "Value in Health", "PharmacoEconomics", "arXiv (cs.AI / cs.LG / cs.CL)",
               "AI lab blogs; standards news", "STAT", "Fierce", "MedTech Dive", "MassDevice"}
@@ -9125,6 +9125,21 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
     src = pages["methods.html"].split('id="sources"', 1)[1].split('id="classification"', 1)[0]
     for g, ns in build.METHODS_SOURCE_GROUPS:
         assert f'<summary>{_h_esc(g)}</summary>{_h_esc(", ".join(ns))}</details>' in src, g
+    # one sentence under each hand-written list (Methods, README, SOURCES.md), in place of labels on single names
+    note = ("Many bodies outside the US and UK, and US commercial payers, are followed through news searches rather than "
+            "their own feeds; the Coverage page shows which.")
+    import re as _re
+    assert note in _re.sub(r"<[^>]+>", "", src) and 'href="coverage.html">Coverage page</a>' in src
+    for fn in ("README.md", "SOURCES.md"):
+        md = _re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", (_ROOT / fn).read_text(encoding="utf-8"))
+        assert md.count(note) == 1 and "(via news search)" not in md, fn
+    assert "(via news search)" not in src
+    # the Coverage page keeps that promise for bodies its cells alone do not show
+    for key, want in (("apac-other", "ACE evaluations (Singapore) found by news search only"),
+                      ("cn", "NHSA decisions found by news search only"),
+                      ("in", "ABDM and other payer programmes found by news search only"),
+                      ("fr", "PECAN found by news search only")):
+        assert want in build.COV_NOT_MONITORED[key], key
 
 
 def test_taxonomy_278():
