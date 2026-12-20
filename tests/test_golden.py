@@ -5014,12 +5014,12 @@ def test_public_repo_carries_no_payer_extraction_rules():
     import subprocess
     tracked = subprocess.run(["git", "ls-files"], cwd=_ROOT, capture_output=True, text=True).stdout.split()
     assert {f for f in tracked if "/" not in f and f.endswith(".py")} == {
-        "audit_register.py", "build.py", "link_check.py", "promote_reviews.py", "run_precision.py",
-        "sample_for_review.py", "validate_build.py", "verify_deploy.py"}
+        "audit_register.py", "build.py", "link_check.py", "promote_reviews.py", "reports.py",
+        "run_precision.py", "sample_for_review.py", "validate_build.py", "verify_deploy.py"}
     assert not [f for f in tracked if f.startswith("tests/fixtures/") and _re.search(r"_final_synthetic|fda_ai_devices", f)]
     # the full rule-term check lives in the private repository's tests (listing the terms here would publish them)
     for name in ("build.py", "validate_build.py", "run_precision.py", "sample_for_review.py", "promote_reviews.py",
-                 "audit_register.py", "link_check.py"):
+                 "audit_register.py", "link_check.py", "reports.py"):
         text = (_ROOT / name).read_text(encoding="utf-8")
         assert not _re.search(r"(?m)^\s*(?:import|from)\s+(?:extractors|cms_\w+)\b", text), name
 
@@ -10886,6 +10886,220 @@ def test_private_extension_sources_are_recorded_too():
     finally:
         build.reset_fetch_log()
 
+# --- monthly reports (reports.py): switched off ------------------------------------------------------------------------
+def _report(month="2026-11", version="1", **kw):
+    """A made-up report version whose counts match its rows."""
+    d = lambda n: f"{month}-{n:02d}"
+    fr = "https://www.federalregister.gov/documents/2026/01/01/2026-00001/example#h-"
+    import calendar as _c
+    r = {"month": month, "version": version, "published": "2026-12-20", "published_at": "2026-12-20T07:31", "retrospective": True,
+         "period": {"from": d(1), "to": d(_c.monthrange(int(month[:4]), int(month[5:]))[1])}, "replayed": "2026-12-20",
+         "basis": "titles and recovered metadata", "taxonomy": "2.81",
+         "counts": {"developments": 40, "items": 42, "sources": 9, "sources_configured": 20, "formal_decisions": 3,
+                    "regulatory_items": 12, "consultations_guidance": 7, "fda_list": 2, "fda_overlap": 1},
+         "metadata": {"full": 50, "summary": 30, "title": 20},
+         "fda_list": {"url": "https://www.fda.gov/example", "updated": "2026-12-09", "latest": d(28), "rows": [
+             {"number": f"K26000{n}", "device": f"Example device {n}", "company": "Example Co", "date": d(n),
+              "url": f"https://www.accessdata.fda.gov/pmn.cfm?ID=K26000{n}"} for n in (1, 2)]},
+         "payment": [{"instrument": "CY2027 example final rule", "body": "CMS", "date": d(6), "url": fr[:-3],
+                      "provisions": [{"name": "Example AI", "url": fr + "1"}, {"name": "Sample AI", "url": fr + "2"}]}],
+         "regulatory": [
+             {"title": "Cleared: example device", "url": "https://www.accessdata.fda.gov/pmn.cfm?ID=K260001", "body": "FDA",
+              "date": d(1), "kind": "decision", "official_page": True},
+             {"title": "Draft guidance on examples", "url": "https://www.gov.uk/example", "body": "MHRA", "date": d(9),
+              "kind": "consultation_guidance", "official_page": True}],
+         "economic": [], "trials": [], "notes": [], "changes": []}
+    r.update(kw)
+    return r
+
+
+def _study_rows(n, month, confirmed=True):
+    return [{"title": f"Cost study {k}", "url": f"https://pubmed.ncbi.nlm.nih.gov/{k}/", "source": "Example Journal",
+             "date": f"{month}-02", "confirmed": confirmed} for k in range(1, n + 1)]
+
+
+def _reports_site(versions, upcoming=()):
+    """Write the versions as data files, render them as a switched-on build would, and return {path: text}."""
+    import reports
+    data, out = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+    for r in versions:
+        (data / f"{reports.file_stem(r)}.json").write_text(json.dumps(r), encoding="utf-8")
+        (data / f"{reports.file_stem(r)}.pdf").write_bytes(b"%PDF-1.4 example")
+    (data / "panel.json").write_text(json.dumps({"upcoming": list(upcoming)}), encoding="utf-8")
+    files = reports.write(build, reports.load(data), out, "2026-12-21T07:31")
+    return {f: (out / f).read_text(encoding="utf-8-sig") for f in files if not f.endswith(".pdf")}, files, out
+
+
+def test_reports_are_off_and_a_build_writes_and_links_nothing():
+    import validate_build as vb
+    assert build.REPORTS_ENABLED is False
+    written, static, pages, docs = _written_docs()
+    saved = build.DOCS
+    build.DOCS = docs
+    try:
+        assert build.write_reports() == []
+    finally:
+        build.DOCS = saved
+    assert not (docs / "reports").exists() and not [f for f in written | static if f.startswith("docs/reports")]
+    joined = "\n".join(pages.values())
+    assert "reports/" not in joined and ">Reports<" not in joined and 'data-tab="reports"' not in joined
+    assert vb.reports_switch_issues(False, docs, joined) == []
+    # the validator reports a stray folder or link while the switch is off
+    (docs / "reports").mkdir()
+    assert len(vb.reports_switch_issues(False, docs, joined + '<a href="reports/index.html">')) == 2
+
+
+def test_the_publish_list_follows_the_reports_switch():
+    import validate_build as vb
+    pats = vb.publish_patterns((_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8"))
+    assert vb.is_published("docs/reports/index.html", pats) is build.REPORTS_ENABLED
+
+
+def test_switched_on_the_tab_and_the_report_pages_exist():
+    import validate_build as vb, reports
+    data = Path(tempfile.mkdtemp())
+    r = _report()
+    (data / "2026-11-v1.json").write_text(json.dumps(r), encoding="utf-8")
+    (data / "2026-11-v1.pdf").write_bytes(b"%PDF-1.4 example")
+    saved = (build.DOCS, build.REPORTS_ENABLED, build.REPORTS_DATA)
+    build.REPORTS_ENABLED, build.REPORTS_DATA = True, data
+    try:
+        _i, _o, pages, joined = _render_site()
+        build.DOCS = Path(tempfile.mkdtemp())
+        files = build.write_reports()
+        assert {"reports/index.html", "reports/2026-11/index.html", "reports/how/index.html", "reports/2026-11/2026-11-v1.pdf",
+                "reports/2026-11/2026-11-v1.csv", "reports/2026-11/2026-11-v1.json"} == set(files)
+        assert vb.reports_switch_issues(True, build.DOCS, joined) == []
+        for pg in pages.values():
+            tabs = [l for _t, _f, l in build.site_tabs()]
+            assert tabs == ["Briefing", "Analysis", "Evidence", "Reports", "Methods", "About"]
+            assert pg.count('href="reports/index.html"') == 2                             # the tab and the footer
+        # a published download is never rewritten
+        old = build.DOCS / "reports/2026-11/2026-11-v1.csv"
+        old.write_text("as published", encoding="utf-8")
+        build.write_reports()
+        assert old.read_text(encoding="utf-8") == "as published"
+        # a page whose figures differ from its data is an error
+        pg = build.DOCS / "reports/2026-11/index.html"
+        pg.write_text(pg.read_text(encoding="utf-8").replace("<dd>3</dd>", "<dd>4</dd>"), encoding="utf-8")
+        assert vb.reports_switch_issues(True, build.DOCS, joined) == ["2026-11: the page's figures differ from its data file"]
+    finally:
+        build.DOCS, build.REPORTS_ENABLED, build.REPORTS_DATA = saved
+    assert [l for _t, _f, l in build.site_tabs()] == ["Briefing", "Analysis", "Evidence", "Methods", "About"]
+
+
+def test_report_page_layout_and_wording():
+    import re as _re
+    pages, _f, out = _reports_site([_report(), _report("2026-10"),
+                                    _report("2026-08", period={"from": "2026-08-01", "to": "2026-08-31"})],
+                                   [{"month": "2026-12", "publishes": "2027-01-10"}])
+    pg = pages["reports/2026-11/index.html"]
+    side = pg.split('<nav class="rp-side"', 1)[1].split("</nav>", 1)[0]
+    txt = _re.sub(r"\s+", " ", _re.sub(r"<[^>]+>", "|", side))
+    assert [m for m in _re.findall(r"(\w+ 2026|Publishes 10 January 2027|Method change|Retrospective)", txt)] == [
+        "December 2026", "Publishes 10 January 2027", "Method change", "November 2026", "Retrospective", "October 2026",
+        "Retrospective", "August 2026", "Retrospective"]
+    assert side.count("aria-current") == 1 and 'href="../2026-11/index.html" aria-current="page"' in side
+    assert '<details class="rp-dd"><summary>November 2026</summary>' in pg                 # the phone dropdown: plain links
+    assert "Updated <time" in pg and "21 Dec 07:31" in pg and 'id="fresh"' not in pg
+    assert (
+        "40 developments \u00b7 9 of 20 sources contributed \u00b7 replayed 20 December 2026 from titles and recovered metadata; "
+        "not comparable with live reports") in pg
+    assert "(1 also counted under formal decisions)" in pg and "Main regulatory items (2 of 12)" in pg
+    assert "<dd>7 of 12</dd>" in pg                            # over every regulatory development, not only the listed ones
+    how = pages["reports/how/index.html"]
+    line = "replayed 20 December 2026 from titles and recovered metadata; not comparable with live reports"
+    assert line in how and "9 of 20" in how
+    import reports
+    assert f"Retrospective report:</b> {line}." in reports.body([_report()], "how/", pdf=True)      # page 1 of the PDF
+    assert "Codes and payment amounts are in each linked rule." in pg and "2 provisions: " in pg
+    assert pg.count("<dt>") == 2 and "Economic evaluations" not in pg and "RCTs" not in pg  # nothing confirmed: no section, no figure
+    assert not _re.search("[\u25b2\u25bc]|accuracy|<script", pg)
+    assert "version 1 (20 December 2026)" in pg
+    css = __import__("reports").CSS
+    assert "align-items:stretch" in css and "border-left-color:var(--accent)" in css
+    # the tab opens on the latest report; every relative link on every page resolves
+    assert '<h1 class="ptitle">November 2026</h1>' in pages["reports/index.html"]
+    for name, t in pages.items():
+        if not name.endswith(".html"):
+            continue
+        assert len(_re.findall(r"<h1[ >]", t)) == 1 and _text_layer_defects(
+            _css_free_text(t, marks=True), ["CY2027 example final rule"]) == [], name
+        for h in _re.findall(r'href="(?!https?:|#)([^"#]+)', t):
+            p = ((out / name).parent / h).resolve()
+            if "reports" in p.relative_to(out.resolve()).parts:
+                assert p.exists(), (name, h)
+
+
+def test_reviewed_lists_show_confirmed_rows_only():
+    econ = _study_rows(7, "2026-11") + [dict(_study_rows(1, "2026-11", False)[0], title="Unconfirmed study")]
+    pages, _f, _o = _reports_site([_report(economic=econ, trials=_study_rows(2, "2026-11"))])
+    for name, t in pages.items():
+        assert "Unconfirmed" not in t and "confirmed\"" not in t, name
+    pg = pages["reports/2026-11/index.html"]
+    assert "Economic evaluations (7)" in pg and "Show 2 more" in pg and "Listed after review by the maintainer." in pg
+    assert pg.count("<dt>") == 3 and "RCTs and prospective studies" not in pg               # trials start in December
+    pages, _f, _o = _reports_site([_report("2026-12", trials=_study_rows(2, "2026-12"))])
+    assert "RCTs and prospective studies (2)" in pages["reports/2026-12/index.html"]
+
+
+def test_report_counts_links_and_versions_are_checked():
+    import copy as _copy, reports
+    assert reports.issues(_report()) == []
+
+    def why(**kw):
+        return " ".join(reports.issues(_report(**kw)))
+    r = _report()
+    for k, v in (("consultations_guidance", 0), ("consultations_guidance", 13), ("regulatory_items", 1), ("sources", 21)):
+        assert reports.issues(_report(counts=dict(r["counts"], **{k: v}))), (k, v)
+    for k in ("formal_decisions", "fda_list", "fda_overlap"):
+        c = dict(r["counts"])
+        c[k] += 1
+        assert reports.issues(_report(counts=c)), k
+    reg = _copy.deepcopy(r["regulatory"])
+    reg[1]["official_page"] = False
+    assert "official page not confirmed" in why(regulatory=reg)
+    pay = _copy.deepcopy(r["payment"])
+    pay[0]["provisions"][0].update(name="Example AI (G0123), $950", url="https://www.federalregister.gov/d/1")
+    assert "passage link" in why(payment=pay) and "code or amount" in why(payment=pay)
+    # versions: a reason is needed, only the listed reasons count, and additions close 120 days after month end
+    assert str(reports.additions_close("2026-11")) == "2027-03-30" and str(reports.additions_close("2026-12")) == "2027-04-30"
+    ch = lambda t: [{"type": t, "what": "Example"}]
+    assert "must say what changed" in why(version="1.1")
+    assert "not a reason" in why(version="1.1", changes=ch("new_article"))
+    assert why(version="1.1", changes=ch("fda_list"), published="2027-03-30") == ""
+    assert "additions closed" in why(version="1.2", changes=ch("formal_decision"), published="2027-03-31")
+    assert why(version="1.2", changes=ch("correction"), published="2027-06-01") == ""
+    assert "before day 10" in why(retrospective=False, published="2026-12-09")
+    assert why(retrospective=False, published="2026-12-10") == ""
+
+
+def test_a_live_month_is_not_announced_before_day_ten():
+    try:
+        _reports_site([_report()], [{"month": "2026-12", "publishes": "2027-01-01"}])
+    except ValueError as e:
+        assert "before day 10" in str(e)
+    else:
+        raise AssertionError("an early publication date was accepted")
+
+
+def test_a_new_report_version_keeps_the_old_files():
+    new = _report(version="1.1", published="2027-02-15", changes=[{"type": "fda_list", "what": "Two decisions added."}])
+    pages, files, _o = _reports_site([_report(), new])
+    assert {f"reports/2026-11/2026-11-v{v}.{x}" for v in ("1", "1.1") for x in ("pdf", "csv", "json")} <= set(files)
+    pg = pages["reports/2026-11/index.html"]
+    assert "version 1.1 (15 February 2027)" in pg and "What changed in version 1.1" in pg and "Earlier version 1," in pg
+
+
+def test_reports_preview_stays_outside_the_repository():
+    import reports
+    for p in (_ROOT, _ROOT / "docs", _ROOT / "docs" / "reports"):
+        try:
+            reports.preview(build, tempfile.mkdtemp(), p, "2026-12-21T07:31")
+        except SystemExit as e:
+            assert "outside this repository" in str(e)
+        else:
+            raise AssertionError(p)
 
 
 if __name__ == "__main__":

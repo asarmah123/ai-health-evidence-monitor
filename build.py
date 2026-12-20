@@ -9291,6 +9291,19 @@ SITE_PAGES = (("overview", "index.html", "Briefing"), ("analysis", "analysis.htm
               ("about", "about.html", "About"))
 
 
+# Monthly reports (reports.py): off. While off, a build writes nothing under docs/reports/ and no page links to them.
+# Switching on also needs docs/reports/ in the workflow's publish list; a test keeps the two in step.
+REPORTS_ENABLED = False
+REPORTS_DATA = ROOT / "reports"
+
+
+def site_tabs(with_reports=None):
+    """The page tabs in order; Reports sits between Evidence and Methods when the reports are on."""
+    on = REPORTS_ENABLED if with_reports is None else with_reports
+    return tuple(t for p in SITE_PAGES for t in
+                 ((("reports", "reports/index.html", "Reports"), p) if on and p[0] == "sources" else (p,)))
+
+
 SITE_NAME = "AI in Health Evidence Monitor"
 # 2026-12-19: a simple burgundy mark, self-contained (docs/favicon.svg, docs/favicon.ico; no external asset)
 FAVICON_LINKS = ('<link rel="icon" href="favicon.ico" sizes="32x32">\n'
@@ -9303,22 +9316,23 @@ def page_title(label):
     return f"{label} \u2014 {SITE_NAME}"
 
 
-def masthead_html(cur, built="", built_iso="", header_counts="", n_dev=None):
+def masthead_html(cur, built="", built_iso="", header_counts="", n_dev=None, tabs=None, home="index.html", fresh=None):
     """The shared header: skip link, wordmark with the Beta badge, the build time (and counts where the page has
-    them) and the page tabs. cur: the current page's view key (None on Coverage and Corrections)."""
+    them) and the page tabs. cur: the current page's view key (None on Coverage and Corrections). tabs, home, fresh:
+    the report pages' own links and time."""
     tabs = "\n".join(
         f'  <a class="tab{" on" if tab == cur else ""}" href="{fn}" data-tab="{tab}"'
         + (' aria-current="page"' if tab == cur else "") + f'>{lbl}'
         + (f' <span class="tabcount">({n_dev})</span>' if tab == "feed" and n_dev is not None else "")
         + '</a>'
-        for tab, fn, lbl in SITE_PAGES)
-    fresh = (f'<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso or "")}" '
+        for tab, fn, lbl in (tabs or site_tabs()))
+    fresh = fresh if fresh is not None else (f'<div class="sub fresh" id="fresh" data-built="{html.escape(built_iso or "")}" '
              f'data-shown="{html.escape(built or "")}"><b>Updated {html.escape(built or "")}</b> <span id="fresh-ago">'
              f'</span>{" · " + header_counts if header_counts else ""}</div>') if built else ""
     return f"""<a class="skip" href="#main">Skip to content</a>
 <header class="mh">
 <div class="mh-top">
-<p class="mh-word"><a href="index.html">AI in Health<span class="vh"> </span><span class="mh-dot">\u00b7</span><span class="vh"> </span>Evidence Monitor</a>{BETA_BADGE}</p>
+<p class="mh-word"><a href="{home}">AI in Health<span class="vh"> </span><span class="mh-dot">\u00b7</span><span class="vh"> </span>Evidence Monitor</a>{BETA_BADGE}</p>
 {fresh}
 </div>
 <div class="mh-rule"></div>
@@ -9326,6 +9340,15 @@ def masthead_html(cur, built="", built_iso="", header_counts="", n_dev=None):
 {tabs}
 </nav>
 </header>"""
+
+
+def write_reports():
+    """The Reports tab, only when it is switched on; off, nothing is imported, read or written. Returns the files."""
+    if not REPORTS_ENABLED:
+        return []
+    import reports
+    data = reports.load(REPORTS_DATA)
+    return reports.write(sys.modules[__name__], data, DOCS, reports.latest_published(data) if data["months"] else "")
 
 
 def read_rendered_pages(docs=None):
@@ -9720,7 +9743,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                    "if(h&&M[h])location.replace(M[h]);})();")
     _base = "https://asarmah123.github.io/ai-health-evidence-monitor/"
     _title = "AI in Health \u2014 Clinical, Regulatory &amp; Market Access Evidence Monitor"
-    footnav = '<span class="fdot">&#160;\u00b7&#160;</span>'.join(f'<a href="{fn}">{lbl}</a>' for _t, fn, lbl in SITE_PAGES)
+    footnav = '<span class="fdot">&#160;\u00b7&#160;</span>'.join(f'<a href="{fn}">{lbl}</a>' for _t, fn, lbl in site_tabs())
     data_js = (f"const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};"
                f"const BADGE={json.dumps(BADGE_LABEL)};const SECONDARY={json.dumps(SECONDARY_TAG)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
                f"const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};"
@@ -10616,7 +10639,18 @@ def load_feeds_config(token):
 # --------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.parse_args()
+    ap.add_argument("--reports-preview", action="store_true", help="render the monthly reports to a local folder and stop")
+    ap.add_argument("--reports-data", help="folder of report data files (with --reports-preview)")
+    ap.add_argument("--reports-out", help="output folder, outside this repository (with --reports-preview)")
+    args = ap.parse_args()
+    if args.reports_preview:
+        if not (args.reports_data and args.reports_out):
+            ap.error("--reports-preview needs --reports-data and --reports-out")
+        import reports
+        files = reports.preview(sys.modules[__name__], args.reports_data, args.reports_out,
+                                datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M"))
+        print(f"reports preview: {len(files)} files")
+        return
 
     token = os.environ.get("PRIVATE_DATA_TOKEN")  # private-repo access (source config + history)
 
@@ -10778,6 +10812,7 @@ def main():
            built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_rss(items)
     write_fonts()
+    write_reports()
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_export(items, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in

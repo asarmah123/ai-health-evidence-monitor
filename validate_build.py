@@ -90,6 +90,32 @@ def is_published(rel, pats):
     return False
 
 
+def reports_switch_issues(enabled, docs, rendered=""):
+    """[problem] for the monthly reports switch: off, there is no docs/reports/ folder and no page links to one; on, the
+    report pages exist, the counts they state equal the rows behind them, and every page has the tab."""
+    from pathlib import Path
+    d = Path(docs) / "reports" if docs else None
+    link = re.search(r'href="(?:\.\./)*reports/|data-tab="reports"', rendered or "")
+    if not enabled:
+        return (["docs/reports/ exists while the reports are off"] if d and d.exists() else []) + (
+            ["a page links to the reports while they are off"] if link else [])
+    import json as _json, reports
+    out = [] if link or not rendered else ["no page links to the reports"]
+    pages = sorted(d.glob("[0-9]*/index.html")) if d and d.exists() else []
+    if not pages:
+        return out + ["no report pages"]
+    for p in pages:
+        files = sorted(p.parent.glob("*-v*.json"), key=lambda f: reports.version_key(f.stem.split("-v")[1]))
+        if not files:
+            out.append(f"{p.parent.name}: no data file")
+            continue
+        r = _json.loads(files[-1].read_text(encoding="utf-8"))
+        out += reports.issues(r)
+        if reports.figures(r) not in p.read_text(encoding="utf-8"):
+            out.append(f"{p.parent.name}: the page's figures differ from its data file")
+    return out
+
+
 def jurisdiction_count_issues(pages):
     """[problem] when the published jurisdiction counts ("N jurisdictions or groups") differ between or within pages,
     use another noun, or are missing from the Coverage, Methods or Analysis page. `pages`: {file name: html}."""
@@ -1141,6 +1167,9 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Render", "R06_status_line", "Build details ≠ the build's source counts",
                           f"rendered={m} vs failed={want['failed']} fallback={want['fallback']} "
                           f"sources={want['sources']}")
+        # RP01 — the monthly reports follow their switch
+        for _p in reports_switch_issues(getattr(B, "REPORTS_ENABLED", False), meta.get("docs_dir"), h):
+            R.err("Render", "RP01_reports_switch", "Monthly reports do not match their switch", _p)
         # P01 — five separate pages (2026-12-16): each carries only its own view (a text-only reader sees no
         # other page's content), the shared navigation with itself marked current, and one cite-as line (footer);
         # only the Evidence page embeds the items
@@ -1165,8 +1194,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 if _n_h1 != 1:
                     R.err("Render", "P01_h1", f"{fn} must have exactly one h1 (its own title)", f"found {_n_h1}")
                 nav = re.search(r'<nav class="tabs"[^>]*>(.*?)</nav>', pg, re.S)
-                order = re.findall(r'href="([\w.]+)" data-tab=', nav.group(1)) if nav else []
-                if order != [f for _t, f, _l in B.SITE_PAGES]:
+                order = re.findall(r'href="([\w./]+)" data-tab=', nav.group(1)) if nav else []
+                if order != [f for _t, f, _l in getattr(B, "site_tabs", lambda: B.SITE_PAGES)()]:
                     R.err("Render", "P01_tab_order", f"{fn}: tabs out of order", f"{order}")
                 if re.search(r'<p class="sec-l">\s*\d', pg) or re.search(r'<h2[^>]*>\s*\d+[.)]\s', pg):
                     R.err("Render", "P01_section_numbers", f"{fn}: numbered section heading", fn)
