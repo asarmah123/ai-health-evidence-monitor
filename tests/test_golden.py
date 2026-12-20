@@ -6199,11 +6199,15 @@ def test_every_materiality_has_one_of_seven_badges_with_accessible_colours():
     assert build.badge_of({"materiality": ""}) == "other"             # every item shows a badge
     # 2026-12-16: one neutral outline for every badge (the label carries the meaning; no colour fills)
     import re as _re
-    assert ".bdg{" in build.CSS and "color:var(--ink-2);background:transparent" in build.CSS
-    assert not _re.search(r"\.bdg-[a-z]+\{", build.CSS)
+    # light outline, muted text, from the shared tokens so dark mode follows; one rule, no per-page override
+    rule = build.CSS.split(".bdg{", 1)[1].split("}", 1)[0]
+    assert "color:var(--faint);background:transparent" in rule and "border:1px solid var(--line);" in rule
+    assert "font:400 " in rule
+    src = (_ROOT / "build.py").read_text(encoding="utf-8")
+    assert len(_re.findall(r"\.bdg[\w-]*\s*[,{]", src)) == 1
     for mode in ("light", "dark"):
         th = build.THEME[mode]
-        assert _contrast(th["ink-2"], th["bg"]) >= 4.5 and _contrast(th["ink-2"], th["bg-soft"]) >= 4.5, mode
+        assert _contrast(th["faint"], th["bg"]) >= 4.5 and _contrast(th["faint"], th["bg-soft"]) >= 4.5, mode
 
 
 def test_what_this_is_lines_are_fixed_short_and_stored_once():

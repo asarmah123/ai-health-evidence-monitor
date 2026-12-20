@@ -7466,8 +7466,8 @@ abbr[title]{text-decoration:underline dotted;text-underline-offset:2px;cursor:he
 .art-why b{color:var(--ink-2);font-weight:600}
 .art-flag{font:600 12px/1.4 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--accent-ink)}
 .art.read{opacity:.55}
-.bdg{display:inline-block;font:600 12px/1.5 var(--sans);letter-spacing:.02em;color:var(--ink-2);background:transparent;
- border:1px solid var(--line-2);padding:0 8px;border-radius:2px;white-space:nowrap}
+.bdg{display:inline-block;font:400 11px/1.6 var(--sans);letter-spacing:.02em;color:var(--faint);background:transparent;
+ border:1px solid var(--line);padding:0 6px;border-radius:2px;white-space:nowrap}
 .quietday{font:600 19px/1.4 var(--serif);color:var(--mute)}
 /* side column */
 .side{font-size:14.5px;color:var(--ink-2);border-top:2px solid var(--ink);padding-top:8px}
@@ -7703,7 +7703,6 @@ h2.sec-l{margin-bottom:var(--sp-lc)}
 .tpc-grp{margin:0 0 12px}
 .footnav{margin:0 0 6px}
 /* compact Briefing */
-.fc .bdg,.lr .bdg{font-size:11px;padding:0 6px;line-height:1.6}
 .bpg .slots{align-items:stretch;margin:0}
 .bpg .slot{display:flex}
 .fc{display:flex;flex-direction:column;width:100%;border-top:2px solid var(--ink);padding:var(--sp-card) 0 0}
