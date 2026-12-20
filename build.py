@@ -1793,8 +1793,7 @@ def classify_for_eval(raw):
         "decision_type": decision,
         "payer_type": payer,
         "materiality": ("news_commentary" if i.get("body_news_only") else
-                        materiality_from(i["layer"], i["stype"], etype, dsig,
-                                         (i.get("title", "") or "") + " " + (i.get("summary", "") or ""))),
+                        materiality_from(i["layer"], i["stype"], etype, dsig, _materiality_text(i))),
         # 2.77: study design (code; publication type when the row carries one) and HEOR & HTA subtype
         "design": study_design(dict(i, etype=etype))[0] or "",
         "heor_subtype": heor_subtype(dict(i, etype=etype)),
@@ -3904,8 +3903,7 @@ def materiality(i):
         return "news_commentary"              # 2.75: an HTA body's news, reached by its name only: never a decision
     et = i.get("etype") or classify_evidence(i)[0]
     dt = decision_signal(i)        # 2.76: the text's decision signal; materiality_from applies the channel rule
-    return materiality_from(i.get("layer", ""), i.get("stype") or source_type(i), et, dt,
-                            (i.get("title", "") or "") + " " + (i.get("summary", "") or ""))
+    return materiality_from(i.get("layer", ""), i.get("stype") or source_type(i), et, dt, _materiality_text(i))
 
 
 def decision_signal(i):
@@ -4016,6 +4014,10 @@ def _classify_core(i):
         if i.get("decision_status") == "proposal":
             return "Consultation / policy", "Policy signal"
         return payment_kind((str(i.get("doc_label") or "") + " " + ti).lower()), "Policy signal"   # 2.76
+    if is_fda_decision(i):
+        # FDA's own 510(k), De Novo or PMA record is a decision by what it is: a word in the device's name ("planning",
+        # "draft") never makes it a proposal
+        return "Regulatory authorisation", "Policy signal"
     if _LITIGATION_RE.search(ti):
         # cross-cutting signal — a court case about coverage/regulation is NOT itself a coverage or
         # regulatory decision (audit E7). Typed distinctly and excluded from the access ranking boost.
@@ -10236,13 +10238,35 @@ def _dup_specific(title):
     return _dup_tokens(title) - _GENERIC_TITLE_WORDS
 
 
+# an FDA device record names its decision in the link: 510(k) K…, De Novo DEN…, PMA P… (with its supplement)
+_FDA_NUMBER_RE = re.compile(r"accessdata\.fda\.gov/[^?#]*\?(?:[^#]*&)?(?:id|num)=([A-Z]{1,3}\d{5,}(?:S\d+)?)\b", re.I)
+
+
+def fda_number(i):
+    """The FDA decision number of an FDA device record (from its link), else ''."""
+    m = _FDA_NUMBER_RE.search(i.get("url", "") or "")
+    return m.group(1).upper() if m else ""
+
+
+def is_fda_decision(i):
+    """True for a 510(k), De Novo or PMA record read at the FDA's own channel (its link carries the FDA number)."""
+    return bool(fda_number(i)) and (i.get("stype") or source_type(i)) == "Regulator"
+
+
+def _materiality_text(i):
+    """The text the non-decision wording rules read; empty for an FDA device decision, whose text is a device name."""
+    return "" if is_fda_decision(i) else (i.get("title", "") or "") + " " + (i.get("summary", "") or "")
+
+
 def document_ids(i):
     """The document identifiers of the item's own record: from its link (a trial registration, PubMed record, DOI,
-    Federal Register document or arXiv paper) and, for a PubMed record, the DOI PubMed lists; else document_ref. A
+    FDA decision number, Federal Register document or arXiv paper) and, for a PubMed record, the DOI PubMed lists; else document_ref. A
     study that only cites a registration in its abstract is not that registration."""
     url = i.get("url", "") or ""
     ref = document_ref({"url": url, "resolved_url": i.get("resolved_url") or "", "doc_id": i.get("doc_id")})
     out = {ref} if ref else set()
+    if fda_number(i):
+        out.add("FDA:" + fda_number(i))
     if i.get("_doi"):
         out.add("DOI:" + i["_doi"])
     if not out and document_ref(i):
@@ -10251,14 +10275,19 @@ def document_ids(i):
 
 
 def different_documents(a, b):
-    """True when both items carry a document identifier (DOI, PMID, NCT, Federal Register number, arXiv id) and none is
-    the same: two documents, never one story twice."""
+    """True when both items carry a document identifier (DOI, PMID, NCT, FDA decision number, Federal Register number,
+    arXiv id) and none is the same: two documents, never one story twice."""
     ia, ib = document_ids(a), document_ids(b)
     return bool(ia and ib and not ia & ib)
 
 
 def duplicate_similarity(a, b):
     """0 when items a and b are not the same story; else how much of the shorter title's specific words they share."""
+    # an FDA device record is matched by its FDA number only, never by title: every number is its own decision, and the
+    # titles share their wording ("FDA 510(k) cleared: ...")
+    na, nb = fda_number(a), fda_number(b)
+    if na or nb:
+        return 1.0 if na == nb else 0.0
     # G4: two official payer items are distinct decisions by construction (two parts of one document, or two documents
     # on the same service) - never one story twice
     if (a.get("native_payer") and b.get("native_payer")) or different_documents(a, b):

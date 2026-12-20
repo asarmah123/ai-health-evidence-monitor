@@ -9872,6 +9872,59 @@ def test_near_duplicate_merge_ignores_generic_words_and_still_merges_one_story()
         assert not build.duplicate_similarity(_nd(1, x, "https://example.org/1"), _nd(2, y, "https://example.org/2")), x
 
 
+def test_fda_device_records_are_matched_by_fda_number_only():
+    base = "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/"
+
+    def rec(n, name, num, page="cfpmn/pmn.cfm?ID="):
+        return dict(_nd(n, f"FDA 510(k) cleared: {name}", base + page + num), layer="regulation",
+                    source="FDA \u2014 AI device authorisations")
+    # different numbers are different decisions, however alike the titles (pairs the title test used to merge)
+    recs = [rec(1, "ECG Analysis Software (AiTiALVSD)", "K254302"), rec(2, "Tempus ECG-MR", "K254297"),
+            rec(3, "SCENARIA View Phase 6.0", "K261229"), rec(4, "FCT iStream Phase 2", "K253836"),
+            rec(5, "Corvus Nimbus Triage", "K260001"), rec(6, "Corvus Nimbus Triage", "K260002")]
+    assert len(build.collapse_near_duplicates(recs)) == len(recs)
+    out = [dict(i, date="2026-09-18") for i in recs]
+    build.assign_event_clusters(out)
+    assert len({i["cluster_id"] for i in out}) == len(recs) and all(i["is_primary"] for i in out)
+    # one number is one decision, whatever the title or the FDA page
+    same = [rec(1, "Corvus Nimbus Triage", "DEN250001"), rec(2, "Another name", "den250001", "cfpmn/denovo.cfm?id=")]
+    assert len(build.collapse_near_duplicates(same)) == 1
+    # PMA supplements are separate decisions
+    pma = [rec(n, "Corvus Nimbus Implant", f"P250001{s}", "cfpma/pma.cfm?num=") for n, s in enumerate(("", "S001", "S002"))]
+    assert len(build.collapse_near_duplicates(pma)) == 3
+    # a news story never removes the FDA record, and news stories still merge with each other
+    news = [_nd(n, "FDA 510(k) cleared: Corvus Nimbus Triage, the company announced today", f"https://example.org/{n}")
+            for n in (8, 9)]
+    kept = {i["id"] for i in build.collapse_near_duplicates([recs[4]] + news)}
+    assert "n5" in kept and len(kept) == 2
+
+
+def test_fda_device_record_is_always_a_decision():
+    # the device's name never makes FDA's own 510(k), De Novo or PMA record a proposal, a notice or a report
+    base = "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/"
+    recs = [("FDA 510(k) cleared: Spine Planning (3.0); Spine & Trauma Navigation; Alignment System Spine",
+             "cfpmn/pmn.cfm?ID=K262257"),
+            ("FDA 510(k) cleared: Draft Plan Consult AI", "cfpmn/pmn.cfm?ID=K260001"),
+            ("FDA 510(k) cleared: Symptom checker strategy report", "cfpmn/pmn.cfm?ID=K260002"),
+            ("FDA De Novo granted: Perspective Planning Software", "cfpmn/denovo.cfm?id=DEN250001"),
+            ("FDA PMA approved: Seek Planning AI", "cfpma/pma.cfm?num=P250001S001")]
+    for title, page in recs:
+        it = {"title": title, "url": base + page, "source": "FDA \u2014 AI device authorisations", "summary": "",
+              "layer": "regulation", "declared_layer": "regulation"}
+        assert build.classify_evidence(it)[0] == "Regulatory authorisation", title
+        assert build.materiality(it) == "formal_regulatory_decision", title
+        assert build.access_facets(it)[0] == "Authorisation", title
+        g = build.classify_for_eval(it)
+        assert (g["evidence_type"], g["materiality"]) == ("Regulatory authorisation", "formal_regulatory_decision"), title
+    # the same words elsewhere keep their rule: a plan to seek clearance is not a decision, and a news report of a
+    # clearance is not the FDA's record even when it links to it
+    plan = {"title": "Corvus plans to seek FDA clearance for spine planning software", "url": "https://www.gov.uk/x",
+            "source": "MHRA \u2014 GOV.UK (primary)", "summary": "", "layer": "regulation"}
+    assert build.classify_evidence(plan)[0] == "Consultation / policy"
+    news = {"title": recs[0][0], "url": base + recs[0][1], "source": "Example Daily", "summary": "", "layer": "regulation"}
+    assert build.materiality(news) != "formal_regulatory_decision"
+
+
 def test_different_document_identifiers_never_merge():
     t = "Corvus triage algorithm for diabetic retinopathy screening in Norway"
     urls = ["https://pubmed.ncbi.nlm.nih.gov/43100011/", "https://pubmed.ncbi.nlm.nih.gov/43100012/",

@@ -58,7 +58,8 @@ in an interview); a journal-published paper is a `Journal study`, never a `Prepr
 means a granted authorisation; an authorisation that is proposed, sought, planned, drafted, consulted on or applied for
 is `Consultation / policy` (2.72), and a news report of it stays news commentary. At a regulator's own channel, formal-decision
 materiality is for granted authorisations and decisions: a call for applications or a service, tool or portal notice
-decides nothing (2.73).
+decides nothing (2.73). FDA's own 510(k), De Novo or PMA record is always an authorisation, whatever words the device's name
+holds (2026-12-20).
 
 *2.76 rules.*
 
@@ -298,8 +299,8 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   dated, then the fullest title). An item merges only when its title shares at least 3 specific words with the lead's
   and they are 70% or more of the shorter title's specific words, or 40% or more of both titles' together. Generic words
   (real, world, AI, health, study, model, clinical, care…) do not count, an item never merges through another member,
-  and two items with different document identifiers (DOI, PMID, NCT, Federal Register number, arXiv id) never merge
-  (2026-12-19).
+  and two items with different document identifiers (DOI, PMID, NCT, FDA decision number, Federal Register number, arXiv id) never merge
+  (2026-12-19). An FDA device record is matched by its FDA number only, never by title (2026-12-20).
 - **Events.** An item joins a development only when it matches the development's lead, and never one with a different
   document identifier (2026-12-19). Items reporting the same development (the same body named, overlapping key terms, dates within ±3
   days) are grouped as one event led by the body's own item when there is one; counts show events, with items in

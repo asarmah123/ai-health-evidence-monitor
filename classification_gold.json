@@ -1390,6 +1390,22 @@
    "summary_terms": [
     "digital health"
    ]
+  },
+  {
+   "title": "FDA 510(k) cleared: Spine Planning (3.0); Spine & Trauma Navigation; Alignment System Spine",
+   "source": "FDA — AI device authorisations",
+   "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262257",
+   "declared_layer": "regulation",
+   "gnews": false,
+   "case": "2.81",
+   "expect_stage": "regulation",
+   "expect_source_type": "Regulator",
+   "expect_region": "North America",
+   "expect_evidence_type": "Regulatory authorisation",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "Authorisation",
+   "expect_payer_type": "",
+   "expect_materiality": "formal_regulatory_decision"
   }
  ]
 }

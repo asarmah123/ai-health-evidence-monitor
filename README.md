@@ -94,7 +94,7 @@ Many bodies outside the US and UK, and US commercial payers, are followed throug
 
 ## Methodology
 
-- **Deduplication** by exact URL, then near-duplicate collapsing — the same event reported by several outlets is reduced to one when its title shares most of its specific words with the lead report; generic words do not count, and items with different document identifiers (DOI, PMID, NCT, Federal Register number) are never merged.
+- **Deduplication** by exact URL, then near-duplicate collapsing — the same event reported by several outlets is reduced to one when its title shares most of its specific words with the lead report; generic words do not count, and items with different document identifiers (DOI, PMID, NCT, FDA decision number, Federal Register number) are never merged; FDA device records are matched by FDA number only.
 - **Classification** into stage, jurisdiction and body is rule-based and auditable.
 - **Attribution** — each item shows its real publisher, and every row links to its primary source.
 - **Ranking** follows explicit, additive rules (device authorisations, economic-endpoint trials, major-regulator actions, recency); it reflects priority, not confidence, and every item exposes its own "why ranked" breakdown.
