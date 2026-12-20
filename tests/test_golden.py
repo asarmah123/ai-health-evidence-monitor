@@ -6808,7 +6808,7 @@ def test_counting_units_agree_on_every_page_for_every_domain():
     lib = build.topic_library_html(items)
     for t in build.TOPICS:
         e_, n_ = ev[t["slug"]], n[t["slug"]]
-        exp = build.units_html(e_, n_, "ni") if n_ else build.NONE_IDENTIFIED    # 2026-12-17: a zero reads as none identified
+        exp = build.units_html(e_, n_, "ni") if n_ else build.NONE_SHORT    # 2026-12-17: a zero reads as none identified
         assert f'<span class="tpc-n">{exp}</span>' in lib.split(f'data-topic="{t["slug"]}"', 1)[1][:400], t["slug"]
     import validate_build
     _ok = lambda h: [i.code for i in validate_build.run_validation(
@@ -9016,7 +9016,7 @@ def test_zero_counts_read_none_identified_in_monitored_records():
     lib = build.topic_library_html(items)
     n = build._topic_counts(items)
     t0 = next(t for t in build.TOPICS if not n[t["slug"]])
-    assert (f'{_h_esc(t0["label"])}: <span class="tpc-n">none identified in monitored records</span>'
+    assert (f'{_h_esc(t0["label"])}: <span class="tpc-n">none identified</span>'
             in lib.split(f'data-topic="{t0["slug"]}"', 1)[1][:300])
     an = pages["analysis.html"]
     split = _html_unescape(an.split('<p class="a6-split">', 1)[1].split("</p>", 1)[0])
@@ -10529,6 +10529,20 @@ def test_secondary_report_is_told_from_a_publishers_own_document():
                      (mk("Other", "new_evidence", gn), True), (mk("Industry press", "new_evidence", own), True),
                      (mk("Other", "news_commentary", own), True), (mk("Other", "other", gn), True)):
         assert build.is_secondary(it) is want, (it["stype"], it["materiality"], it["url"])
+
+
+def test_badge_stays_on_one_line_and_the_streams_use_the_short_zero():
+    css = build.CSS
+    rule = css.split(".bdg{", 1)[1].split("}", 1)[0]
+    assert "white-space:nowrap" in rule and ".c-l .bdg" not in css
+    assert "flex-wrap:wrap" in css.split(".art-k{", 1)[1].split("}", 1)[0]              # the row wraps between badges
+    assert ".crow{display:grid;grid-template-columns:232px minmax(0,1fr)" in css        # wide enough for the longest
+    assert "ellipsis" not in css.split(".tpc-l{", 1)[1].split("}", 1)[0]                 # a long stream name wraps
+    items, o, pages, _j = _render_site()
+    lib = build.topic_library_html(items)
+    assert ': <span class="tpc-n">none identified</span>' in lib and build.NONE_IDENTIFIED not in lib
+    assert build.NONE_IDENTIFIED in pages["index.html"]                                 # the key figures keep the full wording
+    assert build.ZERO_FOOTNOTE in pages["analysis.html"]
 
 
 

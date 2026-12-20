@@ -6433,6 +6433,7 @@ def _domain_bar_rows(dims, vals, it, peak, extra):
 
 # 2026-12-17 (2026-12-17): a zero count reads as none identified in the records the monitor reads, never as absence
 NONE_IDENTIFIED = "none identified in monitored records"
+NONE_SHORT = "none identified"          # the topic streams list: one line per stream, nothing cut off
 DESIGN_SHADES = ("var(--ds-0)", "var(--ds-1)", "var(--ds-2)", "var(--ds-3)", "var(--ds-4)")
 
 
@@ -7516,7 +7517,7 @@ h3 a{color:var(--ink);text-decoration:none}h3 a:hover{text-decoration:underline}
 .tpc-strip .tpc{border:1px solid var(--line-2);border-radius:999px;padding:2px 10px}
 .tpc-star{font:inherit;font-size:15px;line-height:1;color:var(--mute);background:none;border:none;cursor:pointer;padding:0 2px;flex:none}
 .tpc-star.on{color:var(--accent-ink)}
-.tpc-l{font-size:14.5px;color:var(--ink-2);cursor:pointer;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tpc-l{font-size:14.5px;color:var(--ink-2);cursor:pointer;flex:1 1 auto;min-width:0}
 .tpc-l:hover{color:var(--accent-ink)}
 .tpc-n{font-size:13px;color:var(--mute)}
 .tpc-zero{opacity:.7}
@@ -7612,11 +7613,10 @@ h2.sec-l{margin-bottom:var(--sp-lc)}
 .steps5 b{color:var(--ink);display:block}
 .m-h{font:600 17px/1.35 var(--serif);margin:var(--sp-gut) 0 var(--sp-head)}
 .grid>div>.m-h:first-child,.grid>div>h3:first-child{margin-top:0}
-.crow{display:grid;grid-template-columns:176px minmax(0,1fr);gap:var(--sp-gut);align-items:start}
+.crow{display:grid;grid-template-columns:232px minmax(0,1fr);gap:var(--sp-gut);align-items:start}
 .c-l{font-size:13.5px;color:var(--mute);line-height:1.5}
 .c-d{font-weight:600;color:var(--ink-2)}
 .c-l .art-k{margin:var(--sp-line) 0 0}
-.c-l .bdg{white-space:normal}
 .tpc-lib{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tpc-col{min-width:0}
 .tpc-grp{margin:0 0 12px}
@@ -8145,7 +8145,7 @@ def _topic_row(t, count, events=None):
     return (f'<div class="tpc{zero}">'
             f'<button class="tpc-star" data-follow="{slug}" aria-label="Save {html.escape(t["label"])} in this browser">☆</button>'
             f'<span class="tpc-l" role="button" tabindex="0" data-topic="{slug}">{html.escape(t["label"])}'
-            + (f': <span class="tpc-n">{NONE_IDENTIFIED}</span>' if count == 0
+            + (f': <span class="tpc-n">{NONE_SHORT}</span>' if count == 0
                else f' <span class="tpc-n">{units_html(events, count, "ni")}</span>')
             + f'</span>{VH_SEP}'
             f'<a class="tpc-rss" href="feed-{slug}.xml" title="RSS feed" aria-label="RSS feed: {html.escape(t["label"])}" '

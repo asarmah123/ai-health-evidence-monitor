@@ -6,6 +6,7 @@
   item "<item type> · Secondary report". This replaces the separate "secondary report" tag.
 - Briefing key figures: a zero reads "none identified in monitored records".
 - An unresolved Google News link is marked "(via Google News)" on every page.
+- An item's badge stays on one line; in the topic streams list a stream with no item reads "none identified".
 
 ## 2026-12-20 (caveats and wording; no taxonomy change)
 
