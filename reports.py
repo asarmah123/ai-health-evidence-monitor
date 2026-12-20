@@ -364,7 +364,7 @@ def how_body(data):
         p("FDA\u2019s list of AI-enabled devices is a separate line, counted by FDA number and never added to formal decisions. "
           "Where a decision is in both, the line says so. The devices are in the CSV and JSON files."),
         p("The figure for consultations or guidance covers every regulatory development of the month, as labelled by rule. It "
-          "includes press reports, and some labels are wrong, for example news about a company that shares a health body\u2019s name."),
+          "includes press reports, and some labels are wrong, for example a company\u2019s application for clearance read as guidance."),
         p("The main regulatory items are listed only where the official page could be opened, out of the same total."),
         p("Sources contributed: sources with at least one item, out of those the monitor was reading that month."),
         '<h2 class="sec">Method</h2>',

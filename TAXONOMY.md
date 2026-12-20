@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.81**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.82**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -196,6 +196,14 @@ holds (2026-12-20).
    evidence or HEOR & HTA whose abstract or description the build does not hold is **not judged** and stays:
    `relevance_basis` is `title only — not gated`.
 4. **AI terms.** Added: classifier(s), semi-supervised, automated sleep staging or scoring.
+
+*2.82 rule.*
+
+1. **NICE.** The HTA body is matched only as the uppercase whole word "NICE" (including "NICE's") or as "National Institute
+   for Health and Care Excellence". The ordinary word ("nice", "Nice") never names it, nor does the software company:
+   NiCE, NICE Ltd, NICE CXone, or a text about contact centres, customer experience or the company's stock. This holds in
+   every rule that reads the name (relevance, domain, jurisdiction, body, payer type, topic, ranking). A news-search item
+   is NICE's only when its own title or summary names the body, not because a search for NICE found it.
 
 ---
 

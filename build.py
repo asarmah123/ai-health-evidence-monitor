@@ -328,11 +328,15 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       full abstract (or the registry record) and the indexed keywords, not the short display summary; a journal,
 #       preprint or registry item whose abstract or description the build does not hold is not judged and stays
 #       (export column relevance_basis). New AI terms: classifier, semi-supervised, automated sleep staging.
-TAXONOMY_VERSION = "2.81"
+# 2.82: (2026-12-20) the HTA body NICE is matched only as the uppercase whole word "NICE" or its full name, never the
+#       ordinary word "nice", and never the software company (NiCE, NICE Ltd, NICE CXone; contact-centre,
+#       customer-experience and stock-market contexts), in every rule that reads the name. A news-search item is NICE's
+#       only when its own text names the body, not because a NICE query found it.
+TAXONOMY_VERSION = "2.82"
 # The counting rules: (first build date, version) of every change that moves published counts. Each history row records
 # the version it was counted under, so a trend compares builds counted the same way. Add a line with any such change
 # (it need not be a taxonomy change: 2.80 includes the near-duplicate merge fix of the same day).
-COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"))
+COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"))
 COUNTING_RULES_VERSION = COUNTING_RULES[-1][1]
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
@@ -787,6 +791,51 @@ def ai_or_digital(title, summary="", keywords=()):
     return _BARE_ALGORITHM_RE.search(head) is not None
 
 
+# 2.82: NICE, the HTA body, is the uppercase whole word (incl. "NICE's") or its full name; "nice" and "Nice" are an ordinary
+# word, and the software company (NiCE, NICE Ltd, NICE CXone; contact-centre, customer-experience and stock-market
+# contexts) is never the body. Every rule that reads the name reads it through body_lower / is_nice_source.
+_NICE_FULL_RE = re.compile(r"\bnational institute for health and care excellence\b", re.I)
+_NICE_WORD_RE = re.compile(r"(?<![A-Za-z0-9])nice(?![A-Za-z0-9])", re.I)
+_NICE_COMPANY_RE = re.compile(
+    r"\bNiCE\b|\bNICE (?:Ltd|LTD|Limited|Systems|Actimize|inContact|Cognigy)\b|(?i:\bcxone\b|\bcontact[ -]cent(?:er|re)s?\b"
+    r"|\bcall[ -]cent(?:er|re)s?\b|\bcustomer[ -]experiences?\b|\b(?:nasdaq|tase) ?: ?nice\b)"
+    r"|\bNICE(?:'s|\u2019s)? (?i:stock|share price|earnings|revenues?|shares (?:rise|rose|fall|fell|jump|drop|slid|slip|surge|climb)\w*)\b")
+
+
+def body_lower(text):
+    """The text in lower case, with "nice" kept only where it names the HTA body (2.82); its full name adds "nice"."""
+    text = text or ""
+    company = bool(_NICE_COMPANY_RE.search(text))
+    text = _NICE_WORD_RE.sub(lambda m: "nice" if m.group() == "NICE" and not company else " ", text)
+    return _NICE_FULL_RE.sub(lambda m: m.group() + " nice", text).lower()
+
+
+def names_nice(text):
+    """True when the text names the HTA body NICE (2.82)."""
+    return _NICE_WORD_RE.search(body_lower(text)) is not None
+
+
+def is_nice_source(i):
+    """True when the item is NICE's by its source: the body's own channel, or a news-search item from a NICE query whose own
+    text names the body (a query name is not content, 2.82)."""
+    if "NICE" not in (i.get("source", "") or ""):
+        return False
+    if not (i.get("gnews") or "news.google.com" in i.get("url", "")):
+        return True
+    return i.get("publisher") == "NICE" or names_nice((i.get("title", "") or "") + " " + (i.get("summary", "") or ""))
+
+
+def source_is_body(i, body):
+    """True when the item's source names the body (NICE: is_nice_source)."""
+    return is_nice_source(i) if body == "NICE" else body in (i.get("source", "") or "")
+
+
+def _source_lower(i):
+    """The source name in lower case, without "nice" where the item is not NICE's (2.82)."""
+    src = (i.get("source", "") or "").lower()
+    return src if is_nice_source(i) else _NICE_WORD_RE.sub(" ", src)
+
+
 # Healthcare-relevance gate for Google-News items. Their queries match ambiguous tokens
 # (country names, body acronyms like "NoMA"/"DiGA") and pull non-health AI noise — cybersecurity,
 # sport, politics, marketing. Native feeds/journals/APIs are inherently health, so this is applied
@@ -809,7 +858,7 @@ _SOFTWARE_DIAG_RE = re.compile(r"\bdiagnos\w*\s+(?:the\s+)?(?:failures?|bugs?|er
 
 
 def _health_relevant(title, summary=""):
-    text = (title + " " + (summary or "")).lower().replace("-", " ")
+    text = body_lower(title + " " + (summary or "")).replace("-", " ")
     text = _SOFTWARE_DIAG_RE.sub(" ", text)
     return _HEALTH_RE.search(text) is not None or has_clinical_term(text)
 
@@ -1115,7 +1164,7 @@ def refine_access_layer(items):
     for i in items:
         if i.get("layer") != "access":
             continue
-        text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
+        text = body_lower(i.get("title", "") + " " + i.get("summary", "")).replace("-", " ")
         if _clearance_not_access(text):
             i["layer"] = "regulation"        # an authorisation event, not a coverage decision (A-10)
             continue
@@ -1133,7 +1182,7 @@ def refine_access_layer(items):
             # content). Otherwise straight to industry: the old regulation default was undone one refiner later
             # by refine_regulation_layer (access → regulation → industry, 126 double hops in the log).
             native = not (i.get("gnews") or "news.google.com" in i.get("url", ""))
-            src = (i.get("source", "") or "").lower().replace("-", " ")
+            src = _source_lower(i).replace("-", " ")
             # 2.75: an HTA or dual-role body's NAME is not a regulatory signal here (title, summary or feed name);
             # an item whose only signal is that name is the body's news: HEOR & HTA, or Market access when its title
             # names payment, reimbursement or coverage; news / commentary, no decision type (body_news_only)
@@ -1335,7 +1384,7 @@ def refine_regulation_layer(items):
         # feed declared 'regulation' is a journal article, and must never be demoted to 'industry').
         if not (i.get("gnews") or "news.google.com" in i.get("url", "")):
             continue
-        text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
+        text = body_lower(i.get("title", "") + " " + i.get("summary", "")).replace("-", " ")
         if not _REG_SIGNAL_RE.search(text):
             i["layer"] = "industry"   # launch / opinion / consumer story via a regulator-named query
     return items
@@ -1634,7 +1683,7 @@ def refine_industry_to_access(items):
     for i in items:
         if i.get("layer") != "industry":
             continue
-        text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
+        text = body_lower(i.get("title", "") + " " + i.get("summary", "")).replace("-", " ")
         if _ACCESS_OVERRIDE_RE.search(text) and not _clearance_not_access(text):
             i["layer"] = "access"            # never promote a clearance story into access (A-10)
     return items
@@ -1750,7 +1799,7 @@ def boundary_reasons(i):
         reasons.append("ambiguous geography (2+ country tokens in title)")
     # competing stage signals in one title: a regulatory signal AND a commercial/industry signal, or a
     # regulatory signal AND an access/coverage signal — the item could plausibly sit in two stages.
-    ti = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
+    ti = body_lower(i.get("title", "") + " " + i.get("summary", "")).replace("-", " ")
     fams = []
     if _REG_SIGNAL_RE.search(ti): fams.append("regulatory")
     if _ACCESS_OVERRIDE_RE.search(ti): fams.append("access")
@@ -3937,15 +3986,15 @@ def access_facets(i):
         return "", ""
     if layer != "access":
         return "", ""
-    text = (i.get("title", "") + " " + i.get("summary", "")).lower().replace("-", " ")
+    text = body_lower(i.get("title", "") + " " + i.get("summary", "")).replace("-", " ")
     if i.get("body_news_only"):
-        return "", _payer_type(i.get("source", "").lower(), text)   # 2.75: no decision type
+        return "", _payer_type(_source_lower(i), text)   # 2.75: no decision type
     if (i.get("stype") or source_type(i)) not in _MAT_OFFICIAL_ST:
-        return "", _payer_type(i.get("source", "").lower(), text)   # 2.76: reported, not the deciding body's own
+        return "", _payer_type(_source_lower(i), text)   # 2.76: reported, not the deciding body's own
     et = i.get("etype") or classify_evidence(i)[0]
     if et in _DT_OF_PAYMENT_ET:                                     # 2.77: the identified rule family
-        return _DT_OF_PAYMENT_ET[et], _payer_type(i.get("source", "").lower(), text)
-    return _access_decision_type(text), _payer_type(i.get("source", "").lower(), text)
+        return _DT_OF_PAYMENT_ET[et], _payer_type(_source_lower(i), text)
+    return _access_decision_type(text), _payer_type(_source_lower(i), text)
 
 
 # --- source registry: which sources may carry 'Primary evidence' -------------
@@ -4821,7 +4870,7 @@ def country_of(i, find_all=False):
     if not find_all:
         if any(k in src for k in ("FDA", "CMS")):
             return "United States"
-        if "NICE" in src:
+        if is_nice_source(i):
             return "United Kingdom"
         if "EMA" in src:
             return "European Union"
@@ -4870,7 +4919,7 @@ def country_of(i, find_all=False):
         ("Brazil", ["anvisa", "conitec", "brazil", "brasil"]),
         ("Mexico", ["cofepris", "mexico"]),
         ("Argentina", ["anmat", "argentina"]),
-        ("United Kingdom", ["nice ", " nhs", "mhra", "ukca", "early value assessment"]),
+        ("United Kingdom", ["nice", " nhs", "mhra", "ukca", "early value assessment"]),
         ("European Union", ["ema ", "ce mark", "ce-mark", "eudamed", "european commission", "eu ai act", "joint clinical assessment"]),
     ]
     def _names(text):
@@ -4890,7 +4939,7 @@ def country_of(i, find_all=False):
         return min(named)[1] if named else None
     if find_all:
         # every country whose key appears IN THE TITLE, ordered by first appearance; distinct labels.
-        title = (i.get("title", "") or "").lower()
+        title = body_lower(i.get("title", ""))
         hits = list(_names(title))
         for label, keys in checks:
             positions = [m.start() for m in (_geo_key_re(k).search(title) for k in keys) if m]
@@ -4905,7 +4954,7 @@ def country_of(i, find_all=False):
     # encodes its jurisdiction). It is NEVER applied to Google-News items: a query's country is
     # query_geography, not content_geography — a WHO/global story found via an APAC query is not
     # Asian, and a generic story found via the China query is not Chinese. (audit E9)
-    content = _match((i.get("title", "") + " " + i.get("summary", "")).lower())
+    content = _match(body_lower(i.get("title", "") + " " + i.get("summary", "")))
     if content:
         return content
     if i.get("gnews") or "news.google.com" in i.get("url", ""):
@@ -4948,7 +4997,7 @@ def region_of(i, institutional_only=False):
     c = country_of(i) or ""
     region = MACRO.get(c, "") if c else ""
     if institutional_only and region and (i.get("gnews") or "news.google.com" in i.get("url", "")):
-        blob = (i.get("title", "") + " " + i.get("summary", "")).lower()
+        blob = body_lower(i.get("title", "") + " " + i.get("summary", ""))
         if not _AUTHORITY_GEO_RE.search(blob):
             return ""   # bare-country mention in a non-event gnews headline — not content geography
     return region
@@ -4969,7 +5018,7 @@ def _body_role_counts(items, events=False):
         matched = set()
         mat = prof = None
         for b in BODY_ROLE:
-            if (b in src) or (b in SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text)) \
+            if source_is_body(i, b) or (b in SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text)) \
                     or any(a in text for a in BODY_TEXT_ALIASES.get(b, ())):
                 if mat is None:
                     mat = i.get("materiality") or materiality(i)
@@ -5109,7 +5158,7 @@ _SUBJECT_CATEGORY_SRC_RE = re.compile(r"^(medrxiv|biorxiv)\s+—\s+", re.I)   # 
 def reimbursement_pathway_of(item):
     """The reimbursement-pathway label(s) one item mentions (REIMB_PATHWAYS keywords over
     title+summary). Multi-label. Single source of truth for the per-item field AND the Overview tally."""
-    blob = (item.get("title", "") + " " + item.get("summary", "")).lower()
+    blob = body_lower(item.get("title", "") + " " + item.get("summary", ""))
     return [label for label, keys in REIMB_PATHWAYS if any(k in blob for k in keys)]
 
 
@@ -5245,7 +5294,7 @@ def overview_stats(items):
     layer_events = {k: event_count([i for i in items if i["layer"] == k]) for k in LAYERS}
     # the two market-access gates, as concrete decisions — litigation about coverage is not a decision
     coverage_actions = [i for i in ma if i["layer"] == "access"
-                        and any(k in i["source"] for k in ("CMS", "NICE", "Federal"))
+                        and any(source_is_body(i, k) for k in ("CMS", "NICE", "Federal"))
                         and not _LITIGATION_RE.search((i.get("title", "") + " " + i.get("summary", "")).lower())]
 
     # geography: country + macro-region over ALL placed items (regulatory bodies, trial locations, …),
@@ -5594,7 +5643,7 @@ def rank_score(i):
 
     if src == "FDA — AI device authorisations":
         s += 5; reasons.append("New device authorisation")
-    if any(b in src for b in MAJOR_BODIES):
+    if any(source_is_body(i, b) for b in MAJOR_BODIES):
         s += 3; reasons.append("Major regulator / HTA body")
 
     # litigation is a cross-cutting legal signal, not a coverage/regulatory decision — it does not
@@ -6146,7 +6195,7 @@ def _item_body(i):
     src = i.get("source", "")
     text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
     for b in BODY_ROLE:
-        if (b in src) or (b in SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text)):
+        if source_is_body(i, b) or (b in SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text)):
             return b
     return ""
 
@@ -8156,7 +8205,7 @@ TOPICS = [
     {"slug": "cms-coverage", "pillar": "Coverage", "label": "CMS coverage and payment developments",
      "pred": lambda i: "CMS" in i.get("source", "")},
     {"slug": "nice-evaluations", "pillar": "Coverage", "label": "NICE evaluations",
-     "pred": lambda i: "NICE" in i.get("source", "")},
+     "pred": is_nice_source},
     {"slug": "ntap-activity", "pillar": "Coverage", "label": "NTAP activity",
      "pred": lambda i: "ntap" in _topic_text(i) or "new technology add-on" in _topic_text(i)},
     {"slug": "cpt-coding", "pillar": "Coverage", "label": "CPT / coding activity",
@@ -10465,6 +10514,8 @@ def _event_bodies(i):
     the item comes from."""
     t, src = i.get("title", "") or "", i.get("source", "") or ""
     named = {b for b in BODY_ROLE if re.search(rf"(?<![A-Za-z]){re.escape(b)}(?![A-Za-z])", t)}
+    if "NICE" in named and not names_nice(t + " " + (i.get("summary", "") or "")):
+        named.discard("NICE")                        # 2.82: the software company
     return named | _official_bodies(i)
 
 

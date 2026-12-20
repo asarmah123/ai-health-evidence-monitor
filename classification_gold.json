@@ -1406,6 +1406,52 @@
    "expect_decision_type": "Authorisation",
    "expect_payer_type": "",
    "expect_materiality": "formal_regulatory_decision"
+  },
+  {
+   "title": "NICE Sets Out Evidence-led Plan to Support Safe and Scalable AI Adoption in the NHS",
+   "source": "NICE (UK) — news query",
+   "url": "https://news.google.com/rss/articles/CBMiX0FVX3lxTE5wUmZzdlNrT2ZQaG1JYTlkLUZrWXN6enctY3dfZmdXMG1NVlY1S0JRUUFlb2o5QXR2anpIcUNnUjVEVVI4QU53ZVlDdlMtS2ktcWl6WTlJOHBpU3BfRS1F?oc=5",
+   "declared_layer": "regulation",
+   "gnews": true,
+   "case": "2.82",
+   "expect_stage": "regulation",
+   "expect_source_type": "Other",
+   "expect_region": "Europe",
+   "expect_evidence_type": "Regulatory guidance",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_materiality": "news_commentary"
+  },
+  {
+   "title": "NICE stock weighs AI growth against efficiency push",
+   "source": "NICE (UK) — news query",
+   "url": "https://news.google.com/rss/articles/CBMitAFBVV95cUxQb2xqYmVFd0tlVE5MVUN4bWpYOXlkNnR3NnVlWnhZTGNHQmZBSDNvcDlFaE1PLU1yeHF3eWVneFE2N1lNYWRRZXBTVXBNYWRVZGZzcmtYUi1GTExIYWo3N0VVNG9mamxoanFQd1dHU0puczk4VGRTVndrNm9BdGhZNnEyTWU2bWp2VGhkTmtwV0pHRzdtZ2c3NkpnTlN0ZDRodFRoRDFhTFdOaFowd2lMdWVCWWs?oc=5",
+   "declared_layer": "regulation",
+   "gnews": true,
+   "case": "2.82",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Regulatory guidance",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "Why people should be nice to their AI assistant",
+   "source": "NICE (UK) — news query",
+   "url": "https://example.org/constructed-nice-sentence",
+   "declared_layer": "regulation",
+   "gnews": true,
+   "case": "2.82",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Regulatory guidance",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
   }
  ]
 }

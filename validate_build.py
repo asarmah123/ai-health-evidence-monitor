@@ -866,7 +866,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 R.warn("Analysis", "A08_specialty_divergence",
                        f"'{label}' disagrees between the specialty tally and the {slug} follow-topic", detail)
         cov_expected = [i for i in items if i.get("layer") == "access"
-                        and any(k in i.get("source", "") for k in ("CMS", "NICE", "Federal"))
+                        and any(B.source_is_body(i, k) for k in ("CMS", "NICE", "Federal"))
                         and not B._LITIGATION_RE.search(_lower(i))]
         if len(cov_expected) != len(o.get("coverage_actions", [])):
             R.err("Analysis", "A11_coverage_gate", "Coverage gate disagrees with an independent recomputation",
@@ -875,8 +875,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         # at most once to payer attribution. Verify directly: the sum of the per-body tally for a role
         # must equal the number of items independently attributed to that role — if any item were
         # double-counted across two bodies of the same role, the tally-sum would exceed it.
-        def _named(b, src, text):        # a body is named by its source, its name or (2.76) an alias in the text
-            return ((b in src) or (b in B.SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text))
+        def _named(b, i, text):          # a body is named by its source, its name or (2.76) an alias in the text
+            return (B.source_is_body(i, b) or (b in B.SAFE_TEXT_BODIES and re.search(rf"\b{re.escape(b.lower())}\b", text))
                     or any(a in text for a in getattr(B, "BODY_TEXT_ALIASES", {}).get(b, ())))
 
         def _prof(i):                    # 2.76: a professional body's guidance never counts a regulator
@@ -891,7 +891,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
                     if role == "regulator" and _prof(i):
                         continue
-                    if any(_named(b, src, text) for b, r in B.BODY_ROLE.items() if r == role):
+                    if any(_named(b, i, text) for b, r in B.BODY_ROLE.items() if r == role):
                         attributed += 1
                 if total != attributed:
                     R.err("Analysis", "A12_body_attribution",
@@ -909,7 +909,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     text = (src + " " + i.get("title", "") + " " + i.get("summary", "")).lower()
                     roles_seen = set()
                     for b in B.BODY_ROLE:
-                        if not _named(b, src, text):
+                        if not _named(b, i, text):
                             continue
                         role = B.body_role_for(b, i.get("materiality") or B.materiality(i))
                         if role == "regulator" and _prof(i):

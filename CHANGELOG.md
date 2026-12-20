@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 (taxonomy 2.82: NICE attribution)
+
+- The HTA body NICE is matched only as the uppercase name or its full name, never the word "nice", and never the software
+  company of the same name (including contact-centre, customer-experience and stock-market contexts).
+- A news-search item counts as NICE's only when its own title or summary names the body.
+- Gold: three rows added (the HTA body kept; the software company and an ordinary "nice" excluded).
+
 ## 2026-12-20 (polite retry; no taxonomy change)
 
 - Every request names the monitor and its public address. The browser identity used as a fallback for sources that

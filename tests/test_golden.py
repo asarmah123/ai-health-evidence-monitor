@@ -345,7 +345,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
 
 
 def test_relevance_gate():
@@ -4709,7 +4709,7 @@ def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
     assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
-                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
+                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -6561,7 +6561,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -7764,7 +7764,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -8494,7 +8494,7 @@ def test_trial_registrations_are_not_a_study_design():
 
 
 def test_taxonomy_276():
-    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81")
+    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
     import validate_build as vb
     for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
         assert et in vb._KNOWN_ETYPES, et
@@ -8876,7 +8876,7 @@ def test_accuracy_states_the_taxonomy_it_was_measured_on():
 
 
 def test_taxonomy_277():
-    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81")
+    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
 
 
 
@@ -9147,11 +9147,11 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
 
 
 def test_taxonomy_278():
-    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81")
+    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82")
 
 
 def test_taxonomy_279():
-    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81")
+    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82")
 
 
 def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum_to_the_total():
@@ -9334,7 +9334,7 @@ def test_site_description_is_one_text_everywhere_and_the_old_framing_is_gone():
 
 # --------- 2.80: relevance gate, vendor press, ranking for the audience ---------
 def test_taxonomy_280():
-    assert build.TAXONOMY_VERSION in ("2.80", "2.81")
+    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82")
 
 
 def test_280_geography_keys_are_whole_tokens():
@@ -10241,7 +10241,7 @@ def test_281_uncut_text_is_internal_and_methods_says_which_text_each_rule_reads(
 
 
 def test_281_history_rows_carry_the_counting_rules_version():
-    assert build.COUNTING_RULES[-1] == ("2026-12-20", "2.81") and build.COUNTING_RULES_VERSION == "2.81"
+    assert build.COUNTING_RULES[-1] == ("2026-12-20", "2.82") and build.COUNTING_RULES_VERSION == "2.82"
     assert [d for d, _v in build.COUNTING_RULES] == sorted(d for d, _v in build.COUNTING_RULES)
     assert '"counting_rules": COUNTING_RULES_VERSION' in (_ROOT / "build.py").read_text(encoding="utf-8")
 
@@ -11102,6 +11102,70 @@ def test_reports_preview_stays_outside_the_repository():
             raise AssertionError(p)
 
 
+# --- 2.82: the HTA body NICE is matched only as the uppercase name or its full name; never the software company --------
+
+_NICE_BODY = ("NICE recommends AI software for fracture detection", "NICE's plan for AI in the NHS", "Draft guidance (NICE) on AI triage",
+              "National Institute for Health and Care Excellence consults on AI", "AI in HTA: the NICE-recommended pathway")
+_NICE_NOT_BODY = ("Be nice to your chatbot", "Be Nice to Your Chatbot", "Nice to lay off 500 employees as it struggles with AI",
+                  "Ciklum and NiCE partner to bring agentic AI to enterprises", "NICE Ltd reports AI growth",
+                  "NICE CXone adds an AI agent", "NICE adds AI agents for the contact centre", "NICE AI for contact-center staff",
+                  "NICE leads in AI customer experience", "NICE stock weighs AI growth against efficiency push", "A nicer AI assistant")
+
+
+def test_nice_is_the_hta_body_only_in_uppercase_or_in_full():
+    import re
+    for t in _NICE_BODY:
+        assert re.search(r"\bnice\b", build.body_lower(t)) and build.names_nice(t), t
+    for t in _NICE_NOT_BODY:
+        assert not re.search(r"\bnice\b", build.body_lower(t)) and not build.names_nice(t), t
+    # the company's context anywhere in the item's text decides; other words are only lower-cased
+    assert not build.names_nice("NICE expands its AI platform. The contact centre software maker said ...")
+    assert build.body_lower("FDA and MHRA: Be Good") == "fda and mhra: be good"
+
+
+def _nice_item(title, **kw):
+    return dict({"id": "n1", "title": title, "summary": "", "source": "NICE (UK) \u2014 news query", "layer": "regulation",
+                 "url": "https://news.google.com/rss/articles/n1", "gnews": True, "publisher": "A newspaper", "date": "2026-11-04",
+                 "tier": "weekly"}, **kw)
+
+
+def test_a_news_search_item_is_nice_only_when_its_text_names_the_body():
+    topic = next(t for t in build.TOPICS if t["slug"] == "nice-evaluations")["pred"]
+    for title in _NICE_NOT_BODY:
+        i = _nice_item(title)
+        assert build.country_of(i) is None and build.region_of(i) == "" and not topic(i), title
+        assert not any(dict(c).get("NICE") for c in build._body_role_counts([i]).values()), title
+        assert "Major regulator / HTA body" not in build.rank_score(i)[1] and "NICE" not in build._event_bodies(i), title
+        assert build.refine_regulation_layer([_nice_item(title)])[0]["layer"] == "industry", title
+        assert build.relevance_gate([_nice_item(title)]) == [], title                     # no health signal left
+    i = _nice_item("NICE Listens: hearing the public's views on AI in health and care")
+    assert build.country_of(i) == "United Kingdom" and topic(i) and "NICE" in build._event_bodies(i)
+    assert dict(build._body_role_counts([i])["hta"]) == {"NICE": 1}
+    assert build.refine_regulation_layer([i])[0]["layer"] == "regulation"
+    # NICE's own channel is the body whatever its title says
+    own = _nice_item("AI could help NHS pathologists", source="NICE \u2014 News", url="https://www.nice.org.uk/news/a", gnews=False)
+    assert build.country_of(own) == "United Kingdom" and topic(own) and dict(build._body_role_counts([own])["hta"]) == {"NICE": 1}
+
+
+def test_nice_elsewhere_in_the_rules_is_the_body_too():
+    acc = lambda t: build.refine_access_layer([_nice_item(t, source="Market access news", layer="access")])[0]["layer"]
+    assert acc("NICE says AI could help clinicians") == "heor" and acc("Be nice to your AI, clinicians say") == "industry"
+    assert build.access_facets(_nice_item("NICE decision on AI reimbursement", layer="access"))[1] == "HTA agency"
+    assert build.access_facets(_nice_item("A nice surprise on AI reimbursement", source="Health news", layer="access"))[1] != "HTA agency"
+    assert build.reimbursement_pathway_of({"title": "NICE EVA for AI", "summary": ""}) == ["NICE EVA"]
+    assert build.reimbursement_pathway_of({"title": "A nice eva story", "summary": ""}) == []
+    assert not build._health_relevant("Be nice to your AI assistant") and build._health_relevant("NICE on AI")
+
+
+def test_nice_gold_rows_and_version():
+    import json
+    rows = [r for r in json.loads((_ROOT / "classification_gold.json").read_text(encoding="utf-8"))["items"] if r.get("case") == "2.82"]
+    assert len(rows) == 3
+    by = {r["expect_stage"]: r for r in rows if r["expect_stage"] != "(excluded)"}
+    assert set(by) == {"regulation"} and by["regulation"]["expect_region"] == "Europe"
+    assert all(r["expect_region"] == "" for r in rows if r["expect_stage"] == "(excluded)")
+    assert build.TAXONOMY_VERSION == "2.82"
+
+
 if __name__ == "__main__":
     sys.exit(_run())
-
