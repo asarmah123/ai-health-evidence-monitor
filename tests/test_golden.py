@@ -9105,12 +9105,12 @@ def test_methods_validation_states_accuracy_in_plain_terms():
 
 
 def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
-    before = {"FDA (openFDA)", "EMA", "MHRA", "US Federal Register", "PMDA", "NMPA", "Health Canada", "Swissmedic",
-              "TGA", "MFDS", "SFDA", "ANVISA", "COFEPRIS", "NICE", "CMS", "IQWiG", "G-BA", "HAS", "CADTH", "PBAC",
-              "MSAC", "HIRA", "AIFA", "TLV", "Zorginstituut", "HITAP", "ACE", "CONITEC", "ClinicalTrials.gov",
+    before = {"FDA (openFDA)", "EMA", "MHRA", "US Federal Register", "PMDA (via news search)", "NMPA", "Health Canada", "Swissmedic",
+              "TGA (via news search)", "MFDS (via news search)", "SFDA (via news search)", "ANVISA", "COFEPRIS", "NICE", "CMS", "IQWiG", "G-BA", "HAS", "CADTH", "PBAC",
+              "MSAC", "HIRA", "AIFA", "TLV", "Zorginstituut", "HITAP", "ACE (via news search)", "CONITEC", "ClinicalTrials.gov",
               "EU CTR (EudraCT)", "PubMed (E-utilities)", "NEJM AI", "Lancet Digital Health", "Nature Medicine",
               "JAMIA", "medRxiv", "Value in Health", "PharmacoEconomics", "arXiv (cs.AI / cs.LG / cs.CL)",
-              "lab & standards blogs", "STAT", "Endpoints", "Fierce", "MedTech Dive", "MassDevice"}
+              "AI lab blogs; standards news", "STAT", "Fierce", "MedTech Dive", "MassDevice"}
     names = [n for _g, ns in build.METHODS_SOURCE_GROUPS for n in ns]
     assert set(names) == before and len(names) == len(before)                  # no new name; each once
     assert [g for g, _n in build.METHODS_SOURCE_GROUPS] == ["Regulators", "HTA bodies", "Payers", "Registries",

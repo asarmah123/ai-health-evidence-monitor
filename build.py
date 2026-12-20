@@ -4586,19 +4586,21 @@ def _sd_of(i):
         if "study_design" in i else study_design(i)
 
 
-# 2026-12-17: the Methods source examples, grouped by type. The same public names as before; a body sits in the group of
-# its main function (BODY_ROLE).
+# 2026-12-17: the Methods source examples, grouped by type; a body sits in the group of its main function (BODY_ROLE).
+# "(via news search)": the body has no source of its own here; news searches name it.
 METHODS_SOURCE_GROUPS = (
-    ("Regulators", ("FDA (openFDA)", "EMA", "MHRA", "PMDA", "NMPA", "Health Canada", "Swissmedic", "TGA", "MFDS",
-                    "SFDA", "ANVISA", "COFEPRIS")),
-    ("HTA bodies", ("NICE", "IQWiG", "HAS", "CADTH", "PBAC", "MSAC", "TLV", "Zorginstituut", "HITAP", "ACE",
+    ("Regulators", ("FDA (openFDA)", "EMA", "MHRA", "PMDA (via news search)", "NMPA", "Health Canada", "Swissmedic",
+                    "TGA (via news search)", "MFDS (via news search)", "SFDA (via news search)", "ANVISA",
+                    "COFEPRIS")),
+    ("HTA bodies", ("NICE", "IQWiG", "HAS", "CADTH", "PBAC", "MSAC", "TLV", "Zorginstituut", "HITAP",
+                    "ACE (via news search)",
                     "CONITEC")),
     ("Payers", ("CMS", "G-BA", "HIRA", "AIFA")),
     ("Registries", ("ClinicalTrials.gov", "EU CTR (EudraCT)")),
     ("Journals and databases", ("PubMed (E-utilities)", "US Federal Register", "NEJM AI", "Lancet Digital Health",
                                 "Nature Medicine", "JAMIA", "Value in Health", "PharmacoEconomics", "medRxiv",
                                 "arXiv (cs.AI / cs.LG / cs.CL)")),
-    ("News", ("STAT", "Endpoints", "Fierce", "MedTech Dive", "MassDevice", "lab & standards blogs")),
+    ("News", ("STAT", "Fierce", "MedTech Dive", "MassDevice", "AI lab blogs; standards news")),
 )
 
 

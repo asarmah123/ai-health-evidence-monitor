@@ -84,9 +84,9 @@ Everything runs on a schedule and renders to a single static page, so there is n
 | **Research** | arXiv (cs.AI / cs.LG / cs.CL) |
 | **Clinical evidence** | ClinicalTrials.gov, NEJM AI, Lancet Digital Health, Nature Medicine, Cochrane reviews |
 | **HEOR & HTA** | ICER, HTAi, ISPOR, PubMed |
-| **Regulation** | FDA, EMA, MHRA, PMDA, NMPA/CDSCO, ANVISA (openFDA, US Federal Register) |
+| **Regulation** | FDA, EMA, MHRA, PMDA (via news search), NMPA (China), CDSCO (India), ANVISA (openFDA, US Federal Register) |
 | **Reimbursement** | CMS, US commercial payers (selected), NICE, DiGA, G-BA/IQWiG, CADTH, PBAC, NHSA, CONITEC, ABDM |
-| **Industry** | STAT, Endpoints, Fierce, MedTech Dive |
+| **Industry** | STAT, Fierce, MedTech Dive |
 
 ---
 
