@@ -1,8 +1,8 @@
 {
-  "build_id": "50620011432",
-  "generated_at": "2026-12-20T11:40:24Z",
+  "build_id": "50622484872",
+  "generated_at": "2026-12-20T12:06:07Z",
   "taxonomy_version": "2.81",
-  "git_commit": "b8dc6f4cbd68418637566df80ed4242fdbab8bc9",
+  "git_commit": "6e9b82b735f9c37bbdbd43ee5d747b6dd4642f7d",
   "items_published": 142,
   "sources_contributing": 44,
   "sources_expected": 108,
@@ -801,7 +801,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 12,
-    "new_backfill": 6
+    "new": 0,
+    "new_backfill": 0
   }
 }
