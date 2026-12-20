@@ -1,27 +1,27 @@
 {
-  "build_id": "50540963678",
-  "generated_at": "2026-12-19T21:21:47Z",
+  "build_id": "50620011432",
+  "generated_at": "2026-12-20T11:40:24Z",
   "taxonomy_version": "2.81",
-  "git_commit": "abb19bebba7383f07b5ca5058da2bccc40cfb774",
-  "items_published": 135,
-  "sources_contributing": 45,
-  "sources_expected": 109,
+  "git_commit": "b8dc6f4cbd68418637566df80ed4242fdbab8bc9",
+  "items_published": 142,
+  "sources_contributing": 44,
+  "sources_expected": 108,
   "silent_sources": 1,
-  "errored_sources": 3,
+  "errored_sources": 0,
   "fallback_sources": 0,
   "daily_sources_updated": 3,
-  "daily_sources_expected": 7,
+  "daily_sources_expected": 6,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 42,
+  "weekly_monthly_search_sources_updated": 41,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 42,
-  "failed_sources": 3,
+  "weekly_monthly_sources_updated": 41,
+  "failed_sources": 0,
   "undated_items": 2,
   "source_status": {
     "totals": {
-      "updated": 45,
-      "no new items": 61,
-      "failed": 3,
+      "updated": 44,
+      "no new items": 64,
+      "failed": 0,
       "fallback": 0,
       "validation failure": 0
     },
@@ -35,21 +35,21 @@
       },
       "Official feed or page": {
         "updated": 5,
-        "no new items": 12,
-        "failed": 2,
+        "no new items": 14,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "Other feed or page": {
         "updated": 7,
         "no new items": 10,
-        "failed": 1,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "News search": {
-        "updated": 17,
-        "no new items": 29,
+        "updated": 16,
+        "no new items": 30,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -57,8 +57,8 @@
     },
     "by_jurisdiction_group": {
       "United States": {
-        "updated": 2,
-        "no new items": 12,
+        "updated": 1,
+        "no new items": 13,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -100,8 +100,8 @@
       },
       "Global bodies (WHO, OECD, IMDRF, HTA networks)": {
         "updated": 2,
-        "no new items": 0,
-        "failed": 2,
+        "no new items": 2,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
@@ -115,27 +115,684 @@
       "Not jurisdiction-specific (journals, preprints, research, news)": {
         "updated": 29,
         "no new items": 19,
-        "failed": 1,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 41,
-  "geography_completeness_pct": 30.4,
-  "native_url_pct": 72.6,
-  "gnews_redirect_items": 37,
+  "geography_placed": 40,
+  "geography_completeness_pct": 28.2,
+  "native_url_pct": 76.1,
+  "gnews_redirect_items": 34,
   "gnews_resolution": {
-    "attempted": 37,
+    "attempted": 34,
     "resolved": 0,
     "reasons": {
       "decode request returned no link (HTTP 200)": 6,
-      "circuit breaker (after 6 consecutive failures)": 31
+      "circuit breaker (after 6 consecutive failures)": 28
     }
   },
+  "retrieval": {
+    "sources": 108,
+    "retried": 1,
+    "recovered": 1,
+    "failed": 0,
+    "added_seconds": 30,
+    "per_source": [
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Database or API",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 2,
+        "status": "ok",
+        "recovered": true
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "News search",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Official feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      },
+      {
+        "type": "Other feed or page",
+        "attempts": 1,
+        "status": "ok",
+        "recovered": false
+      }
+    ]
+  },
   "qa": {
-    "input": 153,
-    "published": 153,
+    "input": 159,
+    "published": 159,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -144,7 +801,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 1,
-    "new_backfill": 0
+    "new": 12,
+    "new_backfill": 6
   }
 }
