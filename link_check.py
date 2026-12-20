@@ -20,7 +20,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parent
 REQUEST_GAP, HOST_GAP, TIMEOUT = 1.0, 5.0, 20
-UA = "Mozilla/5.0 (compatible; evidence-monitor-linkcheck/1.0)"
+UA = "AI-in-Health-Evidence-Monitor-LinkCheck/1.0 (+https://asarmah123.github.io/ai-health-evidence-monitor/)"
 
 
 def classify_status(code):

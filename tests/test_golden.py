@@ -3907,7 +3907,7 @@ def test_arxiv_falls_back_to_rss_when_the_api_fails():
         assert len(fallback) == 1 and fallback[0].startswith(f"arXiv: {why}"), fallback
         assert "RSS fallback" in fallback[0]
         assert calls[-1] == "https://rss.arxiv.org/rss/cs.AI+cs.LG+cs.CL"
-        assert sum("export.arxiv.org" in c for c in calls) == 3               # the API's own retries ran first
+        assert sum("export.arxiv.org" in c for c in calls) == 2               # the API's own quick retry ran first
         # new + cross only, in the API's URL form, so the id is the one the API path would give
         assert [i["url"] for i in items] == ["https://arxiv.org/abs/2612.06494v1",   # boosted (therapy, clinical)
                                              "https://arxiv.org/abs/2612.06323v1",
@@ -10543,6 +10543,276 @@ def test_badge_stays_on_one_line_and_the_streams_use_the_short_zero():
     assert ': <span class="tpc-n">none identified</span>' in lib and build.NONE_IDENTIFIED not in lib
     assert build.NONE_IDENTIFIED in pages["index.html"]                                 # the key figures keep the full wording
     assert build.ZERO_FOOTNOTE in pages["analysis.html"]
+
+
+# --- polite retry and honest headers (2026-12-20): a local mock server, waits recorded and not slept ------------------
+
+class _MockSource:
+    """A local HTTP server that answers each path from a script [(status, headers), ...]; the last answer repeats. It
+    keeps every request's headers. status "hang": no answer (the client times out)."""
+    def __init__(self, script):
+        import http.server, threading
+        self.seen, self._n, outer = [], {}, self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                outer.seen.append((self.path, {k.lower(): v for k, v in self.headers.items()}))
+                k = outer._n[self.path] = outer._n.get(self.path, 0) + 1
+                answers = script[self.path]
+                status, hdrs = answers[min(k, len(answers)) - 1]
+                if status == "hang":
+                    outer._gate.wait(5)
+                    return
+                body = b"<rss/>"
+                self.send_response(status)
+                for a, b in hdrs.items():
+                    self.send_header(a, b)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+        self._gate = threading.Event()
+        self._srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self._srv.daemon_threads = True
+        self.base = f"http://127.0.0.1:{self._srv.server_port}"
+        threading.Thread(target=self._srv.serve_forever, daemon=True).start()
+
+    def hits(self, path):
+        return sum(1 for p, _h in self.seen if p == path)
+
+    def close(self):
+        self._gate.set()
+        self._srv.shutdown()
+        self._srv.server_close()
+
+
+class _HTTPErr(Exception):
+    def __init__(self, response):
+        super().__init__(f"HTTP {response.status_code}")
+        self.response = response
+
+
+def _http_requests():
+    """A stand-in for the requests module (stubbed here): get() over plain HTTP, the same response and error shapes."""
+    import http.client
+    from urllib.parse import urlparse
+
+    class R:
+        def __init__(self, status, headers, content):
+            self.status_code, self.headers, self.content, self.text = status, headers, content, content.decode()
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise _HTTPErr(self)
+
+    def get(url, headers=None, timeout=None, **kw):
+        u = urlparse(url)
+        c = http.client.HTTPConnection(u.hostname, u.port, timeout=timeout)
+        try:
+            c.request("GET", u.path, headers=headers or {})
+            r = c.getresponse()
+            return R(r.status, r.headers, r.read())
+        finally:
+            c.close()
+    return types.SimpleNamespace(get=get, HTTPError=_HTTPErr)
+
+
+def _with_mock(script, fn):
+    """Run fn(server, waits) with the fetcher pointed at real local HTTP; waits: the seconds it would have slept."""
+    srv, waits = _MockSource(script), []
+    saved = build.requests, build.time, build._MIN_GAP
+    real = build.time
+    build.requests, build._MIN_GAP = _http_requests(), 0
+    build.time = types.SimpleNamespace(time=real.time, monotonic=real.monotonic, sleep=waits.append)
+    build.reset_fetch_log()
+    try:
+        return fn(srv, waits)
+    finally:
+        build.requests, build.time, build._MIN_GAP = saved
+        build.reset_fetch_log()
+        srv.close()
+
+
+def _fails(url, **kw):
+    try:
+        build.get(url, **kw)
+    except Exception as e:
+        return getattr(getattr(e, "response", None), "status_code", None) or type(e).__name__
+    raise AssertionError("expected a failure")
+
+
+def test_a_refused_source_is_asked_again_and_counts_as_updated():
+    def run(srv, waits):
+        src = {"name": "Example feed", "url": srv.base + "/feed", "tier": "weekly", "layer": "heor"}
+        saved = getattr(build.feedparser, "parse", None), build.clean
+        build.feedparser.parse = lambda content: types.SimpleNamespace(
+            entries=[{"link": "https://example.org/a", "title": "An AI study"}] if content == b"<rss/>" else [])
+        build.clean = lambda t, limit=320: (t or "")[:limit]
+        art, build._article_date = build._article_date, lambda u: "2026-12-19"
+        try:
+            items, dead = build.fetch_rss([src], build.datetime.now(build.timezone.utc), 10)
+        finally:
+            build._article_date, build.clean = art, saved[1]
+            if saved[0] is None:
+                del build.feedparser.parse
+            else:
+                build.feedparser.parse = saved[0]
+        assert len(items) == 1 and dead == [] and waits == [30] and srv.hits("/feed") == 2
+        assert build.FETCH_LOG == {"Example feed": {"attempts": 2, "status": "ok", "recovered": True}}
+        health = build.diagnostics(items, {"settings": {"lookback_days": 10}, "rss": [src]}, dead)
+        assert health["failed"] == [] and health["source_status"]["totals"]["updated"] == 1
+    _with_mock({"/feed": [(415, {}), (200, {})]}, run)
+
+
+def test_three_refusals_fail_after_two_waits_for_every_retried_status():
+    for code in (403, 415, 429, 502, 503, 504):
+        def run(srv, waits):
+            assert _fails(srv.base + "/x", source="S") == code
+            assert waits == [30, 60] and srv.hits("/x") == 3, (code, waits)
+            assert build.FETCH_LOG["S"] == {"attempts": 3, "status": f"HTTP {code}", "recovered": False}
+        _with_mock({"/x": [(code, {})]}, run)
+
+
+def test_retry_after_is_honoured_and_capped():
+    def run(srv, waits):
+        build.get(srv.base + "/a", source="A")
+        build.get(srv.base + "/b", source="B")
+        assert waits == [7, 120]
+        assert build.FETCH_LOG["A"]["recovered"] and build.FETCH_LOG["B"]["recovered"]
+    _with_mock({"/a": [(429, {"Retry-After": "7"}), (200, {})], "/b": [(429, {"Retry-After": "3600"}), (200, {})]}, run)
+    now = build.datetime(2026, 12, 20, 12, 0, 0, tzinfo=build.timezone.utc)
+    for v, want in (("45", 45), ("0", 0), ("", None), (None, None), ("soon", None), ("-5", None),
+                    ("Sun, 20 Dec 2026 12:00:50 GMT", 50), ("Sun, 20 Dec 2026 13:00:00 GMT", 120),
+                    ("Sun, 20 Dec 2026 11:00:00 GMT", 0)):
+        assert build.retry_after_seconds(v, now) == want, v
+
+
+def test_answers_are_not_retried_and_a_timeout_is():
+    def run(srv, waits):
+        for p, code in (("/404", 404), ("/410", 410), ("/401", 401), ("/406", 406)):
+            assert _fails(srv.base + p, source=p) == code and srv.hits(p) == 1, p
+            assert build.FETCH_LOG[p] == {"attempts": 1, "status": f"HTTP {code}", "recovered": False}
+        assert waits == []
+        assert build.fetch(srv.base + "/404", ok_status=(404,)).status_code == 404       # an answer, where it means "none"
+        assert "imeout" in _fails(srv.base + "/slow", timeout=0.2, source="slow")
+        assert waits == [30, 60] and srv.hits("/slow") == 3 and "imeout" in build.FETCH_LOG["slow"]["status"]
+        del waits[:]
+        assert _fails(srv.base + "/500", source="e") == 500 and waits == [2] and srv.hits("/500") == 2
+        del waits[:]
+        assert _fails(srv.base + "/403", retry=False) == 403 and waits == [] and srv.hits("/403") == 1
+    _with_mock({"/404": [(404, {})], "/410": [(410, {})], "/401": [(401, {})], "/406": [(406, {})], "/500": [(500, {})],
+                "/403": [(403, {})], "/slow": [("hang", {})]}, run)
+
+
+def test_a_dropped_connection_is_asked_again_once():
+    class ConnectionError(Exception):
+        pass
+    calls, waits, saved = [], [], (build.requests, build.time)
+
+    def get(url, **kw):
+        calls.append(url)
+        raise ConnectionError("reset")
+    build.requests = types.SimpleNamespace(get=get)
+    build.time = types.SimpleNamespace(time=saved[1].time, monotonic=saved[1].monotonic, sleep=waits.append)
+    build.reset_fetch_log()
+    try:
+        assert _fails("http://127.0.0.1/x") == "ConnectionError" and len(calls) == 2 and 2 in waits and 30 not in waits
+    finally:
+        build.requests, build.time = saved
+        build.reset_fetch_log()
+
+
+def test_the_retry_budget_is_shared_and_then_sources_fail_at_the_first_refusal():
+    def run(srv, waits):
+        got = {}
+        for n in range(8):
+            _fails(srv.base + f"/{n}", source=str(n))
+            got[n] = srv.hits(f"/{n}")
+        assert build.RETRY_BUDGET == 360 and sum(waits) <= 360 and build._retry_spent[0] <= 361
+        assert got[0] == got[1] == got[2] == 3 and got[6] == got[7] == 1, got
+        assert build.FETCH_LOG["7"] == {"attempts": 1, "status": "HTTP 403", "recovered": False}
+        assert build.get(srv.base + "/ok").status_code == 200                             # a healthy source still reads
+        build.reset_fetch_log()
+        assert build._retry_spent == [0.0] and build.FETCH_LOG == {}                      # a new build starts afresh
+    _with_mock({**{f"/{n}": [(403, {})] for n in range(8)}, "/ok": [(200, {})]}, run)
+
+
+def test_requests_carry_the_monitors_own_name_and_the_accept_header():
+    import re as _re
+    def run(srv, waits):
+        build.get(srv.base + "/feed")
+        build.get(srv.base + "/page", headers=build.PAGE_HEADERS)
+        feed, page = srv.seen[0][1], srv.seen[1][1]
+        assert feed["accept"] == ("application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, "
+                                  "*/*;q=0.8")
+        assert page["accept"].startswith("text/html")
+        for h in (feed, page):
+            assert h["user-agent"] == ("AI-in-Health-Evidence-Monitor/1.0 "
+                                       "(+https://asarmah123.github.io/ai-health-evidence-monitor/)")
+        _fails(srv.base + "/no")
+        assert len({h["user-agent"] for _p, h in srv.seen}) == 1                          # the same name on every attempt
+    _with_mock({"/feed": [(200, {})], "/page": [(200, {})], "/no": [(403, {})]}, run)
+    # no browser identity anywhere, and every direct request names the monitor
+    for fn in ("build.py", "link_check.py", "validate_build.py"):
+        src = (_ROOT / fn).read_text(encoding="utf-8")
+        for bad in ("Mozilla", "AppleWebKit", "Chrome/", "Safari/", "proxies="):
+            assert bad not in src, (fn, bad)
+    assert build.UA["User-Agent"] == build.PAGE_HEADERS["User-Agent"] == build.USER_AGENT
+    import link_check
+    assert link_check.UA.startswith("AI-in-Health-Evidence-Monitor")
+
+
+def test_retrieval_is_recorded_per_source_without_names_in_public():
+    items, o = _pipeline()
+    saved, build.DOCS = build.DOCS, Path(tempfile.mkdtemp())
+    build.reset_fetch_log()
+    try:
+        build._log_fetch("Secret source A", 1, "ok")
+        build._log_fetch("Secret source B", 2, "ok")
+        build._log_fetch("Secret source C", 3, "HTTP 403")
+        build._log_fetch("Secret source D", 2, "ok")                    # one request recovered, the next failed
+        build._log_fetch("Secret source D", 1, "HTTP 404")
+        build._log_fetch("Secret source D", 1, "ok")                    # a later success does not hide the failure
+        health = dict(_SITE_HEALTH, source_kinds={"Secret source B": ["News search", "x"]})
+        build.write_manifest(items, health)
+        txt = (build.DOCS / "build.json").read_text(encoding="utf-8")
+        m = json.loads(txt)["retrieval"]
+        assert "Secret" not in txt
+        assert (m["sources"], m["retried"], m["recovered"], m["failed"]) == (4, 3, 1, 2), m
+        assert {"type": "News search", "attempts": 2, "status": "ok", "recovered": True} in m["per_source"]
+        assert {"type": "Other feed or page", "attempts": 3, "status": "HTTP 403", "recovered": False} in m["per_source"]
+        assert len(m["per_source"]) == 4 and all(set(r) == {"type", "attempts", "status", "recovered"} for r in m["per_source"])
+        # the private history row names the sources retried or failed, and only those
+        g, p = build.private_get, build.private_put
+        build.private_put = lambda *a, **k: True
+        build.private_get = lambda name, token=None: ("[]", "sha") if name == "history.json" else ("", None)
+        try:
+            row, _h = build.log_history(items, [], token="x", health=health, o=o)
+        finally:
+            build.private_get, build.private_put = g, p
+        assert set(row["health"]["retrieval"]) == {"Secret source B", "Secret source C", "Secret source D"}
+        assert row["health"]["retrieval"]["Secret source D"] == {"attempts": 2, "status": "HTTP 404", "recovered": False}
+    finally:
+        build.DOCS = saved
+        build.reset_fetch_log()
+    _i, _o, pages, _j = _render_site()
+    va = pages["methods.html"].split('id="validation"', 1)[1].split('id="limitations"', 1)[0]
+    assert ("Sources that refuse a request are retried up to twice with a delay; the monitor identifies itself and does "
+            "not disguise automated access.") in va
+
+
+def test_private_extension_sources_are_recorded_too():
+    grp = build.PRIVATE_SOURCE_GROUPS[0]
+    ext = types.SimpleNamespace(SOURCE_GROUPS=(grp,), fetch=lambda cfg, ctx: ([], ["Example B: HTTP 503 [x]"], {}))
+    build.reset_fetch_log()
+    try:
+        build.run_private_extensions(ext, {grp: [{"name": "Example A"}, {"name": "Example B"}]}, 10)
+        assert build.FETCH_LOG == {"Example A": {"attempts": 1, "status": "ok", "recovered": False},
+                                   "Example B": {"attempts": 1, "status": "HTTP 503", "recovered": False}}
+    finally:
+        build.reset_fetch_log()
 
 
 

@@ -54,19 +54,16 @@ def ci_annotate(level, title, msg):
         print(f"[ci-annotation {level}, suppressed in tests] {title}: {msg}")
     else:
         print(f"::{level} title={title}::{msg}")
-# We identify ourselves honestly on every request. A browser UA is used ONLY as a
-# last-resort fallback when a source refuses the identifying UA — never to disguise
-# who we are. No third-party CORS proxies: we only read endpoints meant to be public.
-BOT_UA = {
-    "User-Agent": "AI-in-Health-Monitor/1.0 (+https://github.com/asarmah123/ai-health-evidence-monitor)",
-    "Accept": "application/rss+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.8",
+# Every request names the monitor and its public address. No browser identity, no changing agents, no proxies: a source
+# that refuses the monitor is asked again later (see "Polite retry"), and if it still refuses it is reported as failed.
+USER_AGENT = "AI-in-Health-Evidence-Monitor/1.0 (+https://asarmah123.github.io/ai-health-evidence-monitor/)"
+FEED_HEADERS = {
+    "User-Agent": USER_AGENT,
+    "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.8",
     "Accept-Language": "en-GB,en;q=0.9",
 }
-BROWSER_UA = dict(BOT_UA, **{
-    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                   "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"),
-})
-UA = BOT_UA   # default headers for the JSON-API fetchers (PubMed, Federal Register, openFDA, ctgov)
+PAGE_HEADERS = dict(FEED_HEADERS, Accept="text/html, application/xhtml+xml;q=0.9, application/xml;q=0.9, */*;q=0.8")
+UA = dict(FEED_HEADERS, Accept="application/json, application/xml;q=0.9, text/html;q=0.9, */*;q=0.8")   # the APIs
 LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 # Bump when classification/ranking rules change, so historical analytics stay reproducible.
 # 1.1: added Latin America region + European/LATAM HTA & regulator bodies (source expansion).
@@ -406,30 +403,104 @@ def _throttle():
     _last_req[0] = time.time()
 
 
-def get(url, timeout=25):
-    """Fetch a URL politely: identifying UA, throttle, one transient-error retry,
-    and a single browser-UA fallback if the source refuses the bot UA (401/403/406)."""
-    for attempt in range(2):
+# ---- Polite retry (2026-12-20) -------------------------------------------------------------------------------------
+# A source that refuses a request, is overloaded or times out is asked again at most twice: after 30 s, then 60 s, or
+# after the time its Retry-After header names (at most 120 s). 404 and 410 are answers, never retried. All retries of a
+# build share one time budget (waits and the repeated requests); once it is spent, the remaining sources fail at their
+# first refusal. A dropped connection or an HTTP 500 is asked again once, after 2 s.
+RETRY_STATUS = frozenset({403, 415, 429, 502, 503, 504})
+RETRY_WAITS = (30, 60)
+RETRY_AFTER_MAX = 120
+RETRY_BUDGET = 360
+_retry_spent = [0.0]
+FETCH_LOG = {}              # source -> {attempts, status, recovered}: this build's retrieval (names: private history only)
+
+
+def reset_fetch_log():
+    _retry_spent[0] = 0.0
+    FETCH_LOG.clear()
+
+
+def retry_after_seconds(value, now=None):
+    """The wait a Retry-After header asks for (seconds, or an HTTP date), between 0 and RETRY_AFTER_MAX; None if it has
+    none that can be read."""
+    value = (value or "").strip()
+    if re.fullmatch(r"\d+", value):
+        return min(int(value), RETRY_AFTER_MAX)
+    try:
+        from email.utils import parsedate_to_datetime
+        d = parsedate_to_datetime(value)
+        d = d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+        return min(max(0, int((d - (now or datetime.now(timezone.utc))).total_seconds())), RETRY_AFTER_MAX)
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _log_fetch(source, attempts, status):
+    """One request's outcome, folded into its source's record: the most attempts any request took, the last failure if
+    there was one, and whether the source recovered (a retry was needed and every request then succeeded)."""
+    if not source:
+        return
+    r = FETCH_LOG.setdefault(source, {"attempts": 0, "status": "ok", "recovered": False})
+    r["attempts"] = max(r["attempts"], attempts)
+    if status != "ok":
+        r["status"] = status
+    r["recovered"] = r["status"] == "ok" and r["attempts"] > 1
+
+
+def _is_connection_error(e):
+    """A dropped or refused connection (requests.ConnectionError, SSLError), not a timeout or a decoding error."""
+    return any(c.__name__ in ("ConnectionError", "ChunkedEncodingError") for c in type(e).__mro__)
+
+
+def fetch(url, headers=None, timeout=25, source=None, retry=True, ok_status=(), **kw):
+    """GET `url` as the monitor, with the polite retry. Returns the response, or raises the last error. `source` names
+    the configured source in FETCH_LOG; `ok_status`: error codes that are an answer (returned, not raised)."""
+    attempt = 0
+    while True:
+        attempt += 1
         _throttle()
+        t0, wait = time.monotonic(), None
         try:
-            r = requests.get(url, headers=BOT_UA, timeout=timeout)
-            r.raise_for_status()
+            r = requests.get(url, headers=headers or FEED_HEADERS, timeout=timeout, **kw)
+            if getattr(r, "status_code", 200) not in ok_status:
+                r.raise_for_status()
+            if attempt > 1:
+                _retry_spent[0] += time.monotonic() - t0
+            _log_fetch(source, attempt, "ok")
             return r
-        except requests.HTTPError as e:
-            code = getattr(e.response, "status_code", None)
-            if code in (401, 403, 406):
-                break                       # UA refused → try a browser UA once
-            if attempt == 0 and code in (429, 500, 502, 503, 504):
-                time.sleep(2); continue     # transient server error → back off once
-            raise
-        except requests.RequestException:
-            if attempt == 0:
-                time.sleep(2); continue     # timeout / connection blip → retry once
-            raise
-    _throttle()
-    r = requests.get(url, headers=BROWSER_UA, timeout=timeout)
-    r.raise_for_status()
-    return r
+        except Exception as e:                                # any error is recorded; only refusals and timeouts retry
+            if attempt > 1:
+                _retry_spent[0] += time.monotonic() - t0
+            resp = getattr(e, "response", None)
+            code = getattr(resp, "status_code", None)
+            timed_out = code is None and "timeout" in type(e).__name__.lower()
+            if retry and attempt <= len(RETRY_WAITS) and (code in RETRY_STATUS or timed_out):
+                asked = retry_after_seconds((getattr(resp, "headers", None) or {}).get("Retry-After"))
+                wait = RETRY_WAITS[attempt - 1] if asked is None else asked
+            elif attempt == 1 and (code == 500 or (code is None and _is_connection_error(e))):
+                wait = 2
+            if wait is None or _retry_spent[0] + wait > RETRY_BUDGET:
+                _log_fetch(source, attempt, f"HTTP {code}" if code else type(e).__name__)
+                raise
+        _retry_spent[0] += wait
+        time.sleep(wait)
+
+
+def get(url, timeout=25, **kw):
+    """Fetch a feed or a page (headers=PAGE_HEADERS) as the monitor; see fetch()."""
+    return fetch(url, timeout=timeout, **kw)
+
+
+def retrieval_counts(kinds=None):
+    """build.json: this build's retrieval. Per source, without its name (the source list is private): its type,
+    attempts, final status and whether a retry recovered it; and the totals."""
+    rows = sorted(({"type": ((kinds or {}).get(n) or ["Other feed or page"])[0], **r} for n, r in FETCH_LOG.items()),
+                  key=lambda r: (r["type"], -r["attempts"], r["status"]))
+    again = [r for r in rows if r["attempts"] > 1]
+    return {"sources": len(rows), "retried": len(again), "recovered": sum(1 for r in again if r["recovered"]),
+            "failed": sum(1 for r in rows if r["status"] != "ok"), "added_seconds": round(_retry_spent[0]),
+            "per_source": rows}
 
 
 # ------------------------------------------------------------- private store
@@ -1766,7 +1837,7 @@ def fetch_rss(sources, now, default_days):
     items, dead, n_empty = [], [], 0
     for s in sources:
         try:
-            parsed = feedparser.parse(get(s["url"]).content)
+            parsed = feedparser.parse(get(s["url"], source=s["name"]).content)
         except requests.HTTPError as e:
             dead.append(f"{s['name']}: HTTP {getattr(e.response, 'status_code', '?')} [{s['url']}]")
             continue
@@ -1811,14 +1882,15 @@ def fetch_arxiv(cfg, cutoff, cap):
            f"search_query={requests.utils.quote(cats)}"
            "&sortBy=submittedDate&sortOrder=descending&max_results=120")
     # arXiv can be slow or blocked from cloud IPs, but we must not stall the daily build.
-    # Bounded to 3 quick attempts (~1 min worst case): one retry on the bot UA for rate-limit
-    # recovery, then a browser-UA fallback. Never a proxy — the API is fully public.
-    parsed, last = None, "unknown error"
-    for ua, wait in ((BOT_UA, 0), (BOT_UA, 3), (BROWSER_UA, 0)):
+    # Two quick attempts (~45 s worst case), then its own second endpoint (RSS, below), which is asked with the polite
+    # retry: a long wait for the API would only delay the same papers.
+    parsed, last, tries = None, "unknown error", 0
+    for wait in (0, 3):
+        tries += 1
         if wait:
             time.sleep(wait)
         try:
-            r = requests.get(url, headers=ua, timeout=20)
+            r = requests.get(url, headers=FEED_HEADERS, timeout=20)
             r.raise_for_status()
             p = feedparser.parse(r.content)
             if p.entries:
@@ -1834,8 +1906,7 @@ def fetch_arxiv(cfg, cutoff, cap):
         # report the source as "fallback", not errored. Only when the RSS read fails too is arXiv errored.
         rss = arxiv_rss_url(cfg["categories"])
         try:
-            r = requests.get(rss, headers=BOT_UA, timeout=20)
-            r.raise_for_status()
+            r = get(rss, timeout=20, source="arXiv")
             entries = parse_arxiv_rss(r.content)
         except Exception as e:
             code = getattr(getattr(e, "response", None), "status_code", None)
@@ -1843,6 +1914,7 @@ def fetch_arxiv(cfg, cutoff, cap):
             return [], [f"arXiv: {last} [export.arxiv.org]; RSS fallback failed: {why}"], []
         note = f"arXiv: {last} [export.arxiv.org]; served from RSS fallback [{rss.split('://', 1)[1]}]"
         return _rank_arxiv(entries, cfg, cutoff, cap), [], [note]
+    _log_fetch("arXiv", tries, "ok")
     return _rank_arxiv(parsed.entries, cfg, cutoff, cap), [], []
 
 
@@ -1970,7 +2042,7 @@ def _article_date(url):
     if not url or not url.startswith("http") or "news.google.com" in url:
         return ""   # gnews URLs are redirects, not the article — no usable metadata
     try:
-        head = get(url).text[:40000]   # publication metadata lives in the <head>
+        head = get(url, headers=PAGE_HEADERS, retry=False).text[:40000]   # a date only: no retry; publication metadata lives in the <head>
     except Exception:
         return ""
     for rx in _ART_DATE_RES:
@@ -1990,7 +2062,7 @@ def fetch_scrape(sources):
     items, dead = [], []
     for s in sources:
         try:
-            soup = BeautifulSoup(get(s["url"]).text, "html.parser")
+            soup = BeautifulSoup(get(s["url"], headers=PAGE_HEADERS, source=s["name"]).text, "html.parser")
         except requests.HTTPError as e:
             dead.append(f"{s['name']}: HTTP {getattr(e.response, 'status_code', '?')} [{s['url']}]")
             continue
@@ -2052,7 +2124,7 @@ def fetch_pubmed(sources, default_days):
     items, dead = [], []
     for s in sources:
         try:
-            r = requests.get(f"{base}/esearch.fcgi", timeout=25, headers=UA, params={
+            r = fetch(f"{base}/esearch.fcgi", timeout=25, headers=UA, source=s["name"], params={
                 "db": "pubmed", "term": s["query"], "retmax": s.get("max", 8),
                 "sort": "date", "datetype": "pdat",
                 "reldate": _source_days(s, default_days), "retmode": "json",
@@ -2062,7 +2134,7 @@ def fetch_pubmed(sources, default_days):
             if not pmids:
                 continue
             time.sleep(0.4)   # NCBI asks for <= 3 requests/sec
-            r = requests.get(f"{base}/esummary.fcgi", timeout=25, headers=UA, params={
+            r = fetch(f"{base}/esummary.fcgi", timeout=25, headers=UA, source=s["name"], params={
                 "db": "pubmed", "id": ",".join(pmids), "retmode": "json",
             })
             r.raise_for_status()
@@ -2075,7 +2147,7 @@ def fetch_pubmed(sources, default_days):
         details = {}
         try:
             time.sleep(0.4)
-            fr = requests.get(f"{base}/efetch.fcgi", timeout=30, headers=UA, params={
+            fr = fetch(f"{base}/efetch.fcgi", timeout=30, headers=UA, params={
                 "db": "pubmed", "id": ",".join(pmids), "rettype": "abstract", "retmode": "xml",
             })
             fr.raise_for_status()
@@ -2136,7 +2208,7 @@ def fetch_gnews(sources, now, default_days):
         q = requests.utils.quote(s["query"])
         url = f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
         try:
-            parsed = feedparser.parse(get(url).content)
+            parsed = feedparser.parse(get(url, source=s["name"]).content)
         except Exception as e:
             dead.append(f"{s['name']} (via Google News): {type(e).__name__}: {str(e)[:100]}")
             continue
@@ -2206,10 +2278,6 @@ def _gnews_url_from_batch(text):
     return m.group(1).replace("\\/", "/").replace("\\u003d", "=").replace("\\u0026", "&")
 
 
-_GNEWS_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-             "(KHTML, like Gecko) Chrome/122.0 Safari/537.36")
-
-
 def _gnews_batch_body(aid, ts, sig):
     """Build the exact `f.req` body for Google's batchexecute `Fbv4je` (garturlreq) RPC. Pure/testable, so
     the payload STRUCTURE can be verified without the network — the earlier bug was a malformed structure.
@@ -2233,7 +2301,7 @@ def _resolve_gnews_url(url, timeout=6):
         _resolve_gnews_url.last_reason = "not a Google News article link"
         return None
     try:
-        r0 = requests.get(url, headers={"User-Agent": _GNEWS_UA}, timeout=timeout)
+        r0 = requests.get(url, headers=PAGE_HEADERS, timeout=timeout)
         html = r0.text
         sig = re.search(r'data-n-a-sg="([^"]+)"', html)
         ts = re.search(r'data-n-a-ts="([^"]+)"', html)
@@ -2245,7 +2313,7 @@ def _resolve_gnews_url(url, timeout=6):
         aid = url.split("/articles/")[1].split("?")[0]
         r = requests.post("https://news.google.com/_/DotsSplashUi/data/batchexecute",
                           data=_gnews_batch_body(aid, ts.group(1), sig.group(1)),
-                          headers={"User-Agent": _GNEWS_UA,
+                          headers={"User-Agent": USER_AGENT,
                                    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
                           timeout=timeout)
         out = _gnews_url_from_batch(r.text)
@@ -2373,8 +2441,8 @@ def fetch_federal_register(sources, lookback):
     since = (datetime.now(timezone.utc) - timedelta(days=lookback)).strftime("%Y-%m-%d")
     for s in sources:
         try:
-            r = requests.get("https://www.federalregister.gov/api/v1/documents.json",
-                             headers=UA, timeout=25, params={
+            r = fetch("https://www.federalregister.gov/api/v1/documents.json",
+                             headers=UA, timeout=25, source=s["name"], params={
                                  "per_page": s.get("max", 10), "order": "newest",
                                  "conditions[agencies][]": s["agency"],
                                  "conditions[term]": s["term"],
@@ -2421,8 +2489,8 @@ def fetch_openfda(cfg, lookback):
         terms = " OR ".join(f'{name_field}:"{t}"' for t in cfg["terms"])
         query = f'decision_date:[{since} TO {today}] AND {extra}({terms})'
         try:
-            r = requests.get(f"https://api.fda.gov/device/{ep}.json", headers=UA, timeout=25,
-                             params={"search": query, "limit": cfg.get("max", 15),
+            r = fetch(f"https://api.fda.gov/device/{ep}.json", headers=UA, timeout=25, ok_status=(404,),
+                             source="FDA — AI device authorisations", params={"search": query, "limit": cfg.get("max", 15),
                                      "sort": "decision_date:desc"})
             if r.status_code == 404:          # openFDA's way of saying "no matches"
                 continue
@@ -2498,7 +2566,7 @@ def fetch_ctgov(sources, lookback):
     items, dead = [], []
     for s in sources:
         try:
-            r = requests.get("https://clinicaltrials.gov/api/v2/studies", headers=UA, timeout=30, params={
+            r = fetch("https://clinicaltrials.gov/api/v2/studies", headers=UA, timeout=30, source=s["name"], params={
                 "query.term": s["query"],
                 "filter.advanced": f"AREA[LastUpdatePostDate]RANGE[{(datetime.now(timezone.utc) - timedelta(days=lookback)).strftime('%Y-%m-%d')},MAX]",
                 "pageSize": s.get("max", 10),
@@ -2779,6 +2847,8 @@ def log_history(items, terms, token=None, health=None, o=None, built_iso=None):
             "fallback": health.get("fallback", []),
             "detail": health.get("detail", {}),     # {source: {status, error_type, message}}, scrubbed
             "undated": health.get("undated", 0),
+            # {source: {attempts, status, recovered}} of every source retried or failed; absent = first attempt, ok
+            "retrieval": {n: dict(r) for n, r in sorted(FETCH_LOG.items()) if r["attempts"] > 1 or r["status"] != "ok"},
         }
     hist = history_with_row(hist, row)                            # one row per day, the latest build wins
     hist = hist[-400:]                                            # ~13 months
@@ -2858,6 +2928,10 @@ def run_private_extensions(ext, cfg, lookback_days, token=None):
     except Exception as e:
         ci_annotate("warning", "Private extension", f"fetch raised {type(e).__name__}")
         return [], [], f"private extensions failed ({type(e).__name__}); {n_cfg} configured source(s) skipped"
+    names = [e["name"] for g in private_groups(ext) for e in (cfg.get(g) or [])]
+    errors = {failed_source_name(d, names): source_error_detail(d, "errored")[1]["error_type"] for d in dead or []}
+    for n in names:                                           # the extension makes its own requests: one attempt each
+        _log_fetch(n, 1, errors.get(n, "ok"))
     return list(items or []), list(dead or []), f"private extensions: {len(items or [])} items"
 
 
@@ -6249,9 +6323,9 @@ def parse_fda_list(text):
 
 def fetch_fda_list(get=None):
     """(rows, updated, error): the FDA's public list of AI-enabled devices, from the CSV its page links to."""
-    get = get or requests.get
+    get = get or fetch
     try:
-        p = get(FDA_AI_LIST_PAGE, headers=UA, timeout=60)
+        p = get(FDA_AI_LIST_PAGE, headers=PAGE_HEADERS, timeout=60)
         p.raise_for_status()
         link, updated = fda_list_page(p.content.decode("utf-8", errors="replace"))
         if not link:
@@ -8291,6 +8365,8 @@ def write_manifest(items, health, feed_log=None, built_iso=None):
         "gnews_redirect_items": sum(1 for i in items if "news.google.com" in (i.get("url") or "")),
         # 2026-12-17: Google News resolution this build: attempted, resolved and why the rest failed (counts only)
         "gnews_resolution": dict(GNEWS_RESOLUTION),
+        # 2026-12-20: attempts, final status and recovery per source, without names (the source list is private)
+        "retrieval": retrieval_counts(health.get("source_kinds")),
         "qa": dict(_QA_STATS),
         "qa_passed": True,
         # A-25: the private feed-log write result. write_ok false = today's new rows were NOT logged (loud: also
@@ -9130,6 +9206,10 @@ PUBLICATION_CHECKS_HTML = (
     "failed sources feed are listed under Build health.")
 
 
+RETRY_NOTE = ("Sources that refuse a request are retried up to twice with a delay; the monitor identifies itself and does "
+              "not disguise automated access.")
+
+
 def footer_reliability(health=None):
     """The footer's Reliability line (every page): accuracy with its interval, decision identification, coverage and
     the build status."""
@@ -9344,7 +9424,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
         f'normal, not a failure. <span id="source-count-defs">{html.escape(SOURCE_COUNT_DEFS)}</span> Served from '
         'fallback: read from its backup endpoint (counted separately).</p></figure>')
     _m2_html = source_status_html((health or {})["source_status"]) if (health or {}).get("source_status") else ""
-    _safeguards = f'<p class="abt" id="publication-checks">{PUBLICATION_CHECKS_HTML}</p>'
+    _safeguards = (f'<p class="abt" id="publication-checks">{PUBLICATION_CHECKS_HTML}</p>'
+                   f'<p class="abt" id="retry-note">{html.escape(RETRY_NOTE)}</p>')
 
     # attach a transparent importance score + reasons + jurisdiction, so the feed can
     # sort by importance/geography and show each item WHY it ranks where it does
@@ -10518,6 +10599,7 @@ def main():
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=st["lookback_days"])   # default window; arXiv uses it directly
 
+    reset_fetch_log()
     print("fetching RSS…")
     items, dead = fetch_rss(cfg["rss"], now, st["lookback_days"])
     print(f"  {len(items)} items")
@@ -10565,6 +10647,8 @@ def main():
     sc, d3 = fetch_scrape(cfg["scrape"])
     items += sc; dead += d3
     print(f"  {len(sc)} links")
+    _rc = retrieval_counts()                          # counts only: the Actions log is public
+    print(f"  retries: {_rc['retried']} source(s) asked again, {_rc['recovered']} recovered, {_rc['added_seconds']} s added")
 
     # AI / digital-health relevance gate — drop general non-AI items from broad feeds/queries
     # (regulator news, whole-journal HEOR, general CMS notices, site-scoped press). Sources that

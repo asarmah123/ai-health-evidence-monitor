@@ -560,7 +560,7 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                 sample = ext[:: max(1, len(ext) // _LINK_SAMPLE)][:_LINK_SAMPLE]
                 for i in sample:
                     try:
-                        r = requests.head(i["url"], timeout=8, allow_redirects=True)
+                        r = requests.head(i["url"], timeout=8, allow_redirects=True, headers=B.PAGE_HEADERS)
                         if r.status_code in (404, 410):
                             R.warn("Evidence", "E09_dead_link", "Sampled source link returns 404/410",
                                    f"{i.get('title','?')[:55]} → {i['url'][:60]}")

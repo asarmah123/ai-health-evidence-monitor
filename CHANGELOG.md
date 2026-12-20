@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-20 (polite retry; no taxonomy change)
+
+- Every request names the monitor and its public address. The browser identity used as a fallback for sources that
+  refused the monitor, and for decoding news links, is removed: a source that keeps refusing is reported as failed.
+- A source that refuses a request, is overloaded or times out (HTTP 403, 415, 429, 502, 503, 504) is asked again up to
+  twice, after 30 and 60 seconds or the time its Retry-After header names (at most 120 s). Retries add at most about six
+  minutes to a build. 404 and 410 are not retried.
+- `build.json` has a `retrieval` section: attempts, final status and recovery per source, without source names.
+
 ## 2026-12-20 (consistent labels; no taxonomy change)
 
 - Every item shows one badge, worded the same on the Briefing, in Evidence and in RSS: its item type, and for a secondary
