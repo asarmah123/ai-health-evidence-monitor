@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.84**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.85**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -237,6 +237,14 @@ holds (2026-12-20).
    self-supervised and contrastive learning are a technology signal.
 5. **Ranking.** An item whose relevance was read from its title only ranks one point lower, so Briefing Latest and
    Featured prefer items confirmed from their text.
+
+*2.85 rules.*
+
+1. **Materials science without health use.** A title about materials science, chemistry or sensor engineering
+   (fabrication, heterojunctions, MXenes, nanocomposites, thin films, perovskites, catalysts, batteries, gas sensing)
+   with no health term and no health use (a biosensor, a body fluid, a wearable, an implant, imaging) is `Adjacent AI`
+   ("materials science without health use") and is not published, in every domain but Regulation and Market access.
+   It is read from the title: boilerplate in an abstract ("human health protection") is not a health use.
 
 ---
 

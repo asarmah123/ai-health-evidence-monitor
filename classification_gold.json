@@ -1671,6 +1671,48 @@
    "expect_decision_type": "",
    "expect_payer_type": "",
    "expect_record_status": "journal-indexed article"
+  },
+  {
+   "title": "Fabrication of CuI/Ti3C2Tx Mott-Schottky Junctions via Interface Engineering for High-Performance NO2 Sensing and Humidity Algorithm Compensation.",
+   "source": "PubMed",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43218272/",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "machine learning",
+    "health"
+   ],
+   "case": "2.85",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article"
+  },
+  {
+   "title": "A Biomarker Signature from Erythrocyte Extracellular Vesicles Distinguishes Parkinson's Disease.",
+   "source": "PubMed",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43220099/",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "machine learning",
+    "patients",
+    "diagnosis"
+   ],
+   "case": "2.85",
+   "expect_stage": "clinical",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article",
+   "expect_materiality": "new_evidence"
   }
  ]
 }

@@ -345,7 +345,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
 
 
 def test_relevance_gate():
@@ -4640,7 +4640,7 @@ def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
     assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
-                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
+                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -6493,7 +6493,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -7700,7 +7700,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -8414,7 +8414,7 @@ def test_trial_registrations_are_not_a_study_design():
 
 
 def test_taxonomy_276():
-    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
     import validate_build as vb
     for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
         assert et in vb._KNOWN_ETYPES, et
@@ -8798,7 +8798,7 @@ def test_accuracy_states_the_taxonomy_it_was_measured_on():
 
 
 def test_taxonomy_277():
-    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
 
 
 
@@ -9069,11 +9069,11 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
 
 
 def test_taxonomy_278():
-    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
 
 
 def test_taxonomy_279():
-    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
 
 
 def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum_to_the_total():
@@ -9256,7 +9256,7 @@ def test_site_description_is_one_text_everywhere_and_the_old_framing_is_gone():
 
 # --------- 2.80: relevance gate, vendor press, ranking for the audience ---------
 def test_taxonomy_280():
-    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
 
 
 def test_280_geography_keys_are_whole_tokens():
@@ -11091,7 +11091,7 @@ def test_nice_gold_rows_and_version():
     by = {r["expect_stage"]: r for r in rows if r["expect_stage"] != "(excluded)"}
     assert set(by) == {"regulation"} and by["regulation"]["expect_region"] == "Europe"
     assert all(r["expect_region"] == "" for r in rows if r["expect_stage"] == "(excluded)")
-    assert build.TAXONOMY_VERSION in ("2.82", "2.83", "2.84")
+    assert build.TAXONOMY_VERSION in ("2.82", "2.83", "2.84", "2.85")
 
 
 
@@ -11163,7 +11163,11 @@ def test_283_gold_rows_and_version():
 
 
 def test_284_taxonomy_and_counting_rules():
-    assert build.TAXONOMY_VERSION == "2.84" and build.COUNTING_RULES[-1] == ("2026-12-22", "2.84")
+    assert ("2026-12-22", "2.84") in build.COUNTING_RULES
+
+
+def test_285_taxonomy_and_counting_rules():
+    assert build.TAXONOMY_VERSION == "2.85" and build.COUNTING_RULES[-1] == ("2026-12-22", "2.85")
 
 
 _ACC283 = ("Classification accuracy 91% (95% CI 83\u201396%; n = 79; all three of scope, domain and item type correct; "
@@ -11713,6 +11717,34 @@ def test_licence_line_in_readme_about_and_license_data():
     # the reports' cite block is unchanged
     import reports
     assert "CC BY" not in reports.cite({"month": "2026-11", "version": "1", "published": "2026-12-21", "taxonomy": "2.84"})
+
+
+
+# --- 2.85: materials science or sensor engineering with no health use is not published ----------------------------
+def test_285_materials_science_without_health_use_is_adjacent_in_every_gated_domain():
+    cui = ("Fabrication of CuI/Ti3C2Tx Mott-Schottky Junctions via Interface Engineering for High-Performance NO2 Sensing "
+           "and Humidity Algorithm Compensation.")
+    abstract = ("In the fields of environmental monitoring, industrial safety, and human health protection, there is a "
+                "growing need for NO2 sensors. We introduce a machine learning-assisted humidity compensation strategy.")
+    base = {"title": cui, "source": "PubMed", "url": "https://pubmed.ncbi.nlm.nih.gov/43218272/", "summary": abstract,
+            "_text": abstract}
+    for layer in ("clinical", "heor", "research", "industry"):
+        assert build.adjacent_reason(dict(base, layer=layer)) == build.MATERIALS_WITHOUT_HEALTH, layer
+    assert build.adjacent_reason(dict(base, layer="clinical"), title_only=True) == build.MATERIALS_WITHOUT_HEALTH
+    for layer in ("regulation", "access"):
+        assert build.adjacent_reason(dict(base, layer=layer)) != build.MATERIALS_WITHOUT_HEALTH, layer
+    # a health use in the title keeps the item
+    for t in ("MXene-based wearable sweat sensor with machine learning for glucose monitoring",
+              "Graphene field-effect transistor biosensor with deep learning detects SARS-CoV-2",
+              "Breath analysis gas sensor array with machine learning for lung cancer screening",
+              "Machine learning for perovskite X-ray detectors in medical imaging",
+              "A Biomarker Signature from Erythrocyte Extracellular Vesicles Distinguishes Parkinson's Disease.",
+              # a health use with no health term, and a health term with no listed use
+              "Fabrication of an MXene nanocomposite sweat sensor for lactate monitoring",
+              "Gas sensor array for exhaled NH3 with machine learning",
+              "Fabrication of perovskite thin films for cancer treatment with machine learning"):
+        assert build.adjacent_reason(dict(base, title=t, layer="clinical")) == "", t
+    assert "materials science or sensor engineering with no health use" in build.SCOPE_NOTE
 
 
 if __name__ == "__main__":

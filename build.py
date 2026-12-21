@@ -347,11 +347,15 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       "abstract via Crossref / PubMed / publisher". Learning methods named without "AI" (graph learning, transfer
 #       learning, self-supervised, contrastive learning) are a technology signal. (3) An item still read from its title
 #       only ranks one point lower.
-TAXONOMY_VERSION = "2.84"
+# 2.85: a title about materials science, chemistry or sensor engineering (fabrication, heterojunctions, MXenes,
+#       nanocomposites, catalysts, batteries, gas sensing) with no health term and no health use is Adjacent AI
+#       ("materials science without health use") in every domain but Regulation and Market access. Found by the review
+#       of a gas-sensor paper kept as Clinical evidence on its abstract's boilerplate ("human health protection").
+TAXONOMY_VERSION = "2.85"
 # The counting rules: (first build date, version) of every change that moves published counts. Each history row records
 # the version it was counted under, so a trend compares builds counted the same way. Add a line with any such change
 # (it need not be a taxonomy change: 2.80 includes the near-duplicate merge fix of the same day).
-COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"), ("2026-12-22", "2.84"))
+COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"), ("2026-12-22", "2.84"), ("2026-12-22", "2.85"))
 COUNTING_RULES_VERSION = COUNTING_RULES[-1][1]
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
@@ -4175,7 +4179,9 @@ SCOPE_NOTE = ("Published items are about AI in health. A Research, Clinical evid
               "or the site's address, never the title) about a company's own product is not published in any domain; a "
               "regulatory approval reported only in such a release is not counted as a report. A market-research release "
               "(a market's size, share, outlook or forecast, a CAGR, an outlook over a span of years) is not published in "
-              "any domain. Investor content (stock tips, stock lists, buy or sell ratings) is not published either.")
+              "any domain. Investor content (stock tips, stock lists, buy or sell ratings) is not published either. Outside "
+              "Regulation and Market access, materials science or sensor engineering with no health use (read from the "
+              "title) is not published.")
 # 2.81: Methods → Classification: which text each rule reads
 RULE_TEXT_NOTE = ("Relevance: title, full abstract and keywords where available; for a trial registration, the titles, "
                   "summary, detailed description, conditions, interventions and arms. Other facets: title and metadata "
@@ -4204,6 +4210,24 @@ _REL_AI_TERMS_RE = re.compile(
 _DTX_SUBJECT_RE = re.compile(r"\bdiga\b|digitale gesundheitsanwendung|digital health applications?"
                              r"|digital therap\w*|prescription digital|\bdtx\b")
 DTX_WITHOUT_AI = "digital therapeutic without AI"
+# 2.85: a title about materials science, chemistry or sensor engineering with no health term and no health use (a
+# biosensor, a body fluid, a wearable, an implant) is "materials science without health use" in every domain but
+# Regulation and Market access. Read from the title: an abstract's boilerplate ("human health protection") is not a use.
+MATERIALS_WITHOUT_HEALTH = "materials science without health use"
+_MATERIALS_TITLE_RE = re.compile(
+    r"\bfabricat\w*|heterojunction|schottky|\bmxenes?\b|ti3c2|nanocomposite|nanosheet|nanowire|thin films?\b|perovskite"
+    r"|electrocatal|photocatal|\bcatalys[ti]|\bbatter(?:y|ies)\b|supercapacitor|chemiresist|gas sens\w*|\bno2\b|\bnh3\b"
+    r"|\bh2s\b|\bcorrosion\b|\balloys?\b|semiconductor", re.I)
+_MATERIALS_HEALTH_USE_RE = re.compile(
+    r"\bbio\w*|virus|viral|sars|covid|bacteri|pathogen|\bblood|sweat|breath|urine|saliva|glucose|wearable|implant"
+    r"|exhal|tissue|wound|x.?ray|imaging", re.I)
+
+
+def is_materials_without_health(title):
+    """2.85: see MATERIALS_WITHOUT_HEALTH."""
+    t = title or ""
+    return (bool(_MATERIALS_TITLE_RE.search(t)) and not _MATERIALS_HEALTH_USE_RE.search(t)
+            and not has_health_signal(t, ""))
 # 2.80: a basic-biology title (proteins, genes, cells, molecules) with no health term in the title is AI without health:
 # the title, not a motivating sentence in the abstract, says what the work is about. Drug discovery and drug design
 # are health.
@@ -4425,6 +4449,8 @@ def adjacent_reason(i, title_only=False):
     layer = i.get("layer", "")
     if not title_only and is_dtx_without_ai(i):
         return DTX_WITHOUT_AI
+    if layer not in ("regulation", "access") and is_materials_without_health(i.get("title", "")):
+        return MATERIALS_WITHOUT_HEALTH                                               # 2.85
     if layer in AI_GATED_HEALTH_LAYERS:
         if title_only or has_tech_signal(i) or relevance_basis(i) == BASIS_TITLE_ONLY:
             return ""

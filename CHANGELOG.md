@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22 (taxonomy 2.85: materials science without health use)
+
+- A title about materials science, chemistry or sensor engineering with no health term and no health use is not
+  published (relevance: Adjacent AI, "materials science without health use"), outside Regulation and Market access.
+  In the last three builds this removes one gas-sensor paper from Clinical evidence.
+- Gold: two rows added (the gas-sensor paper excluded; a machine-learning biomarker study kept).
+- Counting rules 2.85: published counts change from the next build.
+
 ## 2026-12-21 (licence)
 
 - Code: MIT. Data, reports and classifications: CC BY 4.0. Third-party titles and links remain © their publishers.

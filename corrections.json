@@ -232,6 +232,14 @@
    "facet": "Scope (relevance); ranking",
    "what": "Releases on press-release distribution sites and market-research releases (for example a market outlook for 2026 to 2035) were published. They are no longer published, in any domain. Journal and preprint items that arrived with their title only were published without the relevance check; their abstract is now looked up by DOI and checked. In the last three builds this removes one market-research release and two studies without an AI term; an item still read from its title only ranks one point lower.",
    "why": "A market-research release from a press-release site was published in Market access, and studies without AI reached the Evidence page because only their title was read."
+  },
+  {
+   "date": "2026-12-22",
+   "taxonomy": "2.85",
+   "page": "All pages",
+   "facet": "Scope (relevance)",
+   "what": "A materials-science paper (a gas sensor with a machine-learning humidity correction) was published as Clinical evidence. Materials science, chemistry or sensor engineering with no health use, read from the title, is no longer published outside Regulation and Market access. In the last three builds this removes one item.",
+   "why": "The paper passed on its abstract's general wording about human health and on its machine-learning method; it has no health use."
   }
  ]
 }
