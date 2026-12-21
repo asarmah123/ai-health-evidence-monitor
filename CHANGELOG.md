@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21 (workflow actions pinned)
+
+- The third-party mail action in the daily and weekly workflows is pinned to a full commit SHA (v3.11.0, the
+  release its v3 tag pointed to), with the version in a comment.
+
 ## 2026-12-21 (Google News links)
 
 - Google News links are no longer decoded. A Google News item keeps its news.google.com link, marked "(via Google

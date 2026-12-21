@@ -11681,5 +11681,20 @@ def test_no_google_news_decoder_and_items_keep_their_google_news_link():
     assert "E12_gnews_prevalence" in Path(vb.__file__).read_text(encoding="utf-8")
 
 
+
+def test_third_party_actions_are_pinned_to_a_commit_sha_with_the_version_in_a_comment():
+    import re as _re
+    found = 0
+    for wf in sorted((_ROOT / ".github" / "workflows").glob("*.yml")):
+        for line in wf.read_text(encoding="utf-8").splitlines():
+            m = _re.search(r"uses:\s*([\w.-]+)/([\w./-]+)@(\S+)(.*)", line)
+            if not m or m.group(1) in ("actions", "github"):
+                continue
+            found += 1
+            assert _re.fullmatch(r"[0-9a-f]{40}", m.group(3)), (wf.name, line)
+            assert _re.search(r"#\s*v\d+\.\d+\.\d+", m.group(4)), (wf.name, line)
+    assert found >= 2
+
+
 if __name__ == "__main__":
     sys.exit(_run())

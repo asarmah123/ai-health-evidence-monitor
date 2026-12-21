@@ -193,7 +193,7 @@ jobs:
       - name: Email validation report
         if: always() && steps.val.outputs.have == 'true'
         continue-on-error: true   # a mail hiccup must not mark a successfully-published build as failed
-        uses: dawidd6/action-send-mail@v3
+        uses: dawidd6/action-send-mail@4226df7daafa6fc901a43789c49bf7ab309066e7  # v3.11.0
         with:
           server_address: smtp.gmail.com
           server_port: 465
