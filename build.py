@@ -339,11 +339,19 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       an item whose subject (title) is a digital therapeutic or DiGA and whose text has no AI term is not published
 #       (adjacent_reason "digital therapeutic without AI"). A journal, preprint or registry item whose abstract the build
 #       does not hold is still not judged on its title. Found by the classification audit of 21 December 2026.
-TAXONOMY_VERSION = "2.83"
+# 2.84: (1) a press release on a press-release distribution site (openPR, EIN Presswire, PRWeb, Newswire, PRLog and the
+#       like; read from the publisher or the site's address, never the title) is a vendor release, and a market-research
+#       release (a market's size, share, outlook or forecast, a CAGR, an outlook over 20xx to 20xx) is excluded, in every
+#       domain. (2) A journal or preprint item held by its title only is looked up by DOI (Crossref, PubMed, the article
+#       page's description; cached; fails open) and the relevance gate reads the abstract; relevance_basis records
+#       "abstract via Crossref / PubMed / publisher". Learning methods named without "AI" (graph learning, transfer
+#       learning, self-supervised, contrastive learning) are a technology signal. (3) An item still read from its title
+#       only ranks one point lower.
+TAXONOMY_VERSION = "2.84"
 # The counting rules: (first build date, version) of every change that moves published counts. Each history row records
 # the version it was counted under, so a trend compares builds counted the same way. Add a line with any such change
 # (it need not be a taxonomy change: 2.80 includes the near-duplicate merge fix of the same day).
-COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"))
+COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"), ("2026-12-22", "2.84"))
 COUNTING_RULES_VERSION = COUNTING_RULES[-1][1]
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
@@ -1404,7 +1412,10 @@ def refine_regulation_layer(items):
 # literal "algorithm defined in"; "…Algorithm Validated…", "Phenotype Algorithm…", "Case Definition…" leaked
 # into HEOR via Sentinel's always-HEOR source).
 _SENTINEL_ALGO_RE = re.compile(r"algorithm|case definition|phenotyp|computable|(claims|code).based (definition|algorithm)", re.I)
-_PR_WIRE_SRC_RE = re.compile(r"pr newswire|business ?wire|globe ?newswire|prweb|accesswire|einnews|newswire\.com", re.I)
+_PR_WIRE_SRC_RE = re.compile(r"pr newswire|business ?wire|globe ?newswire|prweb|accesswire|einnews|newswire\.com"
+                             # 2.84: press-release distribution sites, by the publisher's name (a news search gives it)
+                             r"|\bopenpr\b|\bein presswire\b|^\s*newswire\s*$|\bprlog\b|\bpressat\b|\bissuewire\b"
+                             r"|\b24-7 ?press ?release\b", re.I)
 # Lightweight, non-substantive review FORMATS (A-10 family 2: was only "quick review"). Decision D4
 # (2026-12-02): narrative and scoping reviews are excluded too. Systematic reviews and meta-analyses stay, even
 # when the title also names a narrative synthesis or a scoping step (_SYSTEMATIC_REVIEW_RE wins). Rapid,
@@ -1424,7 +1435,14 @@ def _is_news_item(i):
 
 
 _PR_WIRE_HOST_RE = re.compile(r"(?:^|\.)(?:prnewswire|businesswire|globenewswire|prweb|accesswire|einpresswire"
-                              r"|newswire|newsfilecorp)\.(?:com|ca|co\.uk)$", re.I)
+                              r"|newswire|newsfilecorp|openpr|prlog|pressat|issuewire|24-7pressrelease)"
+                              r"\.(?:com|ca|co\.uk|de|org|net)$", re.I)
+# 2.84: a market-research release, read from the title: a market's size, share, outlook, forecast or growth, a CAGR, or
+# an outlook or forecast over a span of years. "Market access" and a study that forecasts something are not one.
+_MARKET_REPORT_RE = re.compile(
+    r"\bmarket\s+(?:size|share|outlook|forecast|research|report|analysis|trends?|growth|insights?|landscape|competitive)\b"
+    r"|\bmarket\b(?!\s+access)[^.:;|]{0,40}\b(?:outlook|forecast)\b|\bcagr\b"
+    r"|\b(?:outlook|forecast)\b[^.:;|]{0,12}\b20\d\d\s*(?:to|-|\u2013|\u2014|through)\s*20\d\d\b", re.I)
 # a release whose issuer is a public, academic or professional body is not a vendor release (title names the issuer)
 _NONCOMMERCIAL_ISSUER_RE = re.compile(r"\buniversit|\bassociation\b|\bsociety\b|\bfoundation\b|\binstitute\b"
                                       r"|\bministry\b|\bgovernment\b|\bcouncil\b|\bnhs\b|\bacademy\b|\bcollege of\b",
@@ -1432,13 +1450,21 @@ _NONCOMMERCIAL_ISSUER_RE = re.compile(r"\buniversit|\bassociation\b|\bsociety\b|
 
 
 def is_wire_release(i):
-    """2.80: carried by a press-release wire: the feed name, the publisher (a news search names it) or the link host."""
+    """2.80: carried by a press-release wire: the feed name, the publisher (a news search names it) or the link host.
+    2.84: press-release distribution sites (openPR, EIN Presswire, PRWeb, Newswire, PRLog and the like) too, and the
+    publisher's own address as a news search gives it. Never the title."""
     from urllib.parse import urlparse
     names = (i.get("source", "") or "", i.get("publisher", "") or "")
     if any(_PR_WIRE_SRC_RE.search(n) for n in names):
         return True
-    hosts = [urlparse(u).netloc.lower() for u in (i.get("resolved_url") or "", i.get("url") or "") if u]
+    hosts = [urlparse(u).netloc.lower() for u in (i.get("resolved_url") or "", i.get("url") or "",
+                                                  i.get("publisher_url") or "") if u]
     return any(_PR_WIRE_HOST_RE.search(h) for h in hosts)
+
+
+def is_market_report(title):
+    """2.84: a market-research release (market size, share, outlook or forecast; a CAGR; an outlook over 20xx to 20xx)."""
+    return bool(_MARKET_REPORT_RE.search(title or ""))
 
 
 def is_vendor_release(i):
@@ -1503,6 +1529,9 @@ def _is_out_of_scope(i):
     #     excluded in every domain, as Methods states; a regulator approval reported only in such a release is
     #     excluded too, not kept as an unconfirmed report. (Was: coverage / regulatory claims only, by feed name.)
     if is_vendor_release(i):
+        return True
+    #     2.84: a market-research release is excluded in every domain
+    if is_market_report(ti):
         return True
     #     2.80: investor content (stock tips, stock lists, buy / sell ratings) is excluded in every domain
     if is_stock_tip(ti):
@@ -4233,16 +4262,21 @@ SCOPE_NOTE = ("Published items are about AI in health. A Research, Clinical evid
               "it is in no page, count, featured slot, RSS feed or export. In every domain, Regulation and Market access "
               "included, an item about a digital therapeutic or DiGA with no AI term (digital therapeutic without AI) is "
               "not published either. Event and webinar listings are not published in any "
-              "domain. A press release on a press-release wire about a company's own product is not published in any "
-              "domain; a regulatory approval reported only in such a release is not counted as a report. Investor content (stock tips, "
-              "stock lists, buy or sell ratings) is not published either.")
+              "domain. A press release on a press-release wire or a press-release distribution site (read from the publisher "
+              "or the site's address, never the title) about a company's own product is not published in any domain; a "
+              "regulatory approval reported only in such a release is not counted as a report. A market-research release "
+              "(a market's size, share, outlook or forecast, a CAGR, an outlook over a span of years) is not published in "
+              "any domain. Investor content (stock tips, stock lists, buy or sell ratings) is not published either.")
 # 2.81: Methods → Classification: which text each rule reads
 RULE_TEXT_NOTE = ("Relevance: title, full abstract and keywords where available; for a trial registration, the titles, "
                   "summary, detailed description, conditions, interventions and arms. Other facets: title and metadata "
-                  "(source, date, publication type and a short summary where the source gives one). A journal, preprint or "
-                  "registry item in Clinical evidence or HEOR & HTA whose abstract or description is not available to the "
+                  "(source, date, publication type and a short summary where the source gives one). A journal or preprint "
+                  "item that arrives with its title only is looked up by its DOI: the abstract via Crossref, PubMed or the "
+                  "publisher (the article page's own description), and the relevance gate then reads it (the export records "
+                  "\u201cabstract via Crossref\u201d, \u201cvia PubMed\u201d or \u201cvia publisher\u201d). A journal, preprint or "
+                  "registry item in Clinical evidence or HEOR & HTA whose abstract or description is still not available to the "
                   "build is not judged on its title alone: it stays, and the export records \u201c" "title only \u2014 not gated"
-                  "\u201d (relevance_basis). Before that, an intake filter keeps items that mention AI or digital health in "
+                  "\u201d (relevance_basis); it ranks one point lower. Before that, an intake filter keeps items that mention AI or digital health in "
                   "the title, short summary or keywords.")
 ADJACENT_AI = "Adjacent AI"
 # 2.80: the technology test of the relevance facet: an AI term, an AI method or a paired "algorithm". Digital health
@@ -4254,7 +4288,9 @@ _REL_AI_TERMS_RE = re.compile(
     r"|natural language processing|predictive model|predictive analytics?|clinical decision support|decision support"
     r"|computer aided|autonomous|ambient voice|radiomics|automated (?:detection|diagnosis|triage)|chatbot|chatgpt"
     r"|\bgpt\b|\bagents?\b|agentic|\brobot\w*|information extraction|digital twin"
-    r"|\bclassifiers?\b|\bsemi ?supervised\b|automated sleep (?:staging|scoring|stagers?)")                       # 2.81
+    r"|\bclassifiers?\b|\bsemi ?supervised\b|automated sleep (?:staging|scoring|stagers?)"                        # 2.81
+    # 2.84: learning methods an abstract names without "AI" or "machine learning"
+    r"|graph (?:learning|neural)|transfer learning|representation learning|self supervised|contrastive learning")
 # 2.83: an item whose subject (title) is a digital therapeutic or DiGA; without an AI term it is out in every domain
 _DTX_SUBJECT_RE = re.compile(r"\bdiga\b|digitale gesundheitsanwendung|digital health applications?"
                              r"|digital therap\w*|prescription digital|\bdtx\b")
@@ -4309,10 +4345,133 @@ def relevance_basis(i):
         return "AI-only source"
     st = i.get("stype") or source_type(i)
     if i.get("_text"):
+        if i.get("_text_via"):                                                   # 2.84: abstract lookup
+            return f"abstract via {i['_text_via']}"
         return "title and registry record" if st == "Trial registry" else "title, full abstract and keywords"
     if st in _GATE_RECORD_TYPES and i.get("layer") in AI_GATED_HEALTH_LAYERS:
         return BASIS_TITLE_ONLY
     return "title and short summary"
+
+
+# 2.84: abstract lookup for a journal or preprint item the build holds by its title only. DOI → Crossref's abstract →
+# PubMed (by DOI) → the article page's description. Polite (one request a second, the monitor's own User-Agent), cached
+# by DOI; a lookup that fails leaves the item as it was (title only — not gated: it stays).
+_DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s\"'<>?#]+)", re.I)
+ABSTRACT_RETRY_DAYS = 3                  # a DOI with no abstract anywhere is asked again after 3 days
+# the content runs to the matching quote, so an apostrophe inside a double-quoted description does not end it
+_DESC_META_RE = re.compile(r'<meta\s+[^>]*?(?:name|property)\s*=\s*["\'](?:citation_abstract|dc\.description|description'
+                           r'|og:description)["\'][^>]*?content\s*=\s*(?P<q>["\'])(?P<c>.*?)(?P=q)', re.I | re.S)
+_DESC_META_RE2 = re.compile(r'<meta\s+[^>]*?content\s*=\s*(?P<q>["\'])(?P<c>.*?)(?P=q)[^>]*?(?:name|property)\s*=\s*["\']'
+                            r'(?:citation_abstract|dc\.description|description|og:description)["\']', re.I | re.S)
+_WORD5_RE = re.compile(r"[a-z]{5,}")
+
+
+def item_doi(i):
+    """2.84: the item's DOI: its doi field, a DOI in its link (doi.org, bioRxiv, medRxiv), an npj / Nature article link,
+    or "doi:" in its summary; '' when there is none."""
+    if (i.get("doi") or "").startswith("10."):
+        return i["doi"].strip()
+    url = i.get("url", "") or ""
+    m = _DOI_RE.search(url)
+    if m:
+        return m.group(1).rstrip(".,;)")
+    m = re.search(r"nature\.com/articles/(s\d{5}-\d{3}-\d{5}-[0-9a-z])", url, re.I)
+    if m:
+        return "10.1038/" + m.group(1)
+    m = re.search(r"\bdoi:\s*(10\.\d{4,9}/\S+)", i.get("summary", "") or "", re.I)
+    return m.group(1).rstrip(".,;)") if m else ""
+
+
+def _plain_abstract(text):
+    t = html.unescape(re.sub(r"<[^>]+>", " ", text or ""))
+    t = re.sub(r"\s+", " ", t).strip()
+    return re.sub(r"^(?:abstract|summary)\s*[:.]?\s+", "", t, flags=re.I)
+
+
+def _page_description(page, title):
+    """The article page's own description, when it reads as this article's: 100 characters or more, sharing two words
+    of five letters or more with the title (a site-wide description does not)."""
+    tw = set(_WORD5_RE.findall((title or "").lower()))
+    for rx in (_DESC_META_RE, _DESC_META_RE2):
+        for m in rx.finditer(page or ""):
+            d = _plain_abstract(m.group("c"))
+            if len(d) >= 100 and len(tw & set(_WORD5_RE.findall(d.lower()))) >= 2:
+                return d
+    return ""
+
+
+def _default_get(url, params=None, **kw):
+    import requests
+    hdr = PAGE_HEADERS if not ("api.crossref.org" in url or "eutils" in url) else UA
+    return requests.get(url, params=params, headers=hdr, timeout=20, allow_redirects=True)
+
+
+def _lookup_abstract(doi, it, get, sleep):
+    """(text, via) or ('', '')."""
+    try:
+        r = get(f"https://api.crossref.org/works/{doi}")
+        if r.ok:
+            a = _plain_abstract(((r.json() or {}).get("message") or {}).get("abstract", ""))
+            if len(a) >= 40:
+                return a, "Crossref"
+    except Exception:
+        pass
+    sleep(1)
+    try:
+        r = get("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+                params={"db": "pubmed", "term": f"{doi}[doi]", "retmode": "json"})
+        ids = (r.json() or {}).get("esearchresult", {}).get("idlist", []) if r.ok else []
+        if len(ids) == 1:
+            sleep(1)
+            r = get("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
+                    params={"db": "pubmed", "id": ids[0], "rettype": "abstract", "retmode": "xml"})
+            a = (_parse_pubmed_xml(r.content).get(ids[0]) or {}).get("abstract", "") if r.ok else ""
+            if len(a) >= 40:
+                return a, "PubMed"
+    except Exception:
+        pass
+    sleep(1)
+    try:
+        u = it.get("url", "") or ""
+        page_url = u if u.startswith("http") and not re.search(r"news\.google\.|pubmed\.ncbi", u) else f"https://doi.org/{doi}"
+        r = get(page_url)
+        d = _page_description(r.text, it.get("title", "")) if r.ok else ""
+        if d:
+            return d, "publisher"
+    except Exception:
+        pass
+    return "", ""
+
+
+def attach_abstracts(items, cache, get=None, sleep=None, now=None):
+    """2.84: for each journal or preprint item the relevance gate would read by its title only, look up the abstract by
+    DOI and hold it as the text the gate reads (`_text`, `_text_via`). Returns counts for the build log. Fails open."""
+    get, sleep = get or _default_get, sleep or time.sleep
+    now = now or datetime.now(timezone.utc)
+    stats = {"candidates": 0, "found": 0}
+    asked = False
+    for it in items:
+        if relevance_basis(it) != BASIS_TITLE_ONLY or (it.get("stype") or source_type(it)) == "Trial registry":
+            continue
+        doi = item_doi(it)
+        if not doi:
+            continue
+        stats["candidates"] += 1
+        key = "abs:" + doi.lower()
+        hit = cache.get(key) or {}
+        fresh = hit.get("text") or (hit.get("seen", "") >= (now - timedelta(days=ABSTRACT_RETRY_DAYS)).isoformat())
+        if not fresh:
+            if asked:
+                sleep(1)
+            text, via = _lookup_abstract(doi, it, get, sleep)
+            asked = True
+            hit = {"seen": now.isoformat(), "text": text, "via": via}
+            cache[key] = hit
+        if hit.get("text"):
+            it["_text"], it["_text_via"] = hit["text"], hit["via"]
+            stats["found"] += 1
+            stats[hit["via"]] = stats.get(hit["via"], 0) + 1
+    return stats
 
 
 def relevance_text(i):
@@ -5604,6 +5763,7 @@ TERM_DISPLAY = {"coverage": "Coverage (reimbursement)", "agent": "AI agent"}
 # reason (shown to the user), so ranking is explainable — never a black box.
 MAJOR_BODIES = ("FDA", "CMS", "EMA", "NICE", "MHRA", "G-BA", "HAS", "CADTH", "PMDA")
 TRIAL_REG_POINTS, TRAINING_POINTS = "\u22121", "\u22121"      # 2.80 (display; rank_score applies -1 / -1)
+TITLE_ONLY_POINTS = "\u22121"                                   # 2.84 (display; rank_score applies -1)
 # 2.80: education or training only: the title names a course, programme, webinar or training, and no decision,
 # evidence or commercial signal (the relevance gate already drops pure programmes with no commercial signal)
 _TRAINING_TITLE_RE = re.compile(r"\btraining\b|\beducation(?:al)?\b|\bwebinars?\b"
@@ -5682,6 +5842,9 @@ def rank_score(i):
     # 2.80: an item about education or training only (a course, programme or webinar) -1
     if is_training_only(i):
         s -= 1; reasons.append(f"Education or training only: {TRAINING_POINTS}")
+    # 2.84: an item whose relevance was read from its title only (no abstract found) -1, so items confirmed from text lead
+    if (i.get("relevance_basis") or relevance_basis(i)) == BASIS_TITLE_ONLY:
+        s -= 1; reasons.append(f"Relevance read from the title only: {TITLE_ONLY_POINTS}")
     if layer == "heor":
         s += 2; reasons.append("HEOR / value evidence")
 
@@ -5724,7 +5887,7 @@ RANKING_RULES_HTML = f"""<ul class="principles">
     <li>New FDA device authorisation: +5. Major regulator or HTA body (FDA, CMS, EMA, NICE, MHRA, G-BA, HAS, CADTH, PMDA): +3.</li>
     <li>Reimbursement / coverage: +3, and +1 more for a formal payer or coverage decision. Regulatory / authorisation: +2. A court case earns neither.</li>
     <li>Trial with an economic endpoint: +4. HEOR / value evidence: +2. High-cadence (daily) source: +1.</li>
-    <li>Trial registration (a planned or ongoing study, not results): {TRIAL_REG_POINTS}. Education or training only: {TRAINING_POINTS}.</li>
+    <li>Trial registration (a planned or ongoing study, not results): {TRIAL_REG_POINTS}. Education or training only: {TRAINING_POINTS}. Relevance read from the title only (no abstract found): {TITLE_ONLY_POINTS}.</li>
     <li>Published in the last 2 days: +2; in the last 7 days: +1.</li>
     <li><b>On the front page only</b> (Top updates): published more than {RECENCY_DAYS} days ago: −{RECENCY_PENALTY}; an undated item gets no penalty. The list shows one entry per source document (the AI items of one Federal Register rule appear as one entry) and at most {TOP_PER_SOURCE} of the top {TOP_N} from the same source. The RSS feeds use the same order.</li>
     <li><b>Briefing, Latest</b>: newest first by date, items dated in the last 7 days only; the score breaks ties within a day. One entry per source document and at most {TOP_PER_SOURCE} from the same source.</li>
@@ -10953,6 +11116,10 @@ def main():
     items = tag_topics(items)   # attach Follow-topic slugs to each item
     # 2.80: relevance gate. Adjacent AI (health without AI, AI without health, basic biology) is not published: it is
     # in no page, count, featured slot, RSS feed or export. It stays in the private detection log (all_items below).
+    # 2.84: a journal or preprint item held by its title only: look up its abstract (cached by DOI) before the gate
+    cache, cache_sha = load_cache(token)
+    _ab = attach_abstracts(items, cache)
+    print(f"  abstract lookup: {_ab['found']} of {_ab['candidates']} title-only item(s) found an abstract")
     items, adjacent = split_adjacent(items)
     print(f"  relevance: {len(adjacent)} adjacent item(s) not published")
     items = assign_event_clusters(items)   # 2.72: group reports of the same development (nothing dropped)
@@ -10960,7 +11127,6 @@ def main():
     all_items = items + adjacent
     # HEOR lens removed: it was LLM-generated, which conflicts with the site's
     # deterministic, no-model positioning. Cache retained only for the "seen" timestamp.
-    cache, cache_sha = load_cache(token)
     now = datetime.now(timezone.utc)
     for i in all_items:
         cache[i["id"]] = {"seen": cache.get(i["id"], {}).get("seen", now.isoformat())}

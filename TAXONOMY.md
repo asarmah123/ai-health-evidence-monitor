@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.83**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.84**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -219,6 +219,25 @@ holds (2026-12-20).
    or registry item whose abstract the build does not hold is still not judged on its title (2.81 rule 3).
 3. **Why.** The classification audit of 21 December 2026 found non-AI digital health items in scope.
 
+*2.84 rules.*
+
+1. **Press-release distribution sites.** A release carried by a press-release distribution site (openPR, EIN
+   Presswire, PRWeb, Newswire, PRLog, Pressat, IssueWire, 24-7 Press Release), read from the publisher's name or the
+   site's address and never from the title, is treated as a wire release: a company's own release is not published in
+   any domain.
+2. **Market-research releases.** A title about a market's size, share, outlook, forecast, research, trends or growth,
+   a CAGR, or an outlook or forecast over a span of years ("Outlook 2026 to 2035") is not published in any domain.
+   "Market access" is not a market report.
+3. **Abstract lookup.** A journal or preprint item that arrives with its title only is looked up by its DOI: Crossref's
+   abstract, then PubMed by DOI, then the article page's own description (only when it reads as this article's). The
+   lookup is polite (one request a second, the monitor's own User-Agent) and cached by DOI; a failure leaves the item
+   as it was. The relevance gate then reads the abstract, and `relevance_basis` records `abstract via Crossref`,
+   `abstract via PubMed` or `abstract via publisher`. An item still without one stays (`title only — not gated`).
+4. **Learning methods.** Graph learning, graph neural networks, transfer learning, representation learning,
+   self-supervised and contrastive learning are a technology signal.
+5. **Ranking.** An item whose relevance was read from its title only ranks one point lower, so Briefing Latest and
+   Featured prefer items confirmed from their text.
+
 ---
 
 ## 3. Evidence strength (`evidence_strength`)
@@ -233,7 +252,7 @@ How much weight the item's content carries.
 
 | Facet | Values |
 |---|---|
-| **Relevance basis** (`relevance_basis`, export only; 2.81) | `title, full abstract and keywords` · `title and registry record` · `title and short summary` · `title only — not gated` · `AI-only source` · `not applied in this domain` |
+| **Relevance basis** (`relevance_basis`, export only; 2.81) | `abstract via Crossref` · `abstract via PubMed` · `abstract via publisher` (2.84) · `title, full abstract and keywords` · `title and registry record` · `title and short summary` · `title only — not gated` · `AI-only source` · `not applied in this domain` |
 | **Healthcare relevance** (`healthcare_relevance`; 2.80) | `Direct clinical` · `Healthcare operations` · `Biomedical research` · `Adjacent AI` (not published since 2.80) · `General AI` |
 | **AI modality** (`ai_modality`) | `Imaging AI` · `Generative AI / LLM` · `Clinical decision support` · `Digital therapeutic` · `Predictive ML` · `Remote monitoring` · `Robotics` · `Drug discovery AI` |
 | **Evidence maturity** (`evidence_maturity`) | `Discovery` → `Retrospective` → `Prospective` → `Randomised` → `Real-world` → `Synthesis` → `Economic model` → `HTA` → `Value evidence`; `Not stated` (2.74); `Trial registration` (2.76) (stored labels; displayed wording below) |

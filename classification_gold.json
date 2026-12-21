@@ -1591,6 +1591,86 @@
    "expect_decision_type": "",
    "expect_payer_type": "",
    "expect_materiality": "new_evidence"
+  },
+  {
+   "title": "Acme Health launches AI triage software for emergency departments",
+   "source": "openPR.com",
+   "url": "https://www.openpr.com/news/archives/1/acme-health-launches-ai-triage.html",
+   "declared_layer": "industry",
+   "gnews": false,
+   "summary_terms": [
+    "AI",
+    "hospital"
+   ],
+   "case": "2.84",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Product launch",
+   "expect_strength": "Market signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "CMS-Reimbursed Imaging AI Software Market Competitive Landscape and Outlook 2026 to 2035",
+   "source": "A news site",
+   "url": "https://news.google.com/rss/articles/CBMikwFBVV95cUxOSzBmS24xYUd1cG02Q3U0ektoR0R6VkhEU2Q1SHl6RmdOcE03dHR3SkhBcFRIUzM2bG8zcUo4dWlxSHRMQ1l6NEhJY2NxeEdmdWM4NnJFakhyOTlWMUxuY0ZzeXlmc0pocWM2VS1ETUFXZ3hrOUtMYnJJeGs0RjhVdGIzREN4ZnJRdWJUb1doZGF3aVE?oc=5",
+   "declared_layer": "access",
+   "gnews": true,
+   "summary_terms": [
+    "AI",
+    "reimbursement"
+   ],
+   "case": "2.84",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Coverage or payment (unspecified)",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": "National payer"
+  },
+  {
+   "title": "BRIEF: brain-inspired network connection search with extensive temporal feature fusion enhances disease classification",
+   "source": "npj Digital Medicine",
+   "url": "https://www.nature.com/articles/s41746-026-03521-5",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "transformer based",
+    "imaging",
+    "psychiatric"
+   ],
+   "case": "2.84",
+   "expect_stage": "clinical",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article",
+   "expect_materiality": "new_evidence"
+  },
+  {
+   "title": "A randomized feasibility trial of virtual reality acupuncture imagery therapy for chronic low back pain",
+   "source": "npj Digital Medicine",
+   "url": "https://www.nature.com/articles/s41746-026-03565-7",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "clinical",
+    "therapy"
+   ],
+   "case": "2.84",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article"
   }
  ]
 }

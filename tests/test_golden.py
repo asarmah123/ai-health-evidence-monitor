@@ -94,7 +94,7 @@ def _pipeline():
 
 
 # --- golden baselines (regenerate consciously if a rule intentionally changes) -
-GOLDEN_SCORES = {"g1": 10, "g2": 8, "g3": 3, "g4": 2, "g5": 1, "g6": 1, "g7": 1}  # g2: +1 formal payer/coverage decision (2.19); g3: trial registration -1, was +1 (2.80)
+GOLDEN_SCORES = {"g1": 10, "g2": 8, "g3": 2, "g4": 1, "g5": 1, "g6": 1, "g7": 1}  # g2: +1 formal payer/coverage decision (2.19); g3: trial registration -1, was +1 (2.80); g3, g4: no registry text or abstract held, title only -1 (2.84)
 GOLDEN_COLLAPSE_IDS = ["g1", "g2", "g3", "g4", "g5", "g7"]  # g6 merged into g7
 GOLDEN_KEPT_DUP_TITLE = "Tempus AI raises $200M for oncology diagnostics platform"
 GOLDEN_RANK_ORDER = ["g1", "g2", "g3", "g4", "g5", "g7"]
@@ -345,7 +345,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
 
 
 def test_relevance_gate():
@@ -4711,7 +4711,7 @@ def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
     assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
-                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
+                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -6564,7 +6564,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -7771,7 +7771,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -8501,7 +8501,7 @@ def test_trial_registrations_are_not_a_study_design():
 
 
 def test_taxonomy_276():
-    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
     import validate_build as vb
     for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
         assert et in vb._KNOWN_ETYPES, et
@@ -8885,7 +8885,7 @@ def test_accuracy_states_the_taxonomy_it_was_measured_on():
 
 
 def test_taxonomy_277():
-    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
 
 
 
@@ -9156,11 +9156,11 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
 
 
 def test_taxonomy_278():
-    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
 
 
 def test_taxonomy_279():
-    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82", "2.83", "2.84")
 
 
 def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum_to_the_total():
@@ -9343,7 +9343,7 @@ def test_site_description_is_one_text_everywhere_and_the_old_framing_is_gone():
 
 # --------- 2.80: relevance gate, vendor press, ranking for the audience ---------
 def test_taxonomy_280():
-    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82", "2.83", "2.84")
 
 
 def test_280_geography_keys_are_whole_tokens():
@@ -9531,7 +9531,7 @@ def test_280_clinical_areas_anatomy_and_diseases_are_health_terms_in_every_relev
 
 def test_280_rank_trial_registration_and_training():
     base = {"title": "AI triage tool randomised trial", "source": "ClinicalTrials.gov", "layer": "clinical",
-            "url": "https://clinicaltrials.gov/study/NCT00000000", "summary": ""}
+            "url": "https://clinicaltrials.gov/study/NCT00000000", "summary": "", "_text": "registry record"}   # 2.84: held
     s, why = build.rank_score(base)
     assert any(w.startswith("Trial registration") for w in why) and not any(w == "Registered trial" for w in why)
     assert s == build.rank_score(dict(base, url="https://example.org/a", source="x"))[0] - 1
@@ -11176,7 +11176,7 @@ def test_nice_gold_rows_and_version():
     by = {r["expect_stage"]: r for r in rows if r["expect_stage"] != "(excluded)"}
     assert set(by) == {"regulation"} and by["regulation"]["expect_region"] == "Europe"
     assert all(r["expect_region"] == "" for r in rows if r["expect_stage"] == "(excluded)")
-    assert build.TAXONOMY_VERSION in ("2.82", "2.83")
+    assert build.TAXONOMY_VERSION in ("2.82", "2.83", "2.84")
 
 
 
@@ -11244,12 +11244,16 @@ def test_283_gold_rows_and_version():
     assert all(r.get("summary_terms") for r in rows)
     assert all(build._REL_AI_TERMS_RE.search(r["title"].lower()) for r in kept)
     assert not any(build._REL_AI_TERMS_RE.search(r["title"].lower()) for r in out)
-    assert build.TAXONOMY_VERSION == "2.83" and build.COUNTING_RULES[-1] == ("2026-12-21", "2.83")
+    assert ("2026-12-21", "2.83") in build.COUNTING_RULES
+
+
+def test_284_taxonomy_and_counting_rules():
+    assert build.TAXONOMY_VERSION == "2.84" and build.COUNTING_RULES[-1] == ("2026-12-22", "2.84")
 
 
 _ACC283 = ("Classification accuracy 91% (95% CI 83\u201396%; n = 79; all three of scope, domain and item type correct; "
            "measured on taxonomy 2.82, sampled 21 Dec 2026; one reviewer)")
-_GUARD283 = "measured on taxonomy 2.82 (current 2.83; later changes in Corrections)"
+_GUARD283 = f"measured on taxonomy 2.82 (current {build.TAXONOMY_VERSION}; later changes in Corrections)"
 
 
 def test_283_the_published_accuracy_figure():
@@ -11492,6 +11496,170 @@ def test_report_links_match_their_item_records():
     assert len(got) == 3 and any("not-a-record" in g for g in got) and any("FDA\u2019s list" in g for g in got), got
     # the official pages are listed, one per known report link
     assert len(vb.REPORT_OFFICIAL_PAGES) == 8
+
+
+
+# --- 2.84: press-release distribution sites and market-research releases are excluded in every domain ---------
+_284_ALL_LAYERS = ("regulation", "industry", "clinical", "access", "heor", "research")
+
+
+def test_284_a_release_on_a_press_release_distribution_site_is_excluded_by_publisher_or_host():
+    base = {"title": "Acme launches AI triage software for emergency departments", "summary": "", "gnews": True,
+            "url": "https://news.google.com/rss/articles/CBMiABC", "source": "A news search"}
+    for pub in ("openPR.com", "EIN Presswire", "PRWeb", "PR Newswire", "Newswire", "PRLog", "Pressat", "IssueWire",
+                "24-7 Press Release"):
+        assert build.is_wire_release(dict(base, publisher=pub)), pub
+    for host in ("https://www.openpr.com/news/archives/1/x.html", "https://www.einpresswire.com/article/1/x",
+                 "https://www.prweb.com/releases/x.html", "https://www.newswire.com/news/x", "https://www.prlog.org/1-x.html",
+                 "https://www.pressat.co.uk/releases/x/", "https://www.issuewire.com/x", "https://www.24-7pressrelease.com/x"):
+        assert build.is_wire_release(dict(base, gnews=False, url=host)), host
+    # the publisher's own address, as a news search gives it
+    assert build.is_wire_release(dict(base, publisher_url="https://www.openpr.com"))
+    for layer in _284_ALL_LAYERS:
+        assert build.apply_classification_refiners([dict(base, publisher="openPR.com", layer=layer)]) == [], layer
+    # the host, not the title: news outlets and journals stay
+    for pub, url in (("STAT", "https://www.statnews.com/2026/12/01/x/"), ("Nature", "https://www.nature.com/articles/x"),
+                     ("The Times of India", "https://timesofindia.indiatimes.com/x"), ("Open Praxis", "https://openpraxis.org/x")):
+        assert not build.is_wire_release(dict(base, gnews=False, publisher=pub, url=url)), pub
+    assert not build.is_wire_release(dict(base, title="openPR: an AI model for open prostate resection outcomes"))
+
+
+def test_284_a_market_research_release_is_excluded_in_every_domain():
+    titles = ("CMS-Reimbursed Imaging AI Software Market Competitive Landscape and Outlook 2026 to 2035",
+              "AI in Medical Imaging Market Outlook 2026",
+              "Healthcare AI market forecast 2026-2033: key players",
+              "AI Diagnostics Market Size, Share and Trends Report",
+              "Clinical decision support AI market to grow at 38% CAGR",
+              "AI-based ECG analysis market: forecast 2025 to 2032",
+              "Digital Pathology AI Market Analysis and Growth Opportunities")
+    item = {"source": "A news search", "publisher": "A news site", "gnews": True, "summary": "",
+            "url": "https://news.google.com/rss/articles/CBMiABC"}
+    for t in titles:
+        assert build.is_market_report(t), t
+        for layer in _284_ALL_LAYERS:
+            assert build.apply_classification_refiners([dict(item, title=t, layer=layer)]) == [], (t, layer)
+    for t in ("Market access for AI devices in Germany: the DiGA route", "AI forecasts hospital demand 2026 to 2030",
+              "Outlook for AI regulation in 2026", "Budget impact of AI screening, 2026 to 2035",
+              "CMS finalises AI payment for 2027", "Forecasting sepsis with machine learning",
+              "AI market access and reimbursement outlook: an HTA review"):
+        assert not build.is_market_report(t), t
+    assert "press-release distribution site" in build.SCOPE_NOTE and "market-research release" in build.SCOPE_NOTE
+
+
+
+# --- 2.84: abstract lookup for title-only journal and preprint items; title-only items rank lower ------------
+class _R284:
+    def __init__(self, status=200, text="", data=None):
+        self.status_code, self.text, self._d = status, text, data
+        self.content = text.encode("utf-8")
+        self.ok = status < 400
+
+    def json(self):
+        return self._d
+
+
+def _get284(routes, asked):
+    def get(url, params=None, **kw):
+        key = url + ("?" + "&".join(f"{k}={v}" for k, v in sorted((params or {}).items())) if params else "")
+        asked.append(key)
+        for pat, resp in routes:
+            if pat in key:
+                if isinstance(resp, Exception):
+                    raise resp
+                return resp
+        return _R284(404, "")
+    return get
+
+
+def _npj284(title, doi):
+    return {"title": title, "source": "npj Digital Medicine", "layer": "clinical", "tier": "monthly", "summary":
+            f"npj Digital Medicine, Published online: 19 December 2026; doi:{doi}", "id": doi[-6:],
+            "url": f"https://www.nature.com/articles/{doi.split('/')[1]}", "date": "2026-12-19"}
+
+
+_XML284 = ("<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>1</PMID><Article><Abstract><AbstractText>"
+           "We trained a deep learning model on 4,000 bleeding episodes.</AbstractText></Abstract></Article>"
+           "</MedlineCitation><PubmedData><ArticleIdList/></PubmedData></PubmedArticle></PubmedArticleSet>")
+
+
+def test_284_item_doi_is_read_from_the_link_or_the_summary():
+    assert build.item_doi({"url": "https://doi.org/10.1101/2026.12.01.123456v1"}) == "10.1101/2026.12.01.123456v1"
+    assert build.item_doi(_npj284("x", "10.1038/s41746-026-03565-7")) == "10.1038/s41746-026-03565-7"
+    assert build.item_doi({"url": "https://www.example.org/a", "summary": "no identifier"}) == ""
+
+
+def test_284_abstract_lookup_crossref_then_pubmed_then_publisher_and_the_gate_reads_it():
+    vr = _npj284("A randomized feasibility trial of virtual reality acupuncture imagery therapy for chronic low back pain",
+                 "10.1038/s41746-026-03565-7")
+    dhl = _npj284("Factors associated with digital health literacy: A cross-sectional study", "10.1038/s41746-026-03542-0")
+    bleed = _npj284("Next-generation bleeding monitoring after surgery", "10.1038/s41746-026-00001-1")
+    ecg = _npj284("An ECG model for hypertensive heart disease screening", "10.1038/s41746-026-00002-2")
+    for i in (vr, dhl, bleed, ecg):
+        assert build.relevance_basis(i) == build.BASIS_TITLE_ONLY
+    page = ('<html><head><meta name="dc.description" content="We screened hypertensive heart disease from a single-lead '
+            'ECG using the network\'s convolutional layers, trained on 120,000 recordings, and validated it externally."></head>')
+    asked = []
+    get = _get284([
+        ("api.crossref.org/works/10.1038/s41746-026-03565-7", _R284(200, data={"message": {"abstract":
+            "<jats:p>We developed a virtual reality-guided acupuncture imagery therapy prototype and assessed its "
+            "feasibility in adults with chronic low back pain.</jats:p>"}})),
+        ("api.crossref.org/works/10.1038/s41746-026-03542-0", _R284(200, data={"message": {"abstract":
+            "<jats:p>We used machine learning to rank factors associated with digital health literacy.</jats:p>"}})),
+        ("api.crossref.org/works/10.1038/s41746-026-00001-1", _R284(200, data={"message": {}})),
+        ("esearch.fcgi?db=pubmed&retmode=json&term=10.1038/s41746-026-00001-1[doi]",
+         _R284(200, data={"esearchresult": {"idlist": ["1"]}})),
+        ("efetch.fcgi", _R284(200, _XML284)),
+        ("api.crossref.org/works/10.1038/s41746-026-00002-2", _R284(404, "")),
+        ("esearch.fcgi?db=pubmed&retmode=json&term=10.1038/s41746-026-00002-2[doi]",
+         _R284(200, data={"esearchresult": {"idlist": []}})),
+        ("www.nature.com/articles/s41746-026-00002-2", _R284(200, page))], asked)
+    cache = {}
+    st = build.attach_abstracts([vr, dhl, bleed, ecg], cache, get=get, sleep=lambda _s: None)
+    assert st == {"candidates": 4, "found": 4, "Crossref": 2, "PubMed": 1, "publisher": 1}
+    assert [build.relevance_basis(i) for i in (vr, dhl, bleed, ecg)] == [
+        "abstract via Crossref", "abstract via Crossref", "abstract via PubMed", "abstract via publisher"]
+    assert "virtual reality-guided acupuncture" in vr["_text"] and "<jats" not in vr["_text"]
+    assert ecg["_text"].endswith("validated it externally.")             # an apostrophe does not end the description
+    # the gate reads the abstract: no AI term in the VR trial, AI in the other three
+    assert build.adjacent_reason(vr) == "health without AI"
+    assert [build.adjacent_reason(i) for i in (dhl, bleed, ecg)] == ["", "", ""]
+    # 2.84: a learning method an abstract names without "AI" is a technology signal
+    for t in ("evidence-graph construction influenced downstream graph-learning performance", "a graph neural network",
+              "transfer learning from adult ECGs", "self-supervised pretraining", "contrastive learning of images"):
+        assert build.has_tech_signal({"title": "Rare disease classification", "summary": t}), t
+    # cached by DOI: no second request
+    n = len(asked)
+    again = [dict(x, _text="", _text_via="") for x in (vr, dhl)]
+    build.attach_abstracts(again, cache, get=get, sleep=lambda _s: None)
+    assert len(asked) == n and again[0]["_text_via"] == "Crossref"
+    assert all(k.startswith("abs:") and v.get("seen") for k, v in cache.items())
+
+
+def test_284_abstract_lookup_fails_open_and_rejects_a_generic_page_description():
+    it = _npj284("A model of sepsis onset in intensive care", "10.1038/s41746-026-00003-3")
+    generic = ('<meta name="description" content="Nature.com is the home of the world\'s leading scientific journals and '
+               'news, publishing research across every field of science since 1869, with articles from many disciplines.">')
+    for routes in ([("api.crossref.org", RuntimeError("down"))],
+                   [("api.crossref.org", _R284(200, data={"message": {}})), ("esearch", _R284(500, "")),
+                    ("www.nature.com", _R284(200, generic))]):
+        x = dict(it)
+        st = build.attach_abstracts([x], {}, get=_get284(routes, []), sleep=lambda _s: None)
+        assert st["found"] == 0 and build.relevance_basis(x) == build.BASIS_TITLE_ONLY and not build.is_adjacent(x)
+    # only journal and preprint items whose abstract the build does not hold are looked up
+    held = dict(it, _text="We used a neural network.")
+    news = dict(it, source="A news search", gnews=True, url="https://news.google.com/rss/articles/CBMi1", layer="industry")
+    asked = []
+    assert build.attach_abstracts([held, news], {}, get=_get284([], asked), sleep=lambda _s: None)["candidates"] == 0
+    assert asked == []
+    assert "abstract via Crossref, PubMed or the publisher" in build.RULE_TEXT_NOTE
+
+
+def test_284_a_title_only_item_ranks_one_point_lower():
+    it = _npj284("A model of sepsis onset in intensive care", "10.1038/s41746-026-00003-3")
+    read = dict(it, _text="We trained a gradient boosting model.", _text_via="Crossref")
+    (a, why_a), (b, _w) = build.rank_score(it), build.rank_score(read)
+    assert a == b - 1 and f"Relevance read from the title only: {build.TITLE_ONLY_POINTS}" in why_a
+    assert build.TITLE_ONLY_POINTS == "\u22121"
 
 
 if __name__ == "__main__":

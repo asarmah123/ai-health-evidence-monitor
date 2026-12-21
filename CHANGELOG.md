@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-22 (taxonomy 2.84: press-release sites, market reports, abstract lookup)
+
+- Press releases on press-release distribution sites (openPR, EIN Presswire, PRWeb, Newswire, PRLog and the like) are
+  treated like wire releases, read from the publisher or the site's address, never the title. Market-research releases
+  (market size, share, outlook or forecast; CAGR; an outlook over 20xx to 20xx) are not published in any domain.
+- A journal or preprint item that arrives with its title only is looked up by DOI (Crossref, then PubMed, then the
+  article page's description; cached, polite, fails open), and the relevance gate reads the abstract. The export's
+  `relevance_basis` says where the abstract came from. Graph learning, transfer learning, self-supervised and
+  contrastive learning count as AI methods.
+- An item whose relevance was read from its title only ranks one point lower.
+- Gold: four rows added (a release on a press-release distribution site and a market report excluded; a title-only
+  item whose abstract names an AI method kept; a title-only item whose abstract has no AI term excluded).
+- Counting rules 2.84: published counts change from the next build.
+
 ## 2026-12-21 (FDA's renamed list)
 
 - FDA renamed its list of AI-enabled devices "Super Intelligence-Enabled Medical Devices" and moved it; the old address

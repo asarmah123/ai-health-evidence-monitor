@@ -224,6 +224,14 @@
    "facet": "Scope (relevance)",
    "what": "Digital health without an AI term was published through named digital-health pathways (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot) and as methods papers on valuing digital health technologies, and a digital therapeutic or DiGA without AI was published in Regulatory and Market access. These items are no longer published. Detection log: 36 items, 4 of them in the last three builds (two digital therapeutic reports, a methods paper on value frameworks, and a trial registration matched only by the word \"tempo\"); in all, 25 digital therapeutic items (6 of them Regulatory or Market access), 3 DiGA studies, 5 methods papers and 3 TEMPO items. An item whose abstract has an AI term stays.",
    "why": "The classification audit of 21 December 2026 found non-AI digital health items in scope; the rule now requires an AI term."
+  },
+  {
+   "date": "2026-12-22",
+   "taxonomy": "2.84",
+   "page": "All pages",
+   "facet": "Scope (relevance); ranking",
+   "what": "Releases on press-release distribution sites and market-research releases (for example a market outlook for 2026 to 2035) were published. They are no longer published, in any domain. Journal and preprint items that arrived with their title only were published without the relevance check; their abstract is now looked up by DOI and checked. In the last three builds this removes one market-research release and two studies without an AI term; an item still read from its title only ranks one point lower.",
+   "why": "A market-research release from a press-release site was published in Market access, and studies without AI reached the Evidence page because only their title was read."
   }
  ]
 }
