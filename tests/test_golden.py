@@ -11436,5 +11436,63 @@ def test_six_tabs_fit_one_row_on_a_phone_and_the_footer_links_can_wrap():
     assert "&#160;\u00b7&#160;" not in nav and build.FOOT_DOT in nav
 
 
+
+# --- 2026-12-21: FDA renamed its list ("Super Intelligence-Enabled Medical Devices") and moved it; one shared address ----
+_FDA_NEW = ("https://www.fda.gov/medical-devices/super-intelligence-enabled-medical-devices/"
+            "list-super-intelligence-enabled-medical-devices")
+
+
+def test_fda_list_address_is_fdas_current_one_and_every_report_uses_it():
+    assert build.FDA_AI_LIST_PAGE == _FDA_NEW
+    files = sorted((_ROOT / "reports").glob("2026-*.json"))
+    assert len(files) == 4
+    for f in files:
+        r = json.loads(f.read_text(encoding="utf-8"))
+        assert r["fda_list"]["url"] == build.FDA_AI_LIST_PAGE, f.name
+        for x in r["fda_list"]["rows"]:
+            assert x["url"] == build.fda_device_url(x["number"]), x["number"]
+    assert build.fda_device_url("K261677").endswith("pmn.cfm?ID=K261677")
+    assert build.fda_device_url("DEN250001").endswith("denovo.cfm?id=DEN250001")
+    assert build.fda_device_url("X1") == build.FDA_AI_LIST_PAGE
+
+
+def test_analysis_panel_names_fdas_renamed_list_and_keeps_our_label():
+    h = build.fda_recent_html({"ok": True, "rows": [], "updated": "2026-12-09"})
+    assert (f'From <a href="{build.FDA_AI_LIST_PAGE}" rel="noopener">FDA\u2019s list of Super Intelligence-Enabled '
+            "Medical Devices</a> (formerly AI-enabled): ") in h
+    assert "Recent FDA AI-enabled device authorisations" in h and "FDA list of AI-enabled medical devices" not in h
+
+
+def test_report_links_match_their_item_records():
+    import validate_build as vb, reports
+    r = _report()
+    reg = r["regulatory"]
+    official = sorted(vb.REPORT_OFFICIAL_PAGES)[0]
+    r["regulatory"] = reg + [{"title": "An official page", "url": official, "body": "MHRA", "date": "2026-11-12",
+                             "kind": "consultation_guidance", "official_page": True}]
+    r["counts"]["consultations_guidance"] += 1
+    r["fda_list"]["url"] = build.FDA_AI_LIST_PAGE
+    for x in r["fda_list"]["rows"]:
+        x["url"] = build.fda_device_url(x["number"])
+    r["regulatory"][0]["url"] = build.fda_device_url("K260001")
+    _p, _f, out = _reports_site([r])
+    docs = out
+    records = {x["url"] for x in reg} | {p["url"] + "#h-9" for p in r["payment"]} | {q["url"] for p in r["payment"]
+                                                                                    for q in p["provisions"]}
+    assert vb.report_link_issues(docs, build, records) == []
+    assert vb.report_link_issues(docs, build, None) is None                     # no records: not checked
+    # a link with no record, a wrong FDA list address and a wrong device link are each reported
+    f = docs / "reports" / "2026-11" / "2026-11-v1.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["regulatory"][1]["url"] = "https://example.org/not-a-record"
+    d["fda_list"]["url"] = "https://www.fda.gov/old-list"
+    d["fda_list"]["rows"][0]["url"] = "https://example.org/K260001"
+    f.write_text(json.dumps(d), encoding="utf-8")
+    got = vb.report_link_issues(docs, build, records)
+    assert len(got) == 3 and any("not-a-record" in g for g in got) and any("FDA\u2019s list" in g for g in got), got
+    # the official pages are listed, one per known report link
+    assert len(vb.REPORT_OFFICIAL_PAGES) == 8
+
+
 if __name__ == "__main__":
     sys.exit(_run())

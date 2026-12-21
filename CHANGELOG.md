@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-21 (FDA's renamed list)
+
+- FDA renamed its list of AI-enabled devices "Super Intelligence-Enabled Medical Devices" and moved it; the old address
+  redirects. The Analysis panel now links the current address and reads "From FDA’s list of Super
+  Intelligence-Enabled Medical Devices (formerly AI-enabled)". The monitor's own label stays "FDA AI-enabled device
+  decisions". The monthly reports already link the current address and do not change.
+- One address for FDA's list serves the Analysis panel and the reports. A new validator check (RP02) compares every
+  report link with its item record: FDA's list, each listed device by its FDA number, and every other link with the
+  detection log, apart from eight listed official pages.
+
 ## 2026-12-21 (complete footers)
 
 - Coverage and Corrections carry the site footer: Reliability (classification accuracy with taxonomy, n and CI;

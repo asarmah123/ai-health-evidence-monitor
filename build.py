@@ -3196,6 +3196,20 @@ def build_detection_records(existing_text, items, today, retrieved_at=None, cont
     return out, new, reclassified
 
 
+def record_urls(text):
+    """Every item address in the detection log (url and canonical_url), for the report link check; None without a log."""
+    if not text:
+        return None
+    out = set()
+    for ln in text.splitlines():
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        out |= {d[k] for k in ("url", "canonical_url") if d.get(k)}
+    return out
+
+
 def read_feed_log(token=None):
     """(text, sha) of the feed-log: private storage with a token, else the local data/ copy."""
     text, sha = private_get("feed-log.jsonl", token)
@@ -6344,11 +6358,18 @@ FDA_RECENT_DAYS, FDA_RECENT_N = 90, 5
 FDA_RECENT_LAG = "The FDA updates this list periodically, so the latest decisions appear with a delay."
 # 2026-12-20: the panel reads the FDA's own list of AI-enabled devices. The earlier query searched openFDA for AI words in
 # the device NAME, which hardly any listed device has ("BoneXpert", "Rapid Platform"), so it found almost none of them (4 of 276 for January to September 2026).
-FDA_AI_LIST_PAGE = ("https://www.fda.gov/medical-devices/software-medical-device-samd/"
-                    "artificial-intelligence-enabled-medical-devices")
+# 2026-12-21: FDA renamed the list "Super Intelligence-Enabled Medical Devices" and moved it (content current as of
+# 9 December 2026); the old address redirects here. One address for the Analysis panel and the monthly reports.
+FDA_AI_LIST_PAGE = ("https://www.fda.gov/medical-devices/super-intelligence-enabled-medical-devices/"
+                    "list-super-intelligence-enabled-medical-devices")
 _FDA_DEVICE_LINK = (("DEN", "De Novo", "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/denovo.cfm?id="),
                     ("K", "510(k)", "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID="),
                     ("P", "PMA", "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?id="))
+
+
+def fda_device_url(num):
+    """The FDA database page of a listed device, by its number (De Novo, 510(k) or PMA); FDA's list otherwise."""
+    return next((u + num for p, _k, u in _FDA_DEVICE_LINK if num.startswith(p)), FDA_AI_LIST_PAGE)
 
 
 def _us_date(s):
@@ -6372,7 +6393,7 @@ def parse_fda_list(text):
         name, num = (r.get("Device") or "").strip(), (r.get("Submission Number") or "").strip().upper()
         if not name or not num:
             continue
-        kind, link = next(((k, u + num) for p, k, u in _FDA_DEVICE_LINK if num.startswith(p)), ("", FDA_AI_LIST_PAGE))
+        kind, link = next((k for p, k, _u in _FDA_DEVICE_LINK if num.startswith(p)), ""), fda_device_url(num)
         who = (r.get("Company") or "").strip()
         out.append({"date": _us_date(r.get("Date of Final Decision")), "number": num, "url": link,
                     "title": (name if len(name) <= 110 else name[:109].rstrip() + "…") + (f" ({who})" if who else "") + (f", {kind}" if kind else "")})
@@ -6427,8 +6448,8 @@ def fda_recent_html(recent):
     if recent is None:
         return ""
     head = ('<div class="fdar"><h3 class="subh">Recent FDA AI-enabled device authorisations</h3>'
-            f'<p class="psub">From the <a href="{FDA_AI_LIST_PAGE}" rel="noopener">FDA list of AI-enabled medical '
-            f'devices</a>: up to {FDA_RECENT_N} decided in the last {FDA_RECENT_DAYS} days. '
+            f'<p class="psub">From <a href="{FDA_AI_LIST_PAGE}" rel="noopener">FDA\u2019s list of Super Intelligence-Enabled '
+            f'Medical Devices</a> (formerly AI-enabled): up to {FDA_RECENT_N} decided in the last {FDA_RECENT_DAYS} days. '
             + (f'FDA list last updated {html.escape(_day_text(recent["updated"]))}. ' if recent.get("updated") else "")
             + (f'Latest decision listed: {html.escape(_day_text(recent["latest"]))}. ' if recent.get("latest") else "")
             + f'{html.escape(FDA_RECENT_LAG)}</p>')
@@ -11020,6 +11041,7 @@ def main():
         _vmeta = {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "taxonomy_version": TAXONOMY_VERSION, "n_items": len(items),
                   "build_ts": now, "docs_dir": str(DOCS), "feed_log": _s, "coverage_rows": _cov_rows,
+                  "record_urls": record_urls(_fl[0] if _fl else None),
                   "check_links": os.environ.get("VALIDATE_LINKS", "1") == "1",
                   "accuracy_stats": fresh_accuracy_stats()}
         _report = validate_build.run_validation(items, o, health, _vmeta, sys.modules[__name__],

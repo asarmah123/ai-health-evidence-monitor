@@ -116,6 +116,48 @@ def reports_switch_issues(enabled, docs, rendered=""):
     return out
 
 
+# 2026-12-21: report links that are a body's own page while the detection log holds a news or news-search record of the
+# same development (each was checked by hand when the report was made). Any other report link needs a record.
+REPORT_OFFICIAL_PAGES = frozenset({
+    "https://www.fda.gov/medical-devices/digital-health-center-excellence/considerations-regulation-generative-ai-enabled-medical-devices-discussion-paper-and-request",
+    "https://www.gov.uk/government/publications/national-commission-into-the-regulation-of-ai-in-healthcare-recommendations-for-a-future-regulatory-framework",
+    "https://www.federalregister.gov/d/2026-19704",
+    "https://www.who.int/news/item/21-09-2026-new-who-report-calls-for-stronger-ethics-oversight-of-ai-related-health-research",
+    "https://www.gov.uk/government/publications/government-response-to-the-national-commissions-recommendations-on-the-regulation-of-ai-in-healthcare",
+    "https://www.gov.uk/government/publications/mhra-strategy-2030",
+    "https://www.fda.gov/medical-devices/robotic-medical-devices/evaluating-benefit-risk-robotic-medical-devices-autonomous-or-remote-teleoperation-capabilities",
+    "https://www.gov.uk/government/publications/artificial-intelligence-ai-in-social-care",
+})
+
+
+def report_link_issues(docs, B, records):
+    """[problem] for each published report link that does not match its item record: the link to FDA's list must be
+    B.FDA_AI_LIST_PAGE; an FDA list row links its device by number (B.fda_device_url); every other link (payment rules
+    and provisions, regulatory items, studies) is an address in the detection log (a #section of a logged document
+    counts), or one of REPORT_OFFICIAL_PAGES. None when there are no records to compare with (not checked)."""
+    import json as _json
+    from pathlib import Path
+    if records is None:
+        return None
+    rec = {u.rstrip("/") for u in records}
+    base = {u.split("#")[0] for u in rec}
+    out = []
+    for f in sorted((Path(docs) / "reports").glob("*/*-v*.json")):
+        r = _json.loads(f.read_text(encoding="utf-8"))
+        name = f"{r['month']} version {r['version']}"
+        if r["fda_list"]["url"] != B.FDA_AI_LIST_PAGE:
+            out.append(f"{name}: the link to FDA\u2019s list is not FDA_AI_LIST_PAGE ({r['fda_list']['url']})")
+        out += [f"{name}: FDA list row {x['number']} links {x['url']}" for x in r["fda_list"]["rows"]
+                if x["url"] != B.fda_device_url(x["number"])]
+        links = ([x["url"] for x in r["payment"]] + [q["url"] for x in r["payment"] for q in x["provisions"]]
+                 + [x["url"] for x in r["regulatory"] + r.get("economic", []) + r.get("trials", [])])
+        for u in links:
+            v = u.rstrip("/")
+            if v not in rec and v.split("#")[0] not in base and u not in REPORT_OFFICIAL_PAGES:
+                out.append(f"{name}: no item record for {u}")
+    return out
+
+
 def jurisdiction_count_issues(pages):
     """[problem] when the published jurisdiction counts ("N jurisdictions or groups") differ between or within pages,
     use another noun, or are missing from the Coverage, Methods or Analysis page. `pages`: {file name: html}."""
@@ -1171,6 +1213,10 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
         for _p in (reports_switch_issues(getattr(B, "REPORTS_ENABLED", False), meta["docs_dir"], h)
                    if meta.get("docs_dir") else []):
             R.err("Render", "RP01_reports_switch", "Monthly reports do not match their switch", _p)
+        # RP02 — every report link matches its item record (needs the detection log; not checked without it)
+        if getattr(B, "REPORTS_ENABLED", False) and meta.get("docs_dir"):
+            for _p in report_link_issues(meta["docs_dir"], B, meta.get("record_urls")) or []:
+                R.err("Render", "RP02_report_links", "A report link does not match its item record", _p)
         # P01 — five separate pages (2026-12-16): each carries only its own view (a text-only reader sees no
         # other page's content), the shared navigation with itself marked current, and one cite-as line (footer);
         # only the Evidence page embeds the items
