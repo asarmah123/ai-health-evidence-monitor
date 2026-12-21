@@ -3,6 +3,22 @@
  "entries": [
   {
    "date": "2026-12-17",
+   "taxonomy": "2.75",
+   "page": "Briefing; Methods",
+   "facet": "Featured (Regulatory slot)",
+   "what": "The Regulatory slot takes only an item from a regulator or one that reports a formal regulatory decision or a proposed decision. The windows and the secondary fallback are unchanged (72 hours, then 7 days, then a secondary report); with no such item the slot is left out.",
+   "why": "The slot showed regulatory news that was neither from a regulator nor about a decision."
+  },
+  {
+   "date": "2026-12-17",
+   "taxonomy": "2.75",
+   "page": "Evidence; Analysis",
+   "facet": "Domain; decision type",
+   "what": "In the access-stream fallback, the name of an HTA or dual-role body is no longer read as a regulatory signal (title, summary or the body's own feed name). An item whose only signal is such a name goes to HEOR & HTA (Market access when its title names payment, reimbursement or coverage) as news / commentary with no decision type. Replayed on earlier items, a few move from Regulatory to HEOR & HTA; nothing else changes.",
+   "why": "An HTA body's name is not a regulatory decision, and such an item never counts as a formal HTA recommendation."
+  },
+  {
+   "date": "2026-12-17",
    "taxonomy": "2.76",
    "page": "All pages",
    "facet": "Decision type; evidence type",
@@ -192,6 +208,22 @@
    "facet": "Trend comparisons",
    "what": "Changes versus earlier builds and \"highest in N builds\" compared builds counted under different rules after the 2.80 change of 19 December 2026. They now compare only builds counted under the same rules and restart after a change.",
    "why": "A change in the counting rules looked like a change in activity."
+  },
+  {
+   "date": "2026-12-20",
+   "taxonomy": "2.82",
+   "page": "All pages",
+   "facet": "Body; jurisdiction; domain",
+   "what": "News that used the ordinary word \"nice\", or was about the software company of that name, was counted as Regulatory news from the HTA body NICE. Detection log: 8 items (3 from October, 5 from November 2026) are no longer published; none is in the last three builds. NICE's full name is now read too: in those builds one HEOR & HTA item is placed in the United Kingdom instead of \"Not specified\". HEOR & HTA counts, formal decisions and Featured are unchanged.",
+   "why": "The name was matched without regard to capital letters, and an item found by a search for NICE was taken as NICE's."
+  },
+  {
+   "date": "2026-12-21",
+   "taxonomy": "2.83",
+   "page": "All pages",
+   "facet": "Scope (relevance)",
+   "what": "Digital health without an AI term was published through named digital-health pathways (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot) and as methods papers on valuing digital health technologies, and a digital therapeutic or DiGA without AI was published in Regulatory and Market access. These items are no longer published. Detection log: 36 items, 4 of them in the last three builds (two digital therapeutic reports, a methods paper on value frameworks, and a trial registration matched only by the word \"tempo\"); in all, 25 digital therapeutic items (6 of them Regulatory or Market access), 3 DiGA studies, 5 methods papers and 3 TEMPO items. An item whose abstract has an AI term stays.",
+   "why": "The classification audit of 21 December 2026 found non-AI digital health items in scope; the rule now requires an AI term."
   }
  ]
 }

@@ -1,0 +1,164 @@
+{
+ "month": "2026-08",
+ "version": "1",
+ "published": "2026-12-21",
+ "published_at": "2026-12-21T00:00",
+ "retrospective": true,
+ "period": {
+  "from": "2026-08-15",
+  "to": "2026-08-31"
+ },
+ "replayed": "2026-12-20",
+ "basis": "titles and recovered metadata",
+ "taxonomy": "2.82",
+ "counts": {
+  "developments": 345,
+  "items": 347,
+  "sources": 45,
+  "sources_configured": 103,
+  "formal_decisions": 0,
+  "regulatory_items": 9,
+  "consultations_guidance": 8,
+  "fda_list": 11,
+  "fda_overlap": 0
+ },
+ "metadata": {
+  "full": 44,
+  "summary": 44,
+  "title": 13
+ },
+ "fda_list": {
+  "url": "https://www.fda.gov/medical-devices/super-intelligence-enabled-medical-devices/list-super-intelligence-enabled-medical-devices",
+  "updated": "2026-12-09",
+  "latest": "2026-09-30",
+  "rows": [
+   {
+    "number": "K260563",
+    "device": "CN-Suite",
+    "company": "FIND Surgical Sciences Inc. D/B/A FIND Neuro",
+    "date": "2026-08-16",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260563"
+   },
+   {
+    "number": "K261641",
+    "device": "Lower Limb AI (LLAI)",
+    "company": "AI Planning Logic, Inc.",
+    "date": "2026-08-18",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261641"
+   },
+   {
+    "number": "K262622",
+    "device": "Swoop® Portable MR Imaging® System",
+    "company": "Hyperfine, Inc.",
+    "date": "2026-08-19",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262622"
+   },
+   {
+    "number": "K253699",
+    "device": "Tempus ECG-PH",
+    "company": "Tempus AI, Inc.",
+    "date": "2026-08-21",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K253699"
+   },
+   {
+    "number": "K253726",
+    "device": "uAngio AVIVA CX",
+    "company": "Shanghai United Imaging Healthcare Co., Ltd.",
+    "date": "2026-08-21",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K253726"
+   },
+   {
+    "number": "K260584",
+    "device": "BoneMRI",
+    "company": "Mriguidance B.V.",
+    "date": "2026-08-21",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260584"
+   },
+   {
+    "number": "K262127",
+    "device": "DS Core CBCT Anatomy",
+    "company": "Dentsply Sirona",
+    "date": "2026-08-21",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262127"
+   },
+   {
+    "number": "K261595",
+    "device": "Ceevra Reveal 4",
+    "company": "Ceevra, Inc.",
+    "date": "2026-08-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261595"
+   },
+   {
+    "number": "K260811",
+    "device": "Heartvue.Proton",
+    "company": "Heartvue.ai, Inc.",
+    "date": "2026-08-26",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260811"
+   },
+   {
+    "number": "K261378",
+    "device": "Rayvolve AZchest",
+    "company": "AZmed",
+    "date": "2026-08-28",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261378"
+   },
+   {
+    "number": "K260488",
+    "device": "MULTIX Impact; MULTIX Impact C",
+    "company": "Siemens Medical Solutions USA, Inc.",
+    "date": "2026-08-31",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260488"
+   }
+  ]
+ },
+ "payment": [],
+ "regulatory": [
+  {
+   "title": "Considerations for the Regulation of Generative AI-Enabled Medical Devices: discussion paper and request for feedback",
+   "url": "https://www.fda.gov/medical-devices/digital-health-center-excellence/considerations-regulation-generative-ai-enabled-medical-devices-discussion-paper-and-request",
+   "body": "FDA",
+   "date": "2026-08-18",
+   "kind": "consultation_guidance",
+   "official_page": true
+  }
+ ],
+ "economic": [
+  {
+   "title": "AI-supported early autism identification as public health infrastructure: economic implications for the United States using a scenario-based economic model.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42676443/",
+   "source": "Frontiers in public health",
+   "date": "2026-08-17"
+  },
+  {
+   "title": "Value of AI in Critical Care Using Real-World Evidence on Intensive Care Unit Mortality Prediction: Cost-Utility Analysis.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42612087/",
+   "source": "Journal of medical Internet research",
+   "date": "2026-08-18"
+  },
+  {
+   "title": "Long-Term Cost and Health Impact of a Digital Obesity Intervention in Germany: Economic Modeling Study.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42636435/",
+   "source": "JMIR formative research",
+   "date": "2026-08-24",
+   "note": "AI use confirmed by the maintainer"
+  },
+  {
+   "title": "Bayesian Analysis of AI-Driven Cost Savings in UK and Australian Health Care Systems: Cross-Sector Implementation Study.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42647854/",
+   "source": "JMIR medical informatics",
+   "date": "2026-08-26"
+  },
+  {
+   "title": "Prospective economic evaluation of a predictive artificial intelligence model for sepsis: Effects on hospital costs and return on investment.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42672083/",
+   "source": "PLOS global public health",
+   "date": "2026-08-31"
+  }
+ ],
+ "trials": [],
+ "notes": [
+  "The number of sources grew from 91 to 103 during the period; 103 is the number at its end."
+ ],
+ "changes": [],
+ "cite": "Sarmah A. AI in Health Evidence Monitor. Monthly report, August 2026, version 1 (21 December 2026). Taxonomy 2.82."
+}

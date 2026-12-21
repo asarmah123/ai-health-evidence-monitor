@@ -1,0 +1,18 @@
+﻿month,version,retrospective,section,title,instrument,body_or_source,date,link,note
+2026-08,1,yes,regulatory: consultation or guidance,Considerations for the Regulation of Generative AI-Enabled Medical Devices: discussion paper and request for feedback,,FDA,2026-08-18,https://www.fda.gov/medical-devices/digital-health-center-excellence/considerations-regulation-generative-ai-enabled-medical-devices-discussion-paper-and-request,
+2026-08,1,yes,FDA list,CN-Suite,K260563,FIND Surgical Sciences Inc. D/B/A FIND Neuro,2026-08-16,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260563,
+2026-08,1,yes,FDA list,Lower Limb AI (LLAI),K261641,"AI Planning Logic, Inc.",2026-08-18,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261641,
+2026-08,1,yes,FDA list,Swoop® Portable MR Imaging® System,K262622,"Hyperfine, Inc.",2026-08-19,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262622,
+2026-08,1,yes,FDA list,Tempus ECG-PH,K253699,"Tempus AI, Inc.",2026-08-21,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K253699,
+2026-08,1,yes,FDA list,uAngio AVIVA CX,K253726,"Shanghai United Imaging Healthcare Co., Ltd.",2026-08-21,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K253726,
+2026-08,1,yes,FDA list,BoneMRI,K260584,Mriguidance B.V.,2026-08-21,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260584,
+2026-08,1,yes,FDA list,DS Core CBCT Anatomy,K262127,Dentsply Sirona,2026-08-21,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262127,
+2026-08,1,yes,FDA list,Ceevra Reveal 4,K261595,"Ceevra, Inc.",2026-08-25,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261595,
+2026-08,1,yes,FDA list,Heartvue.Proton,K260811,"Heartvue.ai, Inc.",2026-08-26,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260811,
+2026-08,1,yes,FDA list,Rayvolve AZchest,K261378,AZmed,2026-08-28,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261378,
+2026-08,1,yes,FDA list,MULTIX Impact; MULTIX Impact C,K260488,"Siemens Medical Solutions USA, Inc.",2026-08-31,https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260488,
+2026-08,1,yes,economic evaluation,AI-supported early autism identification as public health infrastructure: economic implications for the United States using a scenario-based economic model.,,Frontiers in public health,2026-08-17,https://pubmed.ncbi.nlm.nih.gov/42676443/,Listed after review by the maintainer.
+2026-08,1,yes,economic evaluation,Value of AI in Critical Care Using Real-World Evidence on Intensive Care Unit Mortality Prediction: Cost-Utility Analysis.,,Journal of medical Internet research,2026-08-18,https://pubmed.ncbi.nlm.nih.gov/42612087/,Listed after review by the maintainer.
+2026-08,1,yes,economic evaluation,Long-Term Cost and Health Impact of a Digital Obesity Intervention in Germany: Economic Modeling Study.,,JMIR formative research,2026-08-24,https://pubmed.ncbi.nlm.nih.gov/42636435/,Listed after review by the maintainer. AI use confirmed by the maintainer.
+2026-08,1,yes,economic evaluation,Bayesian Analysis of AI-Driven Cost Savings in UK and Australian Health Care Systems: Cross-Sector Implementation Study.,,JMIR medical informatics,2026-08-26,https://pubmed.ncbi.nlm.nih.gov/42647854/,Listed after review by the maintainer.
+2026-08,1,yes,economic evaluation,Prospective economic evaluation of a predictive artificial intelligence model for sepsis: Effects on hospital costs and return on investment.,,PLOS global public health,2026-08-31,https://pubmed.ncbi.nlm.nih.gov/42672083/,Listed after review by the maintainer.

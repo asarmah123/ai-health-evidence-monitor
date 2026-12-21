@@ -1,10 +1,10 @@
 {
-  "build_id": "50622484872",
-  "generated_at": "2026-12-20T12:06:07Z",
-  "taxonomy_version": "2.81",
-  "git_commit": "6e9b82b735f9c37bbdbd43ee5d747b6dd4642f7d",
-  "items_published": 142,
-  "sources_contributing": 44,
+  "build_id": "50849053905",
+  "generated_at": "2026-12-21T16:45:33Z",
+  "taxonomy_version": "2.83",
+  "git_commit": "f2deb324491f73136db9be173fc29d25aba3b2ae",
+  "items_published": 146,
+  "sources_contributing": 46,
   "sources_expected": 108,
   "silent_sources": 1,
   "errored_sources": 0,
@@ -12,15 +12,15 @@
   "daily_sources_updated": 3,
   "daily_sources_expected": 6,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 41,
+  "weekly_monthly_search_sources_updated": 43,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 41,
+  "weekly_monthly_sources_updated": 43,
   "failed_sources": 0,
   "undated_items": 2,
   "source_status": {
     "totals": {
-      "updated": 44,
-      "no new items": 64,
+      "updated": 46,
+      "no new items": 62,
       "failed": 0,
       "fallback": 0,
       "validation failure": 0
@@ -48,8 +48,8 @@
         "validation failure": 0
       },
       "News search": {
-        "updated": 16,
-        "no new items": 30,
+        "updated": 18,
+        "no new items": 28,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -64,15 +64,15 @@
         "validation failure": 0
       },
       "United Kingdom": {
-        "updated": 4,
-        "no new items": 6,
+        "updated": 5,
+        "no new items": 5,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "Europe": {
-        "updated": 1,
-        "no new items": 14,
+        "updated": 2,
+        "no new items": 13,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -85,8 +85,8 @@
         "validation failure": 0
       },
       "Americas (other)": {
-        "updated": 2,
-        "no new items": 2,
+        "updated": 1,
+        "no new items": 3,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -106,8 +106,8 @@
         "validation failure": 0
       },
       "Several regions": {
-        "updated": 2,
-        "no new items": 1,
+        "updated": 3,
+        "no new items": 0,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -121,24 +121,24 @@
       }
     }
   },
-  "geography_placed": 40,
-  "geography_completeness_pct": 28.2,
-  "native_url_pct": 76.1,
-  "gnews_redirect_items": 34,
+  "geography_placed": 38,
+  "geography_completeness_pct": 26.0,
+  "native_url_pct": 75.3,
+  "gnews_redirect_items": 36,
   "gnews_resolution": {
-    "attempted": 34,
+    "attempted": 36,
     "resolved": 0,
     "reasons": {
       "decode request returned no link (HTTP 200)": 6,
-      "circuit breaker (after 6 consecutive failures)": 28
+      "circuit breaker (after 6 consecutive failures)": 30
     }
   },
   "retrieval": {
     "sources": 108,
-    "retried": 1,
-    "recovered": 1,
+    "retried": 0,
+    "recovered": 0,
     "failed": 0,
-    "added_seconds": 30,
+    "added_seconds": 0,
     "per_source": [
       {
         "type": "Database or API",
@@ -298,9 +298,9 @@
       },
       {
         "type": "News search",
-        "attempts": 2,
+        "attempts": 1,
         "status": "ok",
-        "recovered": true
+        "recovered": false
       },
       {
         "type": "News search",
@@ -791,8 +791,8 @@
     ]
   },
   "qa": {
-    "input": 159,
-    "published": 159,
+    "input": 163,
+    "published": 163,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -801,7 +801,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 0,
-    "new_backfill": 0
+    "new": 25,
+    "new_backfill": 1
   }
 }
