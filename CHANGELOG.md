@@ -10,6 +10,11 @@
   `relevance_basis` says where the abstract came from. Graph learning, transfer learning, self-supervised and
   contrastive learning count as AI methods.
 - An item whose relevance was read from its title only ranks one point lower.
+- Reports: the FDA line reads "FDA’s AI-enabled device list: no <month> entries yet (list updated <date>)", adding the
+  number of FDA classification orders listed under regulatory items where the month has one. October and November
+  carry an erratum dated 21 December 2026 (version 1 kept; data files unchanged; PDF reprinted with the erratum; listed
+  under Errata on "How this report is made"). Report pages show "Updated <date time> UTC" for the build, as every page does, and the report's own
+  "Published <date>, version <n>".
 - Gold: four rows added (a release on a press-release distribution site and a market report excluded; a title-only
   item whose abstract names an AI method kept; a title-only item whose abstract has no AI term excluded).
 - Counting rules 2.84: published counts change from the next build.

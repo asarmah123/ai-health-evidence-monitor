@@ -9715,13 +9715,15 @@ def masthead_html(cur, built="", built_iso="", header_counts="", n_dev=None, tab
 </header>"""
 
 
-def write_reports():
-    """The Reports tab, only when it is switched on; off, nothing is imported, read or written. Returns the files."""
+def write_reports(built_iso=None):
+    """The Reports tab, only when it is switched on; off, nothing is imported, read or written. Returns the files.
+    2.84: the page header shows the build time (built_iso), as every other page does."""
     if not REPORTS_ENABLED:
         return []
     import reports
     data = reports.load(REPORTS_DATA)
-    return reports.write(sys.modules[__name__], data, DOCS, reports.latest_published(data) if data["months"] else "")
+    when = (built_iso or "")[:16] or (reports.latest_published(data) if data["months"] else "")
+    return reports.write(sys.modules[__name__], data, DOCS, when)
 
 
 def sitemap_xml(report_files=()):
@@ -11192,7 +11194,7 @@ def main():
            built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_rss(items)
     write_fonts()
-    write_sitemap(write_reports())
+    write_sitemap(write_reports(now.strftime("%Y-%m-%dT%H:%M:%SZ")))
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_export(items, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in

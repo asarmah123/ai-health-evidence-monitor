@@ -1,0 +1,20 @@
+[
+ {
+  "month": "2026-11",
+  "version": "1",
+  "date": "2026-12-21",
+  "what": "The FDA line is clarified to “FDA’s AI-enabled device list: no November entries yet (list updated 9 December 2026); 1 FDA classification order listed under regulatory items”. In the note on the payment rules, “Counted separately from the 103 sources” replaces “That source is not among the 103”.",
+  "replace": [
+   [
+    "That source is not among the 103.",
+    "Counted separately from the 103 sources."
+   ]
+  ]
+ },
+ {
+  "month": "2026-10",
+  "version": "1",
+  "date": "2026-12-21",
+  "what": "Clarified the wording of the FDA line."
+ }
+]

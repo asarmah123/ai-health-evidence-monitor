@@ -10929,10 +10929,12 @@ def _study_rows(n, month, confirmed=True):
              "date": f"{month}-02", "confirmed": confirmed} for k in range(1, n + 1)]
 
 
-def _reports_site(versions, upcoming=()):
+def _reports_site(versions, upcoming=(), errata=None):
     """Write the versions as data files, render them as a switched-on build would, and return {path: text}."""
     import reports
     data, out = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+    if errata is not None:
+        (data / "errata.json").write_text(json.dumps(errata), encoding="utf-8")
     for r in versions:
         (data / f"{reports.file_stem(r)}.json").write_text(json.dumps(r), encoding="utf-8")
         (data / f"{reports.file_stem(r)}.pdf").write_bytes(b"%PDF-1.4 example")
@@ -11013,7 +11015,7 @@ def test_report_page_layout_and_wording():
         "Retrospective", "August 2026", "Retrospective"]
     assert side.count("aria-current") == 1 and 'href="../2026-11/index.html" aria-current="page"' in side
     assert '<details class="rp-dd"><summary>November 2026</summary>' in pg                 # the phone dropdown: plain links
-    assert "Updated <time" in pg and "21 Dec 07:31" in pg and 'id="fresh"' not in pg
+    assert "Updated <time" in pg and "21 Dec 2026 07:31 UTC" in pg and 'id="fresh"' not in pg      # 2.84: the site's format
     assert (
         "40 developments \u00b7 9 of 20 sources contributed \u00b7 replayed 20 December 2026 from titles and recovered metadata; "
         "not comparable with live reports") in pg
@@ -11313,7 +11315,9 @@ def test_the_published_report_data_holds_only_published_items_and_counts():
     eco = {m: len(vs[0]["economic"]) for m, vs in data["months"].items()}
     assert eco == {"2026-08": 5, "2026-09": 3, "2026-10": 3, "2026-11": 1}
     files = sorted(p.name for p in build.REPORTS_DATA.iterdir())
-    assert files == sorted([f"2026-{m}-v1.{x}" for m in ("08", "09", "10", "11") for x in ("json", "pdf")] + ["panel.json"])
+    assert files == sorted([f"2026-{m}-v1.{x}" for m in ("08", "09", "10", "11") for x in ("json", "pdf")] + ["panel.json", "errata.json"])
+    assert [(e["month"], e["version"], e["date"]) for e in data["errata"]] == [("2026-11", "1", "2026-12-21"),
+                                                                                 ("2026-10", "1", "2026-12-21")]   # 2.84
     for m, vs in data["months"].items():
         r = vs[0]
         assert r["version"] == "1" and r["retrospective"] is True and r["_pdf"]
@@ -11660,6 +11664,88 @@ def test_284_a_title_only_item_ranks_one_point_lower():
     (a, why_a), (b, _w) = build.rank_score(it), build.rank_score(read)
     assert a == b - 1 and f"Relevance read from the title only: {build.TITLE_ONLY_POINTS}" in why_a
     assert build.TITLE_ONLY_POINTS == "\u22121"
+
+
+
+# --- 2.84: report FDA line wording, errata without a new version, the site's header format ------------------
+def test_284_fda_line_says_no_entries_yet_and_points_to_classification_orders():
+    import re as _re
+    import reports
+    fr_order = {"title": "Final order: classification of the example AI device", "body": "FDA", "date": "2026-11-05",
+                "kind": "decision", "official_page": True,
+                "url": "https://www.federalregister.gov/documents/2026/11/05/2026-00001/medical-devices-example"}
+    empty = {"url": "https://www.fda.gov/example", "updated": "2026-12-09", "latest": "2026-09-30", "rows": []}
+    base = dict(counts=dict(_report()["counts"], fda_list=0, fda_overlap=0, formal_decisions=4), fda_list=empty)
+    r = _report(regulatory=_report()["regulatory"] + [fr_order], **base)
+    txt = _re.sub(r"<[^>]+>", "", reports.fda_line(r))
+    assert txt == ("FDA\u2019s AI-enabled device list: no November entries yet (list updated 9 December 2026); "
+                   "1 FDA classification order listed under regulatory items")
+    assert '<a href="https://www.fda.gov/example"' in reports.fda_line(r) and reports.issues(r) == []
+    two = _report(regulatory=_report()["regulatory"] + [fr_order, dict(fr_order, date="2026-11-20")],
+                  **dict(base, counts=dict(base["counts"], formal_decisions=5)))
+    assert _re.sub(r"<[^>]+>", "", reports.fda_line(two)).endswith("; 2 FDA classification orders listed under regulatory items")
+    # no order in the month: the line ends at the list date
+    oct_ = _report("2026-10", **base)
+    oct_["counts"]["formal_decisions"] = 3
+    assert _re.sub(r"<[^>]+>", "", reports.fda_line(oct_)) == (
+        "FDA\u2019s AI-enabled device list: no October entries yet (list updated 9 December 2026)")
+    # a month with entries keeps its count
+    assert "<b>2</b>" in reports.fda_line(_report())
+
+
+def test_284_an_erratum_corrects_wording_without_a_new_version_and_is_listed_under_errata():
+    import reports
+    nov = _report(notes=["The payment rules were first detected on 9 December 2026, after a source for them was added "
+                         "on 8 December. That source is not among the 103."])
+    err = [{"month": "2026-11", "version": "1", "date": "2026-12-21",
+            "what": "Clarified the FDA line; \u201cCounted separately from the 103 sources\u201d replaces \u201cThat source "
+                    "is not among the 103\u201d.",
+            "replace": [["That source is not among the 103.", "Counted separately from the 103 sources."]]}]
+    pages, files, out = _reports_site([nov, _report("2026-10")], errata=err)
+    pg = pages["reports/2026-11/index.html"]
+    assert "Counted separately from the 103 sources." in pg and "That source is not among the 103." not in pg
+    assert "Erratum, 21 December 2026" in pg and "Clarified the FDA line" in pg and 'href="../how/index.html#errata"' in pg
+    assert "Erratum" not in pages["reports/2026-10/index.html"]
+    how = pages["reports/how/index.html"]
+    assert '<h2 class="sec" id="errata">Errata</h2>' in how and "November 2026, version 1 (21 December 2026)" in how
+    # the version's own files are unchanged: the downloads keep the published wording
+    assert "That source is not among the 103." in pages["reports/2026-11/2026-11-v1.json"]
+    assert '"version": "1"' in pages["reports/2026-11/2026-11-v1.json"] and "errat" not in pages["reports/2026-11/2026-11-v1.json"]
+    # the PDF body carries the erratum
+    data = reports.load(_reports_dir([nov], err))
+    assert "Erratum, 21 December 2026" in reports.body(data["months"]["2026-11"], "how/", pdf=True)
+    # an erratum must name a published version, come after it, and replace text that is there
+    for bad in (dict(err[0], version="2"), dict(err[0], date="2026-12-19"), dict(err[0], replace=[["not there", "x"]])):
+        assert reports.all_issues(reports.load(_reports_dir([nov], [bad]))), bad
+
+
+def _reports_dir(versions, errata):
+    import reports
+    d = Path(tempfile.mkdtemp())
+    for r in versions:
+        (d / f"{reports.file_stem(r)}.json").write_text(json.dumps(r), encoding="utf-8")
+    (d / "errata.json").write_text(json.dumps(errata), encoding="utf-8")
+    return d
+
+
+def test_284_report_header_uses_build_time_and_the_report_shows_its_own_date():
+    pages, _f, _o = _reports_site([_report()])
+    pg = pages["reports/2026-11/index.html"]
+    assert '<b>Updated <time datetime="2026-12-21T07:31Z" title="UTC">21 Dec 2026 07:31 UTC</time></b>' in pg
+    assert '<p class="rp-pub">Published 20 December 2026, version 1</p>' in pg
+    assert '<p class="rp-pub">Published 20 December 2026, version 1</p>' in pages["reports/index.html"]
+    # a daily build passes its own time, not the latest report's
+    import inspect
+    assert "built_iso" in inspect.signature(build.write_reports).parameters
+    assert "write_sitemap(write_reports(now.strftime(" in Path(build.__file__).read_text(encoding="utf-8")
+    saved = build.DOCS, build.REPORTS_ENABLED
+    build.DOCS, build.REPORTS_ENABLED = Path(tempfile.mkdtemp()), True
+    try:
+        build.write_reports("2026-12-22T08:05:41Z")
+        pg = (build.DOCS / "reports" / "2026-11" / "index.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS, build.REPORTS_ENABLED = saved
+    assert "Updated <time" in pg and "22 Dec 2026 08:05 UTC" in pg
 
 
 if __name__ == "__main__":

@@ -80,7 +80,14 @@ def load(folder):
         v.sort(key=lambda r: version_key(r["version"]), reverse=True)
     pf = folder / "panel.json"
     panel = json.loads(pf.read_text(encoding="utf-8")) if pf.exists() else {}
-    return {"panel": panel, "months": dict(sorted(months.items(), reverse=True))}
+    # 2.84: errata (errata.json): a correction of wording that keeps the version; the version's own files are unchanged
+    ef = folder / "errata.json"
+    errata = json.loads(ef.read_text(encoding="utf-8")) if ef.exists() else []
+    for e in errata:
+        for r in months.get(e.get("month"), []):
+            if str(r["version"]) == str(e.get("version")):
+                r.setdefault("_errata", []).append(e)
+    return {"panel": panel, "months": dict(sorted(months.items(), reverse=True)), "errata": errata}
 
 
 def n_provisions(r):
@@ -149,8 +156,25 @@ def issues(r):
     return out
 
 
+def errata_issues(data):
+    """2.84: an erratum names a published version, is dated on or after it, and replaces text the version holds."""
+    out = []
+    for e in data.get("errata") or []:
+        name = f"erratum {e.get('month')} version {e.get('version')} ({e.get('date')})"
+        r = next((r for r in data["months"].get(e.get("month"), []) if str(r["version"]) == str(e.get("version"))), None)
+        if r is None:
+            out.append(f"{name}: no such version")
+            continue
+        if not e.get("what") or e.get("date", "") < r["published"]:
+            out.append(f"{name}: needs a description and a date on or after the version ({r['published']})")
+        for old, _new in e.get("replace") or []:
+            if not any(old in n for n in r.get("notes") or []):
+                out.append(f"{name}: text to replace not found: {old}")
+    return out
+
+
 def all_issues(data):
-    out = [p for vs in data["months"].values() for r in vs for p in issues(r)]
+    out = [p for vs in data["months"].values() for r in vs for p in issues(r)] + errata_issues(data)
     out += [f"{u['month']}: announced before day {FIRST_DAY} after month end" for u in data["panel"].get("upcoming", [])
             if _d(u["publishes"]) < month_end(u["month"]) + timedelta(days=FIRST_DAY)]
     return out + [f"{m}: versions out of order" for m, vs in data["months"].items()
@@ -170,6 +194,7 @@ a.rp-m:hover{text-decoration:underline;text-underline-offset:2px}
 .rp-dd{display:none}
 .rp-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0 0 6px}
 .rp-h .ptitle{margin:0}
+.rp-pub{margin:0 0 8px;color:var(--mute);font-size:14px}
 .rp-meta{font-size:14px;line-height:1.5;color:var(--mute);margin:0 0 16px}
 .rp-fig{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0 16px;margin:0 0 4px;padding:12px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--line)}
 .rp-fig div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
@@ -238,11 +263,24 @@ def cite(r):
             f"({long_date(r['published'])}). Taxonomy {r['taxonomy']}.")
 
 
+_FR_CLASSIFICATION_ORDER = re.compile(r"^final order\b.*\bclassification\b", re.I)
+
+
+def fda_classification_orders(r):
+    """2.84: FDA classification orders published in the Federal Register in the month (listed under regulatory items)."""
+    return [x for x in r["regulatory"] if x["kind"] == "decision" and x["body"] == "FDA"
+            and "federalregister.gov" in x["url"] and _FR_CLASSIFICATION_ORDER.search(x["title"])]
+
+
 def fda_line(r):
     f, n = r["fda_list"], r["counts"]["fda_list"]
-    head = f"FDA AI-enabled device decisions ({_a(f['url'], chr(70) + 'DA' + chr(8217) + 's list')}, updated {long_date(f['updated'])}): "
     if not n and f["latest"] < r["period"]["from"]:
-        return head + f"<b>none listed yet</b>; the latest decision on the list is {long_date(f['latest'])}"
+        # 2.84: "FDA's AI-enabled device list: no <month> entries yet (list updated <date>)"
+        k = len(fda_classification_orders(r))
+        orders = f"; {k} FDA classification order{'s' if k != 1 else ''} listed under regulatory items" if k else ""
+        return (f"{_a(f['url'], 'FDA' + chr(8217) + 's AI-enabled device list')}: <b>no {calendar.month_name[_d(r['month'] + '-01').month]} "
+                f"entries yet</b> (list updated {long_date(f['updated'])}){orders}")
+    head = f"FDA AI-enabled device decisions ({_a(f['url'], chr(70) + 'DA' + chr(8217) + 's list')}, updated {long_date(f['updated'])}): "
     both = r["counts"]["fda_overlap"]
     return head + f"<b>{n}</b>" + (f" ({both} also counted under formal decisions)" if both else "")
 
@@ -305,7 +343,8 @@ def _downloads(versions, how):
 def body(versions, how, pdf=False):
     r = versions[0]
     chip = ' <span class="bdg">Retrospective</span>' if r["retrospective"] else ""
-    out = [f'<div class="rp-h"><h1 class="ptitle">{month_name(r["month"])}</h1>{chip}</div>']
+    out = [f'<div class="rp-h"><h1 class="ptitle">{month_name(r["month"])}</h1>{chip}</div>',
+           f'<p class="rp-pub">Published {long_date(r["published"])}, version {html.escape(str(r["version"]))}</p>']
     if pdf and r["retrospective"]:
         out.append(f'<p class="rp-notice"><b>Retrospective report:</b> {html.escape(replay_line(r))}.</p>')
     out += [f'<p class="rp-meta">{html.escape(basis_line(r, replay=not pdf))}</p>', figures(r), f'<p class="rp-fda">{fda_line(r)}</p>']
@@ -322,7 +361,13 @@ def body(versions, how, pdf=False):
         if r[key]:
             out.append(f'<h2 class="sec">{label} ({len(r[key])})</h2>' + _list(r[key], _study, pdf)
                        + f'<p class="rp-note">{REVIEWED}</p>')
-    out += [f'<p class="rp-note">{html.escape(n)}</p>' for n in r.get("notes") or []]
+    notes = list(r.get("notes") or [])
+    for e in r.get("_errata") or []:                                       # 2.84: the corrected wording is shown
+        for old, new in e.get("replace") or []:
+            notes = [n.replace(old, new) for n in notes]
+    out += [f'<p class="rp-note">{html.escape(n)}</p>' for n in notes]
+    out += [f'<p class="rp-note rp-err"><b>Erratum, {long_date(e["date"])}</b> (version {html.escape(str(r["version"]))} '
+            f'kept): {html.escape(e["what"])} {_a(how + "#errata", "Errata")}</p>' for e in r.get("_errata") or []]
     if pdf:
         out.append(f'<p class="rp-note">{html.escape(cite(r))} {_a(how, "How this report is made")}</p>')
     else:
@@ -387,7 +432,12 @@ def how_body(data):
         p(f"Version 1 uses data up to day {FIRST_DAY} after month end. A new version appears only for a new formal decision, "
           f"an update of FDA\u2019s list or a corrected error, and says what changed. Retrospective months use data read on the "
           f"replay date instead. Additions close {CLOSE_DAYS} days after month "
-          "end; errors are corrected at any time. Earlier files are kept, and the citation names the version.")])
+          "end; errors are corrected at any time. Earlier files are kept, and the citation names the version. A correction of "
+          "wording only is an erratum: the version and its files stay as published, and the page shows the corrected text."),
+        '<h2 class="sec" id="errata">Errata</h2>',
+        "".join(f'<p class="abt"><b>{month_name(e["month"])}, version {html.escape(str(e["version"]))} '
+                f'({long_date(e["date"])})</b>: {html.escape(e["what"])}</p>'
+                for e in sorted(data.get("errata") or [], key=lambda e: e["date"], reverse=True)) or p("None.")])
 
 
 def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=False, cite_r=None, retro=True):
@@ -395,8 +445,9 @@ def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=Fal
     pages; updated: the header time, 'YYYY-MM-DDTHH:MM'. Footer: the site's accuracy figure is not shown (it does not
     apply to retrospective reports, which say so); cite_r: the report version the page cites."""
     t = datetime.strptime(updated[:16], "%Y-%m-%dT%H:%M")
-    fresh = (f'<div class="sub rp-up"><b>Updated <time datetime="{updated[:16]}Z" title="UTC">{t.day} {calendar.month_abbr[t.month]} '
-             f'{t:%H:%M}</time></b></div>')
+    # 2.84: the site's header format, "Updated 21 Dec 2026 17:22 UTC" (the build time); the report's date is in its body
+    fresh = (f'<div class="sub fresh rp-up"><b>Updated <time datetime="{updated[:16]}Z" title="UTC">{t:%d %b %Y %H:%M} UTC'
+             f'</time></b></div>')
     tabs = [(k, up + fn if k == "reports" else site + fn, lbl) for k, fn, lbl in B.site_tabs(True)]
     css = (B.CSS + CSS).replace("url(fonts/", f"url({up}fonts/")
     if pdf:
