@@ -1,13 +1,13 @@
 {
-  "build_id": "50849053905",
-  "generated_at": "2026-12-21T16:45:33Z",
+  "build_id": "50855738609",
+  "generated_at": "2026-12-21T17:22:19Z",
   "taxonomy_version": "2.83",
-  "git_commit": "f2deb324491f73136db9be173fc29d25aba3b2ae",
-  "items_published": 146,
+  "git_commit": "7595840e819fe153734fb7d287ab22d4e666eabb",
+  "items_published": 145,
   "sources_contributing": 46,
   "sources_expected": 108,
   "silent_sources": 1,
-  "errored_sources": 0,
+  "errored_sources": 2,
   "fallback_sources": 0,
   "daily_sources_updated": 3,
   "daily_sources_expected": 6,
@@ -15,13 +15,13 @@
   "weekly_monthly_search_sources_updated": 43,
   "weekly_monthly_sources": 102,
   "weekly_monthly_sources_updated": 43,
-  "failed_sources": 0,
+  "failed_sources": 2,
   "undated_items": 2,
   "source_status": {
     "totals": {
       "updated": 46,
-      "no new items": 62,
-      "failed": 0,
+      "no new items": 60,
+      "failed": 2,
       "fallback": 0,
       "validation failure": 0
     },
@@ -35,8 +35,8 @@
       },
       "Official feed or page": {
         "updated": 5,
-        "no new items": 14,
-        "failed": 0,
+        "no new items": 12,
+        "failed": 2,
         "fallback": 0,
         "validation failure": 0
       },
@@ -100,8 +100,8 @@
       },
       "Global bodies (WHO, OECD, IMDRF, HTA networks)": {
         "updated": 2,
-        "no new items": 2,
-        "failed": 0,
+        "no new items": 0,
+        "failed": 2,
         "fallback": 0,
         "validation failure": 0
       },
@@ -122,8 +122,8 @@
     }
   },
   "geography_placed": 38,
-  "geography_completeness_pct": 26.0,
-  "native_url_pct": 75.3,
+  "geography_completeness_pct": 26.2,
+  "native_url_pct": 75.2,
   "gnews_redirect_items": 36,
   "gnews_resolution": {
     "attempted": 36,
@@ -135,10 +135,10 @@
   },
   "retrieval": {
     "sources": 108,
-    "retried": 0,
+    "retried": 2,
     "recovered": 0,
-    "failed": 0,
-    "added_seconds": 0,
+    "failed": 2,
+    "added_seconds": 182,
     "per_source": [
       {
         "type": "Database or API",
@@ -574,14 +574,14 @@
       },
       {
         "type": "Official feed or page",
-        "attempts": 1,
-        "status": "ok",
+        "attempts": 3,
+        "status": "HTTP 415",
         "recovered": false
       },
       {
         "type": "Official feed or page",
-        "attempts": 1,
-        "status": "ok",
+        "attempts": 3,
+        "status": "HTTP 415",
         "recovered": false
       },
       {
@@ -791,8 +791,8 @@
     ]
   },
   "qa": {
-    "input": 163,
-    "published": 163,
+    "input": 162,
+    "published": 162,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -801,7 +801,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 25,
-    "new_backfill": 1
+    "new": 5,
+    "new_backfill": 0
   }
 }
