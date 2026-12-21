@@ -30,7 +30,7 @@ from datetime import datetime, timezone, timedelta
 WARN_EMAIL_THRESHOLD = 4        # email fires on ANY error, or on this many warnings
 _CLOCK_SKEW_DAYS = 1            # a date within this many days ahead of the build is not "future"
 _LINK_SAMPLE = 8               # external URLs sampled for reachability per build (keeps the build fast)
-_GNEWS_MAX_PCT = 15            # warn if more than this % of published items still use unresolved google URLs
+_GNEWS_MAX_PCT = 15            # warn if more than this % of published items use Google News links
 # Publishers that block datacenter IPs at their own domain (Cloudflare 403), so CI can ONLY read them via
 # Google News — their gnews share is irreducible (a native feed would 403). The E12 prevalence warning is
 # about *reducible* gnews reliance (publishers we could move to a native feed), so these are excluded from
@@ -636,8 +636,8 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                         pass   # transient/timeout/blocked HEAD is NOT a defect
             except Exception:
                 pass
-        # E12: feed-wide Google-News prevalence — many UNRESOLVED google redirect URLs means the gnews
-        # resolver failed or coverage leans too hard on Google News (a provenance-quality signal the
+        # E12: feed-wide Google-News prevalence — many Google News links mean coverage leans too hard on
+        # Google News (a provenance-quality signal the
         # single featured-story check H04 can't see). Non-blocking warn.
         gnews = [i for i in items if "news.google.com" in (i.get("url") or "")]
         # reducible = gnews items whose publisher does NOT block datacenter IPs (so a native feed is possible).
@@ -810,10 +810,9 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Home", "H04_featured_secondary_over_primary",
                           f"Featured {sl['label']} item is a secondary report while a primary-source item qualified",
                           hi.get("title", "")[:90])
-            # guard (2026-12-17): the featured rule never picks an unresolved Google News link, so this should
-            # never fire
+            # guard (2026-12-17): the featured rule never picks a Google News link, so this should never fire
             _ls = B.link_status(hi)
-            if _ls == "unresolved via Google News":
+            if _ls == "via Google News":
                 R.err("Home", "H04_featured_gnews",
                       f"Featured {sl['label']} item has no direct link to the article ({_ls})",
                       hi.get("title", "")[:90])

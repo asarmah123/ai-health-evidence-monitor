@@ -2171,29 +2171,6 @@ def _run(tests=None):
 
 
 # --- Google-News URL resolution (provenance: publish primary links, not google redirects) ------
-def test_gnews_url_parser():
-    """The batchexecute response parser extracts the publisher URL (pure, network-free)."""
-    sample = ')]}\'\n[["wrb.fr","Fbv4je","[\\"garturlres\\",\\"https://www.reuters.com/tech/ai-device\\",null]",null,null,null,"generic"]]'
-    assert build._gnews_url_from_batch(sample) == "https://www.reuters.com/tech/ai-device"
-    assert build._gnews_url_from_batch("no url here") is None
-
-
-def test_resolve_gnews_urls_upgrade_and_fallback():
-    """`url` ALWAYS stays the google redirect; success puts the decoded article URL in `resolved_url`.
-    Failure → resolved_url stays None, still flagged gnews. Non-google items untouched (no gnews/resolved_url)."""
-    G = "https://news.google.com/rss/articles/CBMiABC?oc=5"
-    items = [{"url": G, "title": "x"}]
-    up = build.resolve_gnews_urls(items, resolver=lambda u: "https://real.com/a")
-    assert up == 1 and items[0]["url"] == G                       # url unchanged (still the redirect)
-    assert items[0]["resolved_url"] == "https://real.com/a" and items[0]["gnews"] is True
-    items = [{"url": G, "title": "x"}]
-    up = build.resolve_gnews_urls(items, resolver=lambda u: None)
-    assert up == 0 and items[0]["url"] == G and items[0]["gnews"] is True and items[0]["resolved_url"] is None
-    items = [{"url": "https://www.fda.gov/x", "title": "y"}]
-    build.resolve_gnews_urls(items, resolver=lambda u: "SHOULD_NOT_BE_USED")
-    assert items[0]["url"] == "https://www.fda.gov/x" and "gnews" not in items[0] and "resolved_url" not in items[0]
-
-
 def test_link_url_three_states_and_publisher_guard():
     """The href decision (build.link_url, mirrored by JS hrefOf) for all three states, plus the guard that
     the publisher HOMEPAGE is never used as the article href."""
@@ -2206,33 +2183,6 @@ def test_link_url_three_states_and_publisher_guard():
     assert build.link_url(unresolved) != unresolved["publisher_url"]      # never the homepage
     # 3) native item → href = the native article URL
     assert build.link_url({"url": "https://www.fda.gov/x"}) == "https://www.fda.gov/x"
-
-
-def test_resolve_gnews_circuit_breaker():
-    """After max_failures consecutive failures the resolver is not called again (a down endpoint can't
-    add minutes to the build)."""
-    calls = {"n": 0}
-    def r(u):
-        calls["n"] += 1
-        return None
-    items = [{"url": f"https://news.google.com/rss/articles/CBMi{i}", "title": "x"} for i in range(10)]
-    build.resolve_gnews_urls(items, resolver=r, max_failures=3)
-    assert calls["n"] == 3, calls["n"]
-
-
-def test_gnews_batch_body_structure():
-    """The batchexecute payload STRUCTURE is correct (verifiable without the network — the earlier bug was
-    a malformed Fbv4je/garturlreq shape that made Google return nothing)."""
-    import urllib.parse
-    body = build._gnews_batch_body("CBMiABC", "1699999999", "SIGXYZ")
-    assert body.startswith("f.req=")
-    freq = _json.loads(urllib.parse.unquote(body[len("f.req="):]))
-    call = freq[0][0]                                  # [[[ "Fbv4je", inner, None, "generic" ]]]
-    assert call[0] == "Fbv4je" and call[3] == "generic"
-    inner = _json.loads(call[1])                       # ["garturlreq", [PARAMS, aid, ts, sig]]
-    assert inner[0] == "garturlreq"
-    assert inner[1][1] == "CBMiABC" and inner[1][2] == 1699999999 and inner[1][3] == "SIGXYZ"
-    assert inner[1][0][7] == "US:en"                   # PARAMS locale marker in the right slot
 
 
 def test_export_preserves_gnews_provenance():
@@ -3079,24 +3029,6 @@ def test_every_detectable_country_has_a_region():
 
 
 # --- featured link + specialty reconcile (A-13 / A-17) -----------------------------------------------------
-def test_featured_prefers_resolvable_primary_link():
-    """A Google-News item whose redirect resolved to the publisher article IS a primary-source link: it must
-    outrank an unresolved Google-News redirect in every tier, and the featured href is the resolved URL."""
-    import datetime as _dt
-    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
-    unresolved = {"id": "gn", "layer": "regulation", "summary": "", "date": today, "gnews": True,
-                  "url": "https://news.google.com/rss/articles/CBMa", "resolved_url": None,
-                  "title": "FDA clears AI aneurysm detection software", "materiality": "formal_regulatory_decision"}
-    resolved = {"id": "res", "layer": "regulation", "summary": "", "date": today, "gnews": True,
-                "url": "https://news.google.com/rss/articles/CBMb",
-                "resolved_url": "https://www.prnewswire.com/news-releases/uptunity.html",
-                "title": "Bracco and Avicenna.AI announce FDA clearance for UPTUNITY",
-                "materiality": "formal_regulatory_decision"}       # reports a clearance: eligible for the Regulatory slot
-    feat = build.select_featured({"clears": [unresolved, resolved], "econ": [], "reg": []})
-    assert feat is not None and feat[1]["id"] == "res"
-    assert build.link_url(feat[1]) == "https://www.prnewswire.com/news-releases/uptunity.html"
-
-
 def _feat_item(i, days, **kw):
     import datetime as _dt
     d = (_dt.datetime.now(_dt.timezone.utc).date() - _dt.timedelta(days=days)).isoformat()
@@ -3119,15 +3051,12 @@ def test_featured_slots_never_take_an_unresolved_google_news_link():
     old_official = _feat_item("off", 40, layer="access", stype="HTA / payer", url="https://payer.example/rule",
                               title="Payer final rule: payment for an AI tool")
     direct = _feat_item("dir", 3, layer="access", title="Payers weigh AI tool reimbursement")
-    resolved = _feat_item("res", 2, layer="access", url="https://news.google.com/rss/articles/CBMy", gnews=True,
-                          resolved_url="https://outlet.example/article", title="AI payment codes explained")
     acc = lambda pool: [s for s in _slots(pool) if s["label"] == "Market access"]
-    assert build.link_status(gn) == "unresolved via Google News" and build.is_primary_source(old_official)
+    assert build.link_status(gn) == "via Google News" and build.is_primary_source(old_official)
     assert acc([gn, old_official]) == []                                   # nothing else qualifies: omitted
     got = acc([gn, old_official, direct])
     assert len(got) == 1 and got[0]["item"]["id"] == "dir" and not got[0]["primary"]
     assert "direct link to the article" in got[0]["why"]
-    assert acc([gn, resolved])[0]["item"]["id"] == "res"                   # a redirect resolved to the article
     # even ranked first, the unresolved redirect never leads; other slots are unaffected
     hi = dict(gn, materiality="coverage_or_payment_change")
     assert all(s["item"]["id"] != "gn" for s in _slots([hi, direct]))
@@ -7998,7 +7927,7 @@ def test_export_provenance_columns_cluster_lead_source_role_document_ref_link_st
         dict(base, id="gu", title="t", layer="industry", url="https://news.google.com/rss/articles/CBMa", gnews=True,
              resolved_url=None, publisher_url="https://outlet.example", source="Q", stype="Industry press"),
         dict(base, id="gr", title="t", layer="industry", url="https://news.google.com/rss/articles/CBMb", gnews=True,
-             resolved_url="https://outlet.example/a", source="Q", stype="Other"),
+             resolved_url=None, source="Q", stype="Other"),
     ]
     saved = build.DOCS
     build.DOCS = Path(_tf.mkdtemp())
@@ -8018,7 +7947,7 @@ def test_export_provenance_columns_cluster_lead_source_role_document_ref_link_st
     assert r["mx"]["is_primary"] == r["mx"]["cluster_lead"] == "no"            # deprecated alias, same values
     assert [r[k]["source_role"] for k in ("pm", "mx", "ct", "fr", "gu", "gr")] == [
         "journal", "preprint", "trial registry", "official", "industry press", "other news/commentary"]
-    assert [r[k]["link_status"] for k in ("pm", "gu", "gr")] == ["direct", "unresolved via Google News", "resolved"]
+    assert [r[k]["link_status"] for k in ("pm", "gu", "gr")] == ["direct", "via Google News", "via Google News"]
     assert r["gu"]["resolved_url"] == "" and r["gu"]["url"].startswith("https://news.google.com/")
     assert (r["pm"]["country"], r["pm"]["region"]) == ("China", "Asia-Pacific")
     assert (r["mx"]["country"], r["mx"]["region"]) == ("not specified", "not specified")
@@ -8041,25 +7970,9 @@ def test_unresolved_google_news_links_carry_a_note_and_never_the_publisher_homep
     it = {"gnews": True, "resolved_url": None, "url": "https://news.google.com/rss/articles/CBMa",
           "publisher_url": "https://outlet.example"}
     assert build._via_gnews_html(it) == ' <span class="viagn-q">(via Google News)</span>'
-    assert build._via_gnews_html(dict(it, resolved_url="https://outlet.example/a")) == ""
     assert build.link_url(it) == it["url"] and build.link_url(it) != it["publisher_url"]
-    assert build.link_status(it) == "unresolved via Google News"
+    assert build.link_status(it) == "via Google News"
     assert "(via Google News)</span>" in build.JS and "link via Google News" not in build.JS and "publisher_url" not in build.CLIENT_FIELDS
-
-
-def test_google_news_resolution_records_why_it_failed():
-    calls = []
-
-    def resolver(u):
-        calls.append(u)
-        resolver.last_reason = "consent redirect"
-        return None
-    items = [{"url": f"https://news.google.com/rss/articles/CBM{i}"} for i in range(9)] + [{"url": "https://x.org/a"}]
-    stats = {}
-    assert build.resolve_gnews_urls(items, resolver=resolver, max_failures=6, stats=stats) == 0
-    assert stats == {"attempted": 9, "resolved": 0,
-                     "reasons": {"consent redirect": 6, "circuit breaker (after 6 consecutive failures)": 3}}
-    assert len(calls) == 6
 
 
 def test_a8_counts_not_specified_and_never_reads_a_publisher_location():
@@ -11746,6 +11659,26 @@ def test_284_report_header_uses_build_time_and_the_report_shows_its_own_date():
     finally:
         build.DOCS, build.REPORTS_ENABLED = saved
     assert "Updated <time" in pg and "22 Dec 2026 08:05 UTC" in pg
+
+
+
+# --- 2026-12-21: no Google News decoder; a Google News item keeps its news.google.com link -------------------------
+def test_no_google_news_decoder_and_items_keep_their_google_news_link():
+    src = Path(build.__file__).read_text(encoding="utf-8")
+    for gone in ("batchexecute", "garturl", "_resolve_gnews_url", "resolve_gnews_urls", "GNEWS_RESOLUTION",
+                 "gnews_resolution", "data-n-a-sg"):
+        assert gone not in src, gone
+    u = "https://news.google.com/rss/articles/CBMiABC?oc=5"
+    items = [{"url": u, "title": "x"}, {"url": "https://www.fda.gov/a", "title": "y"}]
+    assert build.mark_gnews_items(items) == 1
+    gn, native = items
+    assert gn["gnews"] is True and not gn.get("resolved_url") and build.link_url(gn) == u
+    assert build.link_status(gn) == "via Google News" and build.link_status(native) == "direct"
+    assert build._via_gnews_html(gn) == ' <span class="viagn-q">(via Google News)</span>'
+    assert not build.featured_link_ok(gn) and build.featured_link_ok(native)
+    assert "unresolved via Google News" not in src and "decoded publisher" not in src and "decoded article" not in src
+    import validate_build as vb
+    assert "E12_gnews_prevalence" in Path(vb.__file__).read_text(encoding="utf-8")
 
 
 if __name__ == "__main__":

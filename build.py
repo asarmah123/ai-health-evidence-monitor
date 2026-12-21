@@ -2353,117 +2353,26 @@ def document_ref(i):
     return ""
 
 
-def _gnews_url_from_batch(text):
-    """Extract the publisher URL from a Google News batchexecute response body. Pure/parsing-only, so it
-    is unit-testable without the network."""
-    m = re.search(r'\[\\?"garturlres\\?",\\?"(https?:(?:\\/|/)(?:\\.|[^"\\])+?)\\?"', text or "")
-    if not m:
-        return None
-    return m.group(1).replace("\\/", "/").replace("\\u003d", "=").replace("\\u0026", "&")
-
-
-def _gnews_batch_body(aid, ts, sig):
-    """Build the exact `f.req` body for Google's batchexecute `Fbv4je` (garturlreq) RPC. Pure/testable, so
-    the payload STRUCTURE can be verified without the network — the earlier bug was a malformed structure.
-    Correct shape: f.req = [[[ "Fbv4je", json("[\"garturlreq\",[PARAMS, aid, ts, sig]]"), null, "generic" ]]]."""
-    import json as _json
-    import urllib.parse as _url
-    params = ["X", "X", ["X", "X"], None, None, 1, 1, "US:en", None, 1,
-              None, None, None, None, None, 0, 1]
-    inner = _json.dumps(["garturlreq", [params, str(aid), int(ts), str(sig)]])
-    return "f.req=" + _url.quote(_json.dumps([[["Fbv4je", inner, None, "generic"]]]))
-
-
-def _resolve_gnews_url(url, timeout=6):
-    """Best-effort decode of a news.google.com/rss/articles/… redirect to the publisher URL (Google's
-    2024+ format — the base64 no longer embeds the URL, so this uses the batchexecute RPC). Returns the
-    real URL or None. NETWORK-DEPENDENT and NON-FATAL: any failure returns None and the caller keeps the
-    Google URL. Runs on the build's open network; the CI sandbox blocks news.google.com, so the live path
-    is validated by the next build's E12_gnews_prevalence signal, not from here."""
-    _resolve_gnews_url.last_reason = ""
-    if "news.google.com/rss/articles/" not in url:
-        _resolve_gnews_url.last_reason = "not a Google News article link"
-        return None
-    try:
-        r0 = requests.get(url, headers=PAGE_HEADERS, timeout=timeout)
-        html = r0.text
-        sig = re.search(r'data-n-a-sg="([^"]+)"', html)
-        ts = re.search(r'data-n-a-ts="([^"]+)"', html)
-        if not (sig and ts):
-            # 2026-12-17: why, counted per build (build.json gnews_resolution)
-            _resolve_gnews_url.last_reason = ("consent redirect" if "consent.google" in (r0.url or "")
-                                              else f"no decoding tokens (HTTP {r0.status_code})")
-            return None
-        aid = url.split("/articles/")[1].split("?")[0]
-        r = requests.post("https://news.google.com/_/DotsSplashUi/data/batchexecute",
-                          data=_gnews_batch_body(aid, ts.group(1), sig.group(1)),
-                          headers={"User-Agent": USER_AGENT,
-                                   "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
-                          timeout=timeout)
-        out = _gnews_url_from_batch(r.text)
-        if not out:
-            _resolve_gnews_url.last_reason = f"decode request returned no link (HTTP {r.status_code})"
-        return out
-    except Exception as e:
-        _resolve_gnews_url.last_reason = ("consent redirect" if "consent.google" in str(e)
-                                          else f"network error ({type(e).__name__})")
-        return None
-
-
-_resolve_gnews_url.last_reason = ""
-
-
-def resolve_gnews_urls(items, resolver=None, cache=None, max_failures=6, stats=None):
-    """Attempt to decode news.google.com redirect URLs to the publisher ARTICLE URL. On success the decoded
-    URL goes in `resolved_url` (the href prefers it); `url` ALWAYS stays the Google-News redirect — the only
-    article-specific link the feed provides — and items stay flagged `gnews` so cards mark 'via Google News'.
-    Three explicit states result: resolved (`resolved_url` set), unresolved gnews (`resolved_url=None`,
-    `url`=redirect), native (not gnews). `publisher_url` (the homepage) is NEVER used as an article href.
-    Best-effort + cached, with a CIRCUIT-BREAKER after `max_failures` consecutive failures. Returns the
-    count resolved. `stats` (a dict), when given, receives {attempted, resolved, reasons: {why: count}}."""
-    resolver = resolver or _resolve_gnews_url
-    cache = cache if cache is not None else {}
-    resolved, fails = 0, 0
-    reasons = {}
-
-    def _why(r):
-        reasons[r] = reasons.get(r, 0) + 1
+def mark_gnews_items(items):
+    """Flag Google News items. A Google News item keeps its news.google.com link (the article-specific link the feed
+    provides) and is shown "(via Google News)"; the monitor does not decode it. `publisher_url` (the homepage) is
+    never used as an article link. Returns the number flagged."""
+    n = 0
     for i in items:
-        u = i.get("url", "") or ""
-        if "news.google.com/rss/articles/" not in u:
-            continue
-        i["gnews"] = True
-        i.setdefault("resolved_url", None)
-        if u in cache:
-            real = cache[u]
-            if not real:
-                _why("cached failure")
-        elif fails >= max_failures:
-            real = None                      # circuit-breaker: endpoint looks down this run
-            _why(f"circuit breaker (after {max_failures} consecutive failures)")
-        else:
-            real = resolver(u)
-            cache[u] = real
-            fails = 0 if real else fails + 1
-            if not real:
-                _why(getattr(resolver, "last_reason", "") or "no link returned")
-        if real:
-            i["resolved_url"] = real          # url stays the redirect; href prefers this
-            resolved += 1
-    if stats is not None:
-        stats.update({"attempted": sum(reasons.values()) + resolved, "resolved": resolved, "reasons": reasons})
-    return resolved
+        if "news.google.com/rss/articles/" in (i.get("url", "") or ""):
+            i["gnews"] = True
+            i["resolved_url"] = None
+            n += 1
+    return n
 
-
-GNEWS_RESOLUTION = {}       # this build's resolution counts and reasons (build.json); filled by render()
 
 
 def link_status(item):
-    """direct (the item's own link) \u00b7 resolved (a Google News redirect decoded to the article) \u00b7 unresolved via
-    Google News (the link is the redirect; never the publisher homepage)."""
+    """direct (the item's own link) \u00b7 via Google News (the link is the Google News article link; never the publisher
+    homepage)."""
     if not (item.get("gnews") or "news.google.com" in (item.get("url") or "")):
         return "direct"
-    return "resolved" if item.get("resolved_url") else "unresolved via Google News"
+    return "via Google News"
 
 
 # ---- Publisher name (2026-12-09) -----------------------------------------------------------------------------------
@@ -2511,8 +2420,8 @@ def link_url(item):
 
 
 def _via_gnews_html(item):
-    """The "(via Google News)" note for a SERVER-rendered card — shown only for UNRESOLVED gnews items
-    (whose href is a Google redirect, not the publisher article). Empty for resolved or native items.
+    """The "(via Google News)" note for a SERVER-rendered card — shown for every Google News item (whose href is the
+    Google News link, not the publisher article). Empty for native items.
     Mirrors the client feed's inline marker so every prominent card is labeled consistently."""
     if item.get("gnews") and not item.get("resolved_url"):
         return ' <span class="viagn-q">(via Google News)</span>'
@@ -5601,8 +5510,8 @@ def source_role(it):
 # Featured slots (2026-12-16, consistency pass): up to three, one per domain. Each is the highest-ranked primary or
 # official-source item of that domain dated in the last 72 hours, else in the last 7 days; a secondary report (same
 # windows) only when no primary item is dated in the last 7 days; no item in either window, no slot (no filler).
-# 2026-12-17: an item whose link is an unresolved Google News redirect is never featured, and a secondary report is
-# featured only with a link that opens the article itself (direct, or a redirect resolved to the article); if none
+# 2026-12-17: an item whose link is a Google News link is never featured, and a secondary report is
+# featured only with a link that opens the article itself (direct); if none
 # qualifies, the slot is omitted.
 FEATURED_SLOTS = (("regulation", "Regulatory"), ("access", "Market access"), ("clinical", "Clinical evidence"))
 # 2026-12-17: the Regulatory slot takes only an item from a regulator (its source type) or one that reports a formal
@@ -5636,9 +5545,9 @@ FEATURED_WHY = ("The highest-ranked primary or official-source {domain} item dat
 
 
 def featured_link_ok(it):
-    """2026-12-17: a featured item links to the article itself (link_status direct or resolved); an unresolved Google
-    News redirect is never featured, in any slot or tier."""
-    return link_status(it) != "unresolved via Google News"
+    """2026-12-17: a featured item links to the article itself (link_status direct); a Google News link is never
+    featured, in any slot or tier."""
+    return link_status(it) != "via Google News"
 
 
 def featured_gate_read(it):
@@ -8189,7 +8098,7 @@ const LABEL={daily:'Daily',weekly:'Weekly',monthly:'Monthly'};
 const EVC={'Primary evidence':'ev-prim','Secondary evidence':'ev-sec','Policy signal':'ev-pol','Market signal':'ev-mkt','Commentary':'ev-com'};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const safeUrl=u=>(/^https?:\/\//i.test(u||'')?u:'#');
-// href decision, mirroring build.link_url: resolved article URL if decoded, else the item's own url
+// href decision, mirroring build.link_url: the item's own url (resolved_url is blank)
 // (a Google-News redirect for gnews items). NEVER publisher_url (the homepage), which is not the article.
 const hrefOf=i=>(i.resolved_url||i.url||'');
 const chipOf=v=>document.querySelector('.dchip[data-layer="'+v+'"]');
@@ -8604,8 +8513,6 @@ def write_manifest(items, health, feed_log=None, built_iso=None):
                                            if "news.google.com" not in (i.get("url") or "")) / len(items), 1)
                            if items else 0.0),
         "gnews_redirect_items": sum(1 for i in items if "news.google.com" in (i.get("url") or "")),
-        # 2026-12-17: Google News resolution this build: attempted, resolved and why the rest failed (counts only)
-        "gnews_resolution": dict(GNEWS_RESOLUTION),
         # 2026-12-20: attempts, final status and recovery per source, without names (the source list is private)
         "retrieval": retrieval_counts(health.get("source_kinds")),
         "qa": dict(_QA_STATS),
@@ -9022,7 +8929,7 @@ def write_export(items, built_iso=None):
             "id": i.get("id", ""),
             "title": i.get("title", ""),
             "url": i.get("url", ""),                                # the item's own link (gnews → redirect)
-            "resolved_url": i.get("resolved_url") or "",            # decoded article URL when available, else blank
+            "resolved_url": i.get("resolved_url") or "",            # kept for compatibility: blank
             "source": publisher_name(i),                            # the publisher, never the internal feed label
             "publisher_url": i.get("publisher_url", ""),            # publisher homepage (gnews items; else blank)
             "via_gnews": ("yes" if (i.get("gnews") or "news.google.com" in (i.get("url") or "")) else ""),
@@ -9075,10 +8982,9 @@ def write_export(items, built_iso=None):
                    "links to its source; verify there before acting. Empty date = "
                    "no usable date at source (never estimated). URL semantics: when via_gnews=yes, `url` "
                    "is an article-specific Google News REDIRECT (a discovery link, not the canonical "
-                   "publisher URL); `resolved_url` is the decoded publisher article when available, else "
-                   "blank; `publisher_url` is the outlet homepage (provenance only — never the article). "
-                   "For non-gnews rows, `url` is the native article URL. `link_status`: direct, resolved or "
-                   "unresolved via Google News. `cluster_lead` = yes for the lead report of a development; "
+                   "publisher URL); `resolved_url` is blank (kept for compatibility); `publisher_url` is the outlet homepage (provenance only — never the article). "
+                   "For non-gnews rows, `url` is the native article URL. `link_status`: direct or via Google "
+                   "News. `cluster_lead` = yes for the lead report of a development; "
                    "is_primary is deprecated (the same values, kept this release). `source_role`: official, "
                    "journal, preprint, trial registry, industry press or other news/commentary. `source_ref`: the "
                    "document identifier in the item's metadata (DOI, PMID, NCT, FR document number, official "
@@ -9866,16 +9772,8 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     assign_designs(items)                                         # display label of the maturity facet (2026-12-16)
     assign_parent_docs(items)                                     # 2.76: provisions carry their parent document
 
-    # Resolve Google-News redirect URLs to the publisher's real link where possible (best-effort, cached,
-    # circuit-broken) so the feed publishes primary links instead of opaque google redirects. The `gnews`
-    # flag is preserved, so geography/relevance gating still treats these as Google-News-sourced.
-    try:
-        GNEWS_RESOLUTION.clear()
-        _up = resolve_gnews_urls(items, stats=GNEWS_RESOLUTION)
-        print(f"  gnews: resolved {_up} Google-News redirect URL(s) to publisher links; unresolved by reason: "
-              f"{GNEWS_RESOLUTION.get('reasons') or {}}")
-    except Exception as e:                                       # never block the build on URL resolution
-        print(f"  gnews: URL resolution skipped ({type(e).__name__})", file=sys.stderr)
+    # Google News items keep their news.google.com link and are shown "(via Google News)" (no decoding)
+    print(f"  gnews: {mark_gnews_items(items)} item(s) linked via Google News")
 
     # Evidence-tab filter options, from what's actually in this build
     _REG_ORDER = ["North America", "Europe", "Asia-Pacific", "Latin America", "Middle East & Africa"]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 (Google News links)
+
+- Google News links are no longer decoded. A Google News item keeps its news.google.com link, marked "(via Google
+  News)"; `link_status` is "direct" or "via Google News", and `resolved_url` stays in the export, blank. A Google News
+  link is still never featured, and the Google News prevalence warning (E12) is unchanged.
+
 ## 2026-12-22 (taxonomy 2.84: press-release sites, market reports, abstract lookup)
 
 - Press releases on press-release distribution sites (openPR, EIN Presswire, PRWeb, Newswire, PRLog and the like) are
