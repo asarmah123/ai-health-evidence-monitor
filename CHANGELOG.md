@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-21 (taxonomy 2.83: digital health needs an AI term; published accuracy figure)
+
+- A named digital-health pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot) is no longer a technology
+  signal, and the methods-paper exception for papers on valuing digital health technologies is removed: digital health
+  is published only with an AI term.
+- In every domain, Regulation and Market access included, an item about a digital therapeutic or DiGA with no AI term
+  is not published (relevance: Adjacent AI, "digital therapeutic without AI").
+- Gold: seven rows added (five digital therapeutic, DiGA or methods items without AI excluded, in Industry, HEOR & HTA,
+  Regulation and Market access; two digital therapeutics with AI kept); two earlier rows now expect exclusion (a TEMPO
+  pilot news item and a methods paper on valuing digital health interventions).
+- Counting rules 2.83: published counts change from the next build.
+- Accuracy: the footer and Methods give the classification audit of 21 December 2026 (91%, 95% CI 83–96%, n = 79; all
+  three of scope, domain and item type correct; measured on taxonomy 2.82; one reviewer), with per-question figures and
+  the decision labels as a count. "Re-measurement pending" now reads "measured on taxonomy 2.82 (current 2.83; later
+  changes in Corrections)". Decision identification is still not measured.
+
 ## 2026-12-20 (taxonomy 2.82: NICE attribution)
 
 - The HTA body NICE is matched only as the uppercase name or its full name, never the word "nice", and never the software

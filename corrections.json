@@ -200,6 +200,14 @@
    "facet": "Body; jurisdiction; domain",
    "what": "News that used the ordinary word \"nice\", or was about the software company of that name, was counted as Regulatory news from the HTA body NICE. Detection log: 8 items (3 from October, 5 from November 2026) are no longer published; none is in the last three builds. NICE's full name is now read too: in those builds one HEOR & HTA item is placed in the United Kingdom instead of \"Not specified\". HEOR & HTA counts, formal decisions and Featured are unchanged.",
    "why": "The name was matched without regard to capital letters, and an item found by a search for NICE was taken as NICE's."
+  },
+  {
+   "date": "2026-12-21",
+   "taxonomy": "2.83",
+   "page": "All pages",
+   "facet": "Scope (relevance)",
+   "what": "Digital health without an AI term was published through named digital-health pathways (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot) and as methods papers on valuing digital health technologies, and a digital therapeutic or DiGA without AI was published in Regulatory and Market access. These items are no longer published. Detection log: 36 items, 4 of them in the last three builds (two digital therapeutic reports, a methods paper on value frameworks, and a trial registration matched only by the word \"tempo\"); in all, 25 digital therapeutic items (6 of them Regulatory or Market access), 3 DiGA studies, 5 methods papers and 3 TEMPO items. An item whose abstract has an AI term stays.",
+   "why": "The classification audit of 21 December 2026 found non-AI digital health items in scope; the rule now requires an AI term."
   }
  ]
 }

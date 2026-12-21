@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.82**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.83**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -149,7 +149,7 @@ holds (2026-12-20).
 1. **Relevance gate.** A Research or Industry item is `Adjacent AI` when it is *health without AI* (no AI term
    (including predictive analytics) or AI method in its title or summary, and not from an AI-native source; digital
    health without an AI term, such as an app, a wearable, telehealth or "digital health", is not a technology signal,
-   except a named digital-health pathway: DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot), *AI without health*
+   except a named digital-health pathway: DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot; removed in 2.83), *AI without health*
    (no health term; health-operations terms such as revenue cycle, EHR, care coordination, clinician, patient,
    provider and payer, named EHR vendors and health-AI organisations, and the clinical areas, anatomy and diseases
    the clinical-focus figure reads, such as cardiac, myocardial, tumour, stroke or sepsis, count as health), or
@@ -189,7 +189,8 @@ holds (2026-12-20).
    an AI term, an AI method or a named digital-health pathway; without it they are `Adjacent AI` (health without AI) and
    are not published. Exception, in either domain: a methods paper on how digital health technologies are valued, assessed
    or reimbursed (the title names the technologies, the value question and a method); an economic evaluation of one
-   digital product is not a methods paper. Regulatory and Market-access items are still not gated.
+   digital product is not a methods paper. Regulatory and Market-access items are still not gated. (2.83: the pathway
+   signal and the methods-paper exception are removed; see the 2.83 rules.)
 3. **Which text the gate reads.** Title, full abstract and indexed keywords where available; for a trial registration the
    official title, summary, detailed description, conditions, keywords, interventions and arms. Every other facet
    reads the title and metadata with the short display summary. A journal, preprint or registry item in Clinical
@@ -204,6 +205,19 @@ holds (2026-12-20).
    NiCE, NICE Ltd, NICE CXone, or a text about contact centres, customer experience or the company's stock. This holds in
    every rule that reads the name (relevance, domain, jurisdiction, body, payer type, topic, ranking). A news-search item
    is NICE's only when its own title or summary names the body, not because a search for NICE found it.
+
+*2.83 rules.*
+
+1. **Digital health needs an AI term.** A named digital-health pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO
+   pilot) is no longer a technology signal, and the methods-paper exception of 2.81 rule 2 is removed. A Research,
+   Clinical evidence, HEOR & HTA or Industry item about digital health is published only with an AI term, an AI method
+   or an AI-native source; without one it is `Adjacent AI` (health without AI).
+2. **Digital therapeutics and DiGA in every domain.** An item whose title is about a digital therapeutic or DiGA
+   (digital therapeutic, prescription digital therapeutic, DTx, DiGA, digital health application) and whose text has no
+   AI term is `Adjacent AI` (digital therapeutic without AI) and is not published, in every domain, Regulation and
+   Market access included. A DiGA or digital therapeutic named only in the text is not this rule. A journal, preprint
+   or registry item whose abstract the build does not hold is still not judged on its title (2.81 rule 3).
+3. **Why.** The classification audit of 21 December 2026 found non-AI digital health items in scope.
 
 ---
 

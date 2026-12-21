@@ -332,11 +332,18 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       ordinary word "nice", and never the software company (NiCE, NICE Ltd, NICE CXone; contact-centre,
 #       customer-experience and stock-market contexts), in every rule that reads the name. A news-search item is NICE's
 #       only when its own text names the body, not because a NICE query found it.
-TAXONOMY_VERSION = "2.82"
+# 2.83: (2026-12-21) digital health needs an AI term. (1) A named digital-health pathway (DiGA, digital therapeutics,
+#       PECAN, FDA's TEMPO pilot) is no longer a technology signal, and the methods-paper exception (a paper on valuing
+#       digital health technologies) is removed: a Research, Clinical evidence, HEOR & HTA or Industry item about
+#       digital health is published only with an AI term. (2) In every domain, Regulation and Market access included,
+#       an item whose subject (title) is a digital therapeutic or DiGA and whose text has no AI term is not published
+#       (adjacent_reason "digital therapeutic without AI"). A journal, preprint or registry item whose abstract the build
+#       does not hold is still not judged on its title. Found by the classification audit of 21 December 2026.
+TAXONOMY_VERSION = "2.83"
 # The counting rules: (first build date, version) of every change that moves published counts. Each history row records
 # the version it was counted under, so a trend compares builds counted the same way. Add a line with any such change
 # (it need not be a taxonomy change: 2.80 includes the near-duplicate merge fix of the same day).
-COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"))
+COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"))
 COUNTING_RULES_VERSION = COUNTING_RULES[-1][1]
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
@@ -4207,11 +4214,11 @@ HEALTH_SYSTEM_LAYERS = ("clinical", "regulation", "access", "heor")
 AI_GATED_HEALTH_LAYERS = ("clinical", "heor")       # 2.81: health by domain, but published only with a technology signal
 # 2.80: Methods → Classification → Scope
 SCOPE_NOTE = ("Published items are about AI in health. A Research, Clinical evidence, HEOR & HTA or Industry item that is "
-              "health without AI (digital health without an AI term counts only through a named digital-health pathway: "
-              "DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot, or a methods paper on how digital "
-              "health technologies are valued, assessed or reimbursed), and a Research or Industry item that is AI without "
-              "health or basic biology with no health focus (healthcare relevance: Adjacent AI), is not published: it is "
-              "in no page, count, featured slot, RSS feed or export. Event and webinar listings are not published in any "
+              "health without AI (digital health counts only with an AI term), and a Research or Industry item that is AI "
+              "without health or basic biology with no health focus (healthcare relevance: Adjacent AI), is not published: "
+              "it is in no page, count, featured slot, RSS feed or export. In every domain, Regulation and Market access "
+              "included, an item about a digital therapeutic or DiGA with no AI term (digital therapeutic without AI) is "
+              "not published either. Event and webinar listings are not published in any "
               "domain. A press release on a press-release wire about a company's own product is not published in any "
               "domain; a regulatory approval reported only in such a release is not counted as a report. Investor content (stock tips, "
               "stock lists, buy or sell ratings) is not published either.")
@@ -4225,8 +4232,8 @@ RULE_TEXT_NOTE = ("Relevance: title, full abstract and keywords where available;
                   "the title, short summary or keywords.")
 ADJACENT_AI = "Adjacent AI"
 # 2.80: the technology test of the relevance facet: an AI term, an AI method or a paired "algorithm". Digital health
-# without an AI term (an app, a wearable, telehealth, "digital health") is not a technology signal for a Research or
-# Industry item; a named digital-health pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot) is.
+# without an AI term (an app, a wearable, telehealth, "digital health") is not a technology signal. 2.83: nor is a named
+# digital-health pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot).
 _REL_AI_TERMS_RE = re.compile(
     r"\b(?:ai|ml|nlp|llms?)\b|artificial intelligence|machine learning|deep learning|neural network"
     r"|large language model|language models?|foundation model|\bgenerative\b|computer vision"
@@ -4234,8 +4241,10 @@ _REL_AI_TERMS_RE = re.compile(
     r"|computer aided|autonomous|ambient voice|radiomics|automated (?:detection|diagnosis|triage)|chatbot|chatgpt"
     r"|\bgpt\b|\bagents?\b|agentic|\brobot\w*|information extraction|digital twin"
     r"|\bclassifiers?\b|\bsemi ?supervised\b|automated sleep (?:staging|scoring|stagers?)")                       # 2.81
-_REL_DIGITAL_PATHWAY_RE = re.compile(r"\bdiga\b|digitale gesundheitsanwendung|digital health application"
-                                     r"|digital therap\w*|prescription digital|\bdtx\b|\bpecan\b|\btempo\b")
+# 2.83: an item whose subject (title) is a digital therapeutic or DiGA; without an AI term it is out in every domain
+_DTX_SUBJECT_RE = re.compile(r"\bdiga\b|digitale gesundheitsanwendung|digital health applications?"
+                             r"|digital therap\w*|prescription digital|\bdtx\b")
+DTX_WITHOUT_AI = "digital therapeutic without AI"
 # 2.80: a basic-biology title (proteins, genes, cells, molecules) with no health term in the title is AI without health:
 # the title, not a motivating sentence in the abstract, says what the work is about. Drug discovery and drug design
 # are health.
@@ -4303,48 +4312,41 @@ def relevance_text(i):
 
 def has_tech_signal(i):
     """2.80: an AI term, AI method or paired "algorithm" in the title, summary, full abstract or keywords (2.81:
-    relevance_text), a named digital-health reimbursement pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO
-    pilot), or an AI-native source (arXiv, NEJM AI)."""
+    relevance_text), or an AI-native source (arXiv, NEJM AI). 2.83: a named digital-health pathway (DiGA, digital
+    therapeutics, PECAN, FDA's TEMPO pilot) is not a technology signal."""
     t = _HYPHENS_RE.sub(" ", (i.get("title", "") + " " + relevance_text(i)).lower())
-    if (_REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t)
-            or _REL_DIGITAL_PATHWAY_RE.search(t)):
+    if _REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t):
         return True
     return has_role(i, "ai_native")
 
 
-# 2.81: the one exception of the gate in Clinical evidence and HEOR & HTA (either can hold one): a methods paper on how digital health technologies are valued,
-# assessed or reimbursed (the title names the technologies, the value question and a method). An applied evaluation of
-# one digital product is not a methods paper.
-_DIGITAL_HEALTH_TECH_RE = re.compile(r"\bdigital (?:health|medicine|technolog\w+|care)\b|\be ?health\b|\bm ?health\b|\btelehealth\b"
-                                     r"|\btelemedicine\b|\bhealth apps?\b|\bmobile health\b")
-_VALUE_QUESTION_RE = re.compile(r"\bvalue\b|\bhta\b|health technology assessment|economic evaluation|cost effectiveness|cost utility"
-                                r"|\breimburs\w+|budget impact|coverage decisions?")
-_METHODS_PAPER_RE = re.compile(r"\bframeworks?\b|\bmethod\w*\b|\brecommendations?\b|\bguidance\b|\bcriteria\b|\bchecklist\b"
-                               r"|\btaxonomy\b|good practices?|\breimbursement decisions?\b|\bassessment of digital\b"
-                               r"|\bapproach(?:es)? to\b|\bassessing the value\b|\bevaluation approaches\b")
-
-
-def is_digital_value_methods(i):
-    """2.81: an HTA, reimbursement or economic-evaluation methods paper about digital health technologies (title)."""
-    t = (i.get("title", "") or "").lower().replace("-", " ")
-    return bool(_DIGITAL_HEALTH_TECH_RE.search(t) and _VALUE_QUESTION_RE.search(t) and _METHODS_PAPER_RE.search(t))
+def is_dtx_without_ai(i):
+    """2.83: the title is about a digital therapeutic or DiGA and nothing the gate reads has an AI term. A journal,
+    preprint or registry item whose abstract the build does not hold is not judged on its title (relevance_basis)."""
+    if not _DTX_SUBJECT_RE.search(_HYPHENS_RE.sub(" ", (i.get("title", "") or "").lower())):
+        return False
+    if relevance_basis(i) == BASIS_TITLE_ONLY:
+        return False
+    return not has_tech_signal(i)
 
 
 def adjacent_reason(i, title_only=False):
     """2.80: why an item is Adjacent AI, or '' when it is not. Research and Industry items take every test. 2.81: a
-    Clinical evidence or HEOR & HTA item needs the technology signal too (health without AI), except a
-    methods paper on valuing digital health technologies, and only when the build holds its abstract or description
-    (relevance_basis); it is health by its domain. Regulatory and Market access
-    items are never Adjacent AI.
-    'health without AI': no AI term (digital health counts only as a named reimbursement pathway); 'AI without health': no health term;
+    Clinical evidence or HEOR & HTA item needs the technology signal too (health without AI), only when the build
+    holds its abstract or description (relevance_basis); it is health by its domain. 2.83: in every domain, Regulation
+    and Market access included, an item about a digital therapeutic or DiGA with no AI term is out ("digital
+    therapeutic without AI"); otherwise Regulatory and Market access items are never Adjacent AI.
+    'health without AI': no AI term (digital health counts only with one); 'AI without health': no health term;
     'basic biology': a title about proteins, genes or cells with no health term.
     With title_only (a graded gold row that stores no summary text) only the title-decidable test runs: the absence of
     an AI or a health signal cannot be read from a title alone."""
     layer = i.get("layer", "")
+    if not title_only and is_dtx_without_ai(i):
+        return DTX_WITHOUT_AI
     if layer in AI_GATED_HEALTH_LAYERS:
         if title_only or has_tech_signal(i) or relevance_basis(i) == BASIS_TITLE_ONLY:
             return ""
-        return "" if is_digital_value_methods(i) else "health without AI"
+        return "health without AI"
     if layer in HEALTH_SYSTEM_LAYERS:
         return ""
     title, summary = i.get("title", "") or "", relevance_text(i)
@@ -9076,8 +9078,81 @@ def fresh_accuracy_line(templates=None, rolling=None):
             f"({100*lo:.0f}–{100*hi:.0f}%), sample of {dates[-1]}.")
 
 
+# 2026-12-21: the published classification audit (counts only; the review records stay private). 80 published
+# developments (lead items) from the 7 live builds of 19-20 December 2026, de-duplicated (173), labelled as the taxonomy
+# 2.82 rules give them: every formal decision, at least 8 per domain where available, the rest by domain and source type,
+# fixed random seed. Three questions per item (in scope: AI in health; domain; item type); "unsure" is left out of n.
+ACCURACY_AUDIT = {"date": "2026-12-21", "taxonomy": "2.82", "reviewers": 1, "sampled": 80, "frame": 173, "builds": 7,
+                  "all_three": (72, 79),
+                  "questions": (("In scope (AI in health)", 74, 79), ("Domain", 75, 80), ("Item type", 78, 80)),
+                  "decisions": (5, 5, "all coverage or payment changes")}
+
+
+def _wilson_pct(k, n, z=1.96):
+    """(pct, lo, hi) as whole percentages, halves up: the share and its 95% Wilson score interval."""
+    p = k / n
+    den = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / den
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+    r = lambda x: int(100 * x + 0.5)
+    return (200 * k + n) // (2 * n), r(max(0.0, centre - half)), r(min(1.0, centre + half))
+
+
+def audit_accuracy_stats(a=None):
+    """{pct, lo, hi, n, k, date, taxonomy, measure} of the published audit, or None without one."""
+    a = ACCURACY_AUDIT if a is None else a
+    if not a:
+        return None
+    k, n = a["all_three"]
+    pct, lo, hi = _wilson_pct(k, n)
+    return {"pct": pct, "lo": lo, "hi": hi, "n": n, "k": k, "date": a["date"], "taxonomy": a["taxonomy"],
+            "measure": "all three of scope, domain and item type correct"}
+
+
+def _short_date(iso):
+    """'2026-12-21' -> '21 Dec 2026'."""
+    import calendar
+    return f"{int(iso[8:10])} {calendar.month_abbr[int(iso[5:7])]} {iso[:4]}"
+
+
+def accuracy_sentence(st=None):
+    """The accuracy figure as the footer and Methods -> Validation quote it (2026-12-21), or None."""
+    st = fresh_accuracy_stats() if st is None else st
+    if not st:
+        return None
+    if st.get("measure"):
+        n_rev = ACCURACY_AUDIT.get("reviewers", 1)
+        return (f"Classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; "
+                f"{st['measure']}; measured on taxonomy {st['taxonomy']}, sampled {_short_date(st['date'])}; "
+                + ("one reviewer" if n_rev == 1 else f"{n_rev} reviewers") + ")")
+    return "Classification accuracy " + accuracy_ci_text(st)
+
+
+def accuracy_question_lines(a=None):
+    """Methods -> Validation: the audit per question, each with its interval and n."""
+    a = ACCURACY_AUDIT if a is None else a
+    out = []
+    for q, k, n in (a or {}).get("questions", ()):
+        pct, lo, hi = _wilson_pct(k, n)
+        out.append(f"{q}: {pct}% (95% CI {lo}\u2013{hi}%; n = {n})")
+    return out
+
+
+def decision_labels_line(a=None):
+    """Methods -> Validation: how many formal decisions in the audit carried the right item type; a count, never a
+    percentage (a percentage needs a larger sample)."""
+    a = ACCURACY_AUDIT if a is None else a
+    if not a or not a.get("decisions"):
+        return ""
+    k, n, what = a["decisions"]
+    return f"{k} of {n} formal decisions correctly labelled ({what})"
+
+
 def fresh_accuracy_stats(templates=None, rolling=None):
-    """{pct, lo, hi, n, date} of the fresh-sample classification accuracy (as fresh_accuracy_line), or None."""
+    """{pct, lo, hi, n, date} of the fresh-sample classification accuracy (as fresh_accuracy_line), or None.
+    2026-12-21: with no templates named, the published audit (ACCURACY_AUDIT) is the figure."""
+    if templates is None and rolling is None and ACCURACY_AUDIT:
+        return audit_accuracy_stats()
     import glob
     try:
         import run_precision as rp
@@ -9121,7 +9196,8 @@ def accuracy_taxonomy_note(st=None):
     if not st or not st.get("taxonomy"):
         return "taxonomy not recorded"
     return (f"measured on taxonomy {st['taxonomy']}"
-            + ("" if st["taxonomy"] == TAXONOMY_VERSION else "; re-measurement pending"))
+            + ("" if st["taxonomy"] == TAXONOMY_VERSION
+               else f" (current {TAXONOMY_VERSION}; later changes in Corrections)"))
 
 
 def accuracy_plain_line(st=None):
@@ -9130,6 +9206,8 @@ def accuracy_plain_line(st=None):
     if not st:
         return ("Classification accuracy: not yet measured in a human-reviewed sample. Nor is how completely "
                 "decisions are detected.")
+    if st.get("measure"):
+        return f"{accuracy_sentence(st)}. {_cap1(accuracy_taxonomy_note(st))}. This does not measure how completely decisions are detected."
     tax = st.get("taxonomy")
     # the interval and the measured-on taxonomy travel with the percentage wherever it is quoted (validator T01)
     out = (f"Classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%"
@@ -9154,6 +9232,8 @@ def accuracy_ci_text(st=None):
     st = fresh_accuracy_stats() if st is None else st
     if not st:
         return None
+    if st.get("measure"):
+        return accuracy_sentence(st)[len("Classification accuracy "):]
     return (f"{st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; {month_year(st['date'])}; "
             f"{accuracy_taxonomy_note(st)})")
 
@@ -9216,6 +9296,8 @@ def accuracy_facts(templates=None, rolling=None):
 
 def accuracy_facts_html(f=None):
     """Validation -> "About the accuracy figure": only what the review records show."""
+    if f is None and ACCURACY_AUDIT:
+        return audit_facts_html()
     f = accuracy_facts() if f is None else f
     if not f:
         return '<p class="abt">Not yet measured: no human-reviewed sample.</p>'
@@ -9235,6 +9317,32 @@ def accuracy_facts_html(f=None):
             ("Interval", f"95% Wilson score interval: {f['lo']}\u2013{f['hi']}%."),
             ("Taxonomy", _cap1(accuracy_taxonomy_note()) + "."))
     return ('<dl class="facts">' + "".join(f"<dt>{html.escape(a)}</dt><dd>{html.escape(b)}</dd>" for a, b in rows)
+            + '</dl><p class="abt"><b>A small sample: treat the figure as indicative, not precise.</b></p>')
+
+
+def audit_facts_html(a=None):
+    """Validation -> "About the accuracy figure" for the published audit (2026-12-21)."""
+    a = ACCURACY_AUDIT if a is None else a
+    st = audit_accuracy_stats(a)
+    k, n = a["all_three"]
+    unsure = a["sampled"] - n
+    rows = (("What was classified", "Three questions per item: is it in scope (AI in health), is its domain correct, "
+                                    "is its item type correct. An item counts as correct only if all three were "
+                                    "marked correct."),
+            ("Sample", f"{a['sampled']} published developments (lead items) from the {a['builds']} live builds of "
+                       f"19\u201320 December 2026, de-duplicated ({a['frame']} in all), labelled as the taxonomy "
+                       f"{a['taxonomy']} rules give them: every formal decision, at least 8 per domain where available, "
+                       "the rest by domain and source type, with a fixed random seed. "
+                       + (f"{unsure} item marked unsure is" if unsure == 1 else f"{unsure} items marked unsure are")
+                       + f" left out (n = {n}); reviewed {_short_date(a['date'])}."),
+            ("Reviewer", "One reviewer; there is no second review, so inter-rater agreement is not measured."
+             if a.get("reviewers", 1) == 1 else f"{a['reviewers']} reviewers."),
+            ("Measure", f"{k} of {n} items correct on all three."),
+            ("Per question", "; ".join(accuracy_question_lines(a)) + ". \u201cUnsure\u201d answers are left out of n."),
+            ("Decision labels", decision_labels_line(a) + "."),
+            ("Interval", f"95% Wilson score interval: {st['lo']}\u2013{st['hi']}%."),
+            ("Taxonomy", _cap1(accuracy_taxonomy_note(st)) + "."))
+    return ('<dl class="facts">' + "".join(f"<dt>{html.escape(x)}</dt><dd>{html.escape(y)}</dd>" for x, y in rows)
             + '</dl><p class="abt"><b>A small sample: treat the figure as indicative, not precise.</b></p>')
 
 
@@ -9269,7 +9377,8 @@ def footer_reliability(health=None):
     """The footer's Reliability line (every page): accuracy with its interval, decision identification, coverage and
     the build status."""
     st = fresh_accuracy_stats()
-    parts = [f"classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; "
+    parts = [accuracy_sentence(st) if st and st.get("measure") else
+             f"classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; "
              f"{accuracy_taxonomy_note(st)})" if st
              else "classification accuracy: not yet measured",
              f"decision identification: {materiality_ci_text() or 'not yet measured'}", "coverage: exploratory"]

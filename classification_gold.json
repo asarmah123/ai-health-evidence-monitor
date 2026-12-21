@@ -45,14 +45,13 @@
    "url": "https://www.medtechdive.com/news/fda-adds-two-behavioral-health-firms-to-tempo-pilot/828602/",
    "declared_layer": "industry",
    "gnews": false,
-   "expect_stage": "industry",
+   "expect_stage": "(excluded)",
    "expect_source_type": "Industry press",
    "expect_region": "",
    "expect_evidence_type": "Industry news",
    "expect_strength": "Market signal",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "news_commentary",
    "summary_terms": [
     "digital health"
    ]
@@ -1342,14 +1341,13 @@
    "declared_layer": "heor",
    "gnews": false,
    "case": "2.81",
-   "expect_stage": "clinical",
+   "expect_stage": "(excluded)",
    "expect_source_type": "Journal / evidence",
    "expect_region": "",
    "expect_evidence_type": "Systematic review",
    "expect_strength": "Secondary evidence",
    "expect_decision_type": "",
    "expect_payer_type": "",
-   "expect_materiality": "new_evidence",
    "expect_record_status": "journal-indexed article",
    "summary_terms": [
     "digital health"
@@ -1452,6 +1450,147 @@
    "expect_strength": "Policy signal",
    "expect_decision_type": "",
    "expect_payer_type": ""
+  },
+  {
+   "title": "Digital Therapeutic FEMANEA® for Women with Stress and Mixed Urinary Incontinence: A Randomized Controlled Pilot Study",
+   "source": "Digital therapeutics — news query",
+   "url": "https://news.google.com/rss/articles/CBMi4gFBVV95cUxPNHh1Qkk0czZxSEdmT2pKNWhJYVUyR0x5Z25CYTRsUkRkY2N",
+   "declared_layer": "access",
+   "gnews": true,
+   "summary_terms": [
+    "digital therapeutic",
+    "patients",
+    "clinical trial"
+   ],
+   "case": "2.83",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Market access",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "Successful blood pressure control using a digital therapeutic application after discontinuation of antihypertensive medication in a woman with hypertensive disorders of pregnancy",
+   "source": "Digital therapeutics — news query",
+   "url": "https://news.google.com/rss/articles/CBMiX0FVX3lxTE1xNXdkQkpyOFJhVnh1TF8zVnptaUpPTVBUMVB5YngyM3dtWEl",
+   "declared_layer": "access",
+   "gnews": true,
+   "summary_terms": [
+    "digital therapeutic",
+    "treatment",
+    "patients"
+   ],
+   "case": "2.83",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Market access",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "Value frameworks for digital health technologies: a comparative analysis.",
+   "source": "PubMed",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42020185/",
+   "declared_layer": "heor",
+   "gnews": false,
+   "summary_terms": [
+    "digital health technologies",
+    "health technology assessment"
+   ],
+   "case": "2.83",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Value framework",
+   "expect_strength": "Secondary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "FDA Clears Prescription Digital Therapeutic for Negative Symptoms of Schizophrenia",
+   "source": "Digital therapeutics — news query",
+   "url": "https://news.google.com/rss/articles/CBMimgFBVV95cUxNNDE1ZElCUWZaUU15b0tBR0ZKS1RBbHRiYVEySkRYUTRXLU9Fc2JFY0ZYaXdsZnFCemhHZHNzVEhWUm4telhIZ05uQXVYU2ljc053UUVGSkluRGNoZGNScl9hbEJKR2ZIcDdJeldndHBHc1ROQ1JwaGhnTTR3UzFkZ0lqaVA4WWZrMXpNdGJuSFV1a0YwQzM1Nk1R?oc=5",
+   "declared_layer": "regulation",
+   "gnews": true,
+   "summary_terms": [
+    "prescription digital therapeutic",
+    "FDA clearance",
+    "treatment"
+   ],
+   "case": "2.83",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "Regulatory guidance",
+   "expect_strength": "Policy signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "Digital Therapeutics (DTx): FDA, DiGA & RCT Guide",
+   "source": "Digital health reimbursement — news query",
+   "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE1GYl9MOWNSQk9UVHFPWC01aXNfeXQ3VG5mZHJ3YUotLVV3Yi1ZTzdkLXg1OW4yamoyQzZkUmVrY01PcnF0SWZJMkdPTDVLSHdNa1RnTnJFUF9Fdw?oc=5",
+   "declared_layer": "access",
+   "gnews": true,
+   "summary_terms": [
+    "digital therapeutics",
+    "DiGA",
+    "clinical trial"
+   ],
+   "case": "2.83",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Other",
+   "expect_region": "",
+   "expect_evidence_type": "News",
+   "expect_strength": "Market signal",
+   "expect_decision_type": "",
+   "expect_payer_type": ""
+  },
+  {
+   "title": "AI-Driven Digital Therapeutic for Insomnia: Development and Clinical Validation",
+   "source": "ClinicalTrials.gov",
+   "url": "https://clinicaltrials.gov/study/NCT07880561",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "artificial intelligence",
+    "digital therapeutic",
+    "clinical trial"
+   ],
+   "case": "2.83",
+   "expect_stage": "clinical",
+   "expect_source_type": "Trial registry",
+   "expect_region": "",
+   "expect_evidence_type": "Trial registry",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
+  },
+  {
+   "title": "AI-enabled digital therapeutics in pharmacy practice: prescription software, medication optimization, safety surveillance, and future clinical positioning.",
+   "source": "PubMed",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42779359/",
+   "declared_layer": "heor",
+   "gnews": false,
+   "summary_terms": [
+    "artificial intelligence",
+    "digital therapeutics",
+    "pharmacy practice"
+   ],
+   "case": "2.83",
+   "expect_stage": "regulation",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Real-world evidence",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_materiality": "new_evidence"
   }
  ]
 }

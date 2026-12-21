@@ -345,7 +345,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
 
 
 def test_relevance_gate():
@@ -4709,7 +4709,7 @@ def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
     assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
-                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
+                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -5481,13 +5481,14 @@ def test_methodology_states_fresh_sample_accuracy_from_the_precision_data():
     page = _render_page()
     meth = page.split('id="validation"', 1)[1].split('id="limitations"', 1)[0]
     # the summary box and the Validation facts give the 95% CI, n and the sample month
-    st = build.fresh_accuracy_stats()
-    assert st == {"pct": round(100 * k / n), "lo": round(100 * lo), "hi": round(100 * hi), "n": n, "date": date,
-                  "taxonomy": "2.59"}                     # 2.77: the taxonomy the sample was classified under
+    tst = build.fresh_accuracy_stats(templates=_g.glob(str(_ROOT / "review_template*.json")),
+                                     rolling=rp._load(str(_ROOT / "classification_gold_rolling.json")) or [])
+    assert tst == {"pct": round(100 * k / n), "lo": round(100 * lo), "hi": round(100 * hi), "n": n, "date": date,
+                   "taxonomy": "2.59"}                    # 2.77: the taxonomy the sample was classified under
+    # 2026-12-21: the pages state the published audit, not the template sample
     box = page.split('class="msum"', 1)[1].split("</section>", 1)[0]
-    assert (f"Classification accuracy: {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {n}; "
-            f"{build.month_year(date)}; measured on taxonomy 2.59; re-measurement pending).") in box
-    assert f"Overall classification accuracy: {k} of {n} items correct." in meth
+    assert f"Classification accuracy: {build.accuracy_ci_text()}." in _html_unescape(box)
+    assert "72 of 79 items correct on all three." in _html_unescape(meth)
     assert "precision_report.md" in meth
     # the report states the same figures
     rep = (_ROOT / "precision_report.md").read_text(encoding="utf-8")
@@ -6561,7 +6562,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -7033,8 +7034,7 @@ def test_methods_summary_box_has_four_lines_and_accuracy_is_shown_with_its_ci_ev
     assert '<p class="sec-l" id="msum-h">Methodological summary</p>' in box     # shown in capitals by .sec-l
     lines = [_html_unescape(x) for x in _re.findall(r"<li>([^<]+)</li>", box)]
     st = build.fresh_accuracy_stats()
-    assert lines[0] == (f"Classification accuracy: {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; "
-                        f"{build.month_year(st['date'])}; {build.accuracy_taxonomy_note(st)})." if st
+    assert lines[0] == (f"Classification accuracy: {build.accuracy_ci_text(st)}." if st
                         else "Classification accuracy: not yet measured.")
     if build.fresh_materiality_line().startswith("Not yet"):
         assert lines[1] == "Decision-identification accuracy: not yet measured."
@@ -7042,7 +7042,8 @@ def test_methods_summary_box_has_four_lines_and_accuracy_is_shown_with_its_ci_ev
     assert me.index('class="msum"') < me.index('class="accs"')                   # above the sections, always open
     assert build.month_year("2026-09-14") == "September 2026"
     assert build.accuracy_ci_text({"pct": 72, "lo": 52, "hi": 86, "n": 25, "date": "2026-09-14", "taxonomy": "2.59"}) == \
-        "72% (95% CI 52\u201386%; n = 25; September 2026; measured on taxonomy 2.59; re-measurement pending)"
+        ("72% (95% CI 52\u201386%; n = 25; September 2026; measured on taxonomy 2.59 (current "
+         f"{build.TAXONOMY_VERSION}; later changes in Corrections))")
     # every page that quotes the accuracy percentage gives the interval with it
     if st:
         for fn, pg in pages.items():
@@ -7054,8 +7055,11 @@ def test_methods_summary_box_has_four_lines_and_accuracy_is_shown_with_its_ci_ev
 
 def test_validation_states_only_the_recorded_facts_about_the_accuracy_figure():
     import re as _re
-    f = build.accuracy_facts()
-    st = build.fresh_accuracy_stats()
+    import glob as _g
+    import run_precision as rp
+    _t, _r = _g.glob(str(_ROOT / "review_template*.json")), rp._load(str(_ROOT / "classification_gold_rolling.json")) or []
+    f = build.accuracy_facts(_t, _r)
+    st = build.fresh_accuracy_stats(_t, _r)
     assert (f is None) == (st is None)
     if f:
         assert (f["n"], f["lo"], f["hi"], f["date"]) == (st["n"], st["lo"], st["hi"], st["date"])
@@ -7147,7 +7151,8 @@ def test_footer_reliability_line_on_every_page():
     import re as _re
     _items, _o, pages, _j = _render_site()
     st = build.fresh_accuracy_stats()
-    acc = (f"classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; "
+    acc = (build.accuracy_sentence(st) if st and st.get("measure") else
+           f"classification accuracy {st['pct']}% (95% CI {st['lo']}\u2013{st['hi']}%; n = {st['n']}; "
            f"{build.accuracy_taxonomy_note(st)})" if st
            else "classification accuracy: not yet measured")
     for fn, pg in pages.items():
@@ -7764,7 +7769,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -8494,7 +8499,7 @@ def test_trial_registrations_are_not_a_study_design():
 
 
 def test_taxonomy_276():
-    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
+    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
     import validate_build as vb
     for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
         assert et in vb._KNOWN_ETYPES, et
@@ -8862,21 +8867,22 @@ def test_corrections_log_page_json_footer_and_validator():
 
 def test_accuracy_states_the_taxonomy_it_was_measured_on():
     st = build.fresh_accuracy_stats()
-    assert st and st["taxonomy"] == "2.59"
-    assert build.accuracy_taxonomy_note(st) == "measured on taxonomy 2.59; re-measurement pending"
+    assert st and st["taxonomy"] == "2.82"
+    assert build.accuracy_taxonomy_note(st) == \
+        f"measured on taxonomy 2.82 (current {build.TAXONOMY_VERSION}; later changes in Corrections)"
     assert build.accuracy_taxonomy_note(dict(st, taxonomy=build.TAXONOMY_VERSION)) == \
         f"measured on taxonomy {build.TAXONOMY_VERSION}"
-    assert "measured on taxonomy 2.59; re-measurement pending" in build.accuracy_ci_text()
+    assert "measured on taxonomy 2.82" in build.accuracy_ci_text()
     _i, _o, pages = _site_with_history()
     for fn, pg in pages.items():
-        assert "measured on taxonomy 2.59" in _css_free_text(pg), fn
+        assert "measured on taxonomy 2.82" in _css_free_text(pg), fn
     import validate_build as vb
     assert vb.accuracy_taxonomy_issues(dict(st, taxonomy=None))
     assert vb.accuracy_taxonomy_issues(st) == []
 
 
 def test_taxonomy_277():
-    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82")
+    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
 
 
 
@@ -9147,11 +9153,11 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
 
 
 def test_taxonomy_278():
-    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82")
+    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82", "2.83")
 
 
 def test_taxonomy_279():
-    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82")
+    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82", "2.83")
 
 
 def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum_to_the_total():
@@ -9334,7 +9340,7 @@ def test_site_description_is_one_text_everywhere_and_the_old_framing_is_gone():
 
 # --------- 2.80: relevance gate, vendor press, ranking for the audience ---------
 def test_taxonomy_280():
-    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82")
+    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82", "2.83")
 
 
 def test_280_geography_keys_are_whole_tokens():
@@ -9396,12 +9402,12 @@ def test_280_health_ai_items_are_not_adjacent():
         assert not build.is_adjacent({"title": "Novo wins approval for CagriSema", "layer": layer, "summary": ""})
     # a care channel alone is not a technology signal
     assert not build.has_tech_signal({"title": "Glimmer Health expands chronic pain care via telehealth", "summary": ""})
-    # digital health without an AI term is not a technology signal; a named digital-health pathway is
+    # digital health without an AI term is not a technology signal; 2.83: nor is a named digital-health pathway
     assert build.adjacent_reason({"title": "Global Digital Health Forum 2026", "layer": "industry", "summary": ""}) \
         == "health without AI"
     for t in ("FDA adds two behavioral health firms to TEMPO pilot", "Sleep app listed in the DiGA directory",
               "Payer covers prescription digital therapeutics", "PECAN listing for a remote monitoring app"):
-        assert build.has_tech_signal({"title": t, "summary": ""}), t
+        assert not build.has_tech_signal({"title": t, "summary": ""}), t
     assert build.has_tech_signal({"title": "Predictive analytics enable preventive care", "summary": ""})
     assert build.has_health_signal("Hippocratic AI raises funds", "")
     assert build.has_health_signal("CHAI publishes AI playbooks", "")
@@ -10148,7 +10154,9 @@ def test_281_clinical_and_heor_items_need_an_ai_term_or_a_digital_health_pathway
     r = build.adjacent_reason
     for layer in ("clinical", "heor"):
         assert r(_gate_item("Digital health literacy as a public health capability", layer, _AB)) == "health without AI"
-        for hit in ("A deep learning model was used.", "The app is listed as a DiGA.", "Two classifiers were trained.",
+        # 2.83: a named pathway is no longer a signal
+        assert r(_gate_item("Uptake of a care programme", layer, _AB + "The app is listed as a DiGA.")) == "health without AI"
+        for hit in ("A deep learning model was used.", "Two classifiers were trained.",
                     "We propose a semi-supervised approach.", "Automated sleep staging was run.", "A semi\u2011supervised method.",
                     "A binary classifier flagged events."):
             # the term sits after the display cut: the gate reads the whole abstract
@@ -10163,7 +10171,8 @@ def test_281_clinical_and_heor_items_need_an_ai_term_or_a_digital_health_pathway
                   summary="Artificial Intelligence Group \u00b7 Recruiting")) == "health without AI"
 
 
-def test_281_the_exception_is_for_methods_papers_on_valuing_digital_health_technologies():
+def test_283_the_methods_paper_exception_is_removed():
+    # 2.81 kept these methods papers on valuing digital health technologies without an AI term; 2.83 does not
     keep = ("Evaluating information security in reimbursement decisions for digital health technologies in Germany and "
             "Switzerland - stretching the fourth hurdle too far?",
             "Assessing the Value of Digital Health Interventions: A Systematic Review of Evaluation Frameworks and "
@@ -10177,9 +10186,8 @@ def test_281_the_exception_is_for_methods_papers_on_valuing_digital_health_techn
             "Cost-effectiveness analysis of a digital health app for asthma",
             "Nivolumab dose stewardship in routine oncology practice: a real-world health-economic simulation.")
     for t in keep:
-        for layer in ("heor", "clinical"):                  # the refiners file a systematic review of methods as clinical
-            assert build.adjacent_reason(_gate_item(t, layer, _AB)) == "", (layer, t)
-        assert build.adjacent_reason(_gate_item(t, "industry", _AB)) == "health without AI", t
+        for layer in ("heor", "clinical", "industry"):
+            assert build.adjacent_reason(_gate_item(t, layer, _AB)) == "health without AI", (layer, t)
     for t in drop:
         assert build.adjacent_reason(_gate_item(t, "heor", _AB)) == "health without AI", t
 
@@ -10241,7 +10249,7 @@ def test_281_uncut_text_is_internal_and_methods_says_which_text_each_rule_reads(
 
 
 def test_281_history_rows_carry_the_counting_rules_version():
-    assert build.COUNTING_RULES[-1] == ("2026-12-20", "2.82") and build.COUNTING_RULES_VERSION == "2.82"
+    assert build.COUNTING_RULES[2] == ("2026-12-20", "2.82") and build.COUNTING_RULES_VERSION == build.COUNTING_RULES[-1][1]
     assert [d for d, _v in build.COUNTING_RULES] == sorted(d for d, _v in build.COUNTING_RULES)
     assert '"counting_rules": COUNTING_RULES_VERSION' in (_ROOT / "build.py").read_text(encoding="utf-8")
 
@@ -11164,7 +11172,114 @@ def test_nice_gold_rows_and_version():
     by = {r["expect_stage"]: r for r in rows if r["expect_stage"] != "(excluded)"}
     assert set(by) == {"regulation"} and by["regulation"]["expect_region"] == "Europe"
     assert all(r["expect_region"] == "" for r in rows if r["expect_stage"] == "(excluded)")
-    assert build.TAXONOMY_VERSION == "2.82"
+    assert build.TAXONOMY_VERSION in ("2.82", "2.83")
+
+
+
+# --- 2.83 / 2026-12-21: digital health needs an AI term; a DTx or DiGA without AI is out in every domain -------------
+_DTX_OUT = ("FDA Clears Prescription Digital Therapeutic for Negative Symptoms of Schizophrenia",
+            "Digital Therapeutics (DTx): FDA, DiGA & RCT Guide", "Sleep app listed in the DiGA directory",
+            "Ministry Tightens Digital Therapeutic Efficacy Standards")
+
+
+def _news283(title, layer, text=_AB):
+    return _gate_item(title, layer, text, url="https://example.org/a", source="Some News")
+
+
+def test_283_a_digital_health_pathway_is_not_a_technology_signal():
+    for t in ("FDA adds two behavioral health firms to TEMPO pilot", "Sleep app listed in the DiGA directory",
+              "Payer covers prescription digital therapeutics", "PECAN listing for a remote monitoring app"):
+        assert not build.has_tech_signal({"title": t, "summary": ""}), t
+        for layer in ("research", "clinical", "heor", "industry"):
+            assert build.adjacent_reason(_news283(t, layer)), (layer, t)
+    # the methods-paper exception is gone: a methods paper on valuing digital health technologies needs an AI term too
+    for t in ("Recommendations for the Economic Evaluation of Digital Health Technologies: A Modified Nominal Group Technique.",
+              "Value frameworks for digital health technologies: a comparative analysis."):
+        for layer in ("heor", "clinical"):
+            assert build.adjacent_reason(_gate_item(t, layer, _AB)) == "health without AI", (layer, t)
+    assert not hasattr(build, "is_digital_value_methods")
+    # an AI term anywhere the gate reads keeps a digital-health item
+    assert build.adjacent_reason(_gate_item("Uptake of a digital therapeutic", "clinical",
+                                            _AB + "A machine learning model personalised the sessions.")) == ""
+    assert build.adjacent_reason(_gate_item("AI-Driven Digital Therapeutic for Insomnia: Development and Clinical "
+                                            "Validation", "clinical", _AB)) == ""
+
+
+def test_283_a_digital_therapeutic_or_diga_without_ai_is_out_in_every_domain():
+    r = build.adjacent_reason
+    for t in _DTX_OUT:
+        for layer in build.LAYERS:
+            assert r(_news283(t, layer)) == build.DTX_WITHOUT_AI, (layer, t)
+        it = _news283(t, "regulation")
+        assert build.is_adjacent(it) and build.healthcare_relevance(it) == build.ADJACENT_AI
+    for layer in ("regulation", "access"):
+        # an AI term in the title or the text keeps it
+        assert r(_news283("AI-enabled digital therapeutics in pharmacy practice", layer)) == ""
+        assert r(_news283(_DTX_OUT[0], layer, _AB + "The software uses a machine learning model.")) == ""
+        # not about a digital therapeutic or DiGA: Regulation and Market access stay ungated
+        for t in ("PECAN listing for a remote monitoring app", "FDA adds two behavioral health firms to TEMPO pilot",
+                  "Uptake of a care programme", "Novo wins approval for CagriSema"):
+            assert r(_news283(t, layer)) == "", (layer, t)
+    # named only in the text, not the subject: not this rule
+    assert r(_news283("Germany updates hospital funding", "access", "The reform also changes DiGA prices.")) == ""
+    # a journal item whose abstract the build does not hold is still not judged on its title
+    it = _gate_item("A Digital Therapeutic Platform for Swallowing and Drooling Problems in Parkinson's", "clinical", "")
+    assert build.relevance_basis(it) == build.BASIS_TITLE_ONLY and r(it) == ""
+    assert build.DTX_WITHOUT_AI in build.SCOPE_NOTE and "methods paper" not in build.SCOPE_NOTE
+
+
+def test_283_gold_rows_and_version():
+    import json
+    rows = [r for r in json.loads((_ROOT / "classification_gold.json").read_text(encoding="utf-8"))["items"]
+            if r.get("case") == "2.83"]
+    out = [r for r in rows if r["expect_stage"] == "(excluded)"]
+    kept = [r for r in rows if r["expect_stage"] != "(excluded)"]
+    assert len(out) == 5 and len(kept) == 2
+    stage = lambda r: build.classify_for_eval({k: r[k] for k in ("title", "source", "url", "declared_layer", "gnews")})["stage"]
+    assert {stage(r) for r in out} == {"industry", "heor", "regulation", "access"}      # gated and ungated domains
+    assert all(r.get("summary_terms") for r in rows)
+    assert all(build._REL_AI_TERMS_RE.search(r["title"].lower()) for r in kept)
+    assert not any(build._REL_AI_TERMS_RE.search(r["title"].lower()) for r in out)
+    assert build.TAXONOMY_VERSION == "2.83" and build.COUNTING_RULES[-1] == ("2026-12-21", "2.83")
+
+
+_ACC283 = ("Classification accuracy 91% (95% CI 83\u201396%; n = 79; all three of scope, domain and item type correct; "
+           "measured on taxonomy 2.82, sampled 21 Dec 2026; one reviewer)")
+_GUARD283 = "measured on taxonomy 2.82 (current 2.83; later changes in Corrections)"
+
+
+def test_283_the_published_accuracy_figure():
+    st = build.fresh_accuracy_stats()
+    assert {k: st[k] for k in ("pct", "lo", "hi", "n", "date", "taxonomy")} == \
+        {"pct": 91, "lo": 83, "hi": 96, "n": 79, "date": "2026-12-21", "taxonomy": "2.82"}
+    assert build.accuracy_sentence() == _ACC283
+    assert build.accuracy_taxonomy_note(st) == _GUARD283
+    assert build.footer_reliability()[0] == _ACC283
+    assert build.reliability_lines()[0] == ("Classification accuracy", _ACC283[len("Classification accuracy "):])
+    assert build.methods_summary_lines()[:2] == ["Classification accuracy: " + _ACC283[len("Classification accuracy "):] + ".",
+                                                 "Decision-identification accuracy: not yet measured."]
+    assert build.accuracy_question_lines() == [
+        "In scope (AI in health): 94% (95% CI 86\u201397%; n = 79)", "Domain: 94% (95% CI 86\u201397%; n = 80)",
+        "Item type: 98% (95% CI 91\u201399%; n = 80)"]
+    assert build.decision_labels_line() == "5 of 5 formal decisions correctly labelled (all coverage or payment changes)"
+    # the template figure is still what a template gives, when a template is passed
+    assert build.fresh_accuracy_stats(templates=[], rolling=[]) is None
+    _i, _o, pages = _site_with_history()
+    for fn, pg in pages.items():
+        txt = _css_free_text(pg)
+        assert _ACC283 in txt, fn                                          # the footer of every page
+        assert "re-measurement pending" not in txt and "72%" not in txt, fn
+    me = _css_free_text(pages["methods.html"])
+    val = me.split("Accuracy, quality checks and build health", 1)[1]
+    assert val.index(_ACC283) < val.index("About the accuracy figure")
+    for x in [_GUARD283[0].upper() + _GUARD283[1:], *build.accuracy_question_lines(), build.decision_labels_line(),
+              "72 of 79 items correct on all three"]:
+        assert x in val, x
+    seg = val.split("Decision labels", 1)[1].split("Interval", 1)[0]
+    assert build.decision_labels_line() in seg and "%" not in seg          # the decision labels carry no percentage
+    assert "Not yet measured: reviewed samples do not yet carry a materiality verdict." in val
+    import validate_build as vb
+    assert vb.accuracy_taxonomy_issues(st, me) == []
 
 
 if __name__ == "__main__":
