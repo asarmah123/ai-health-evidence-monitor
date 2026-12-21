@@ -240,6 +240,14 @@
    "facet": "Scope (relevance)",
    "what": "A materials-science paper (a gas sensor with a machine-learning humidity correction) was published as Clinical evidence. Materials science, chemistry or sensor engineering with no health use, read from the title, is no longer published outside Regulation and Market access. In the last three builds this removes one item.",
    "why": "The paper passed on its abstract's general wording about human health and on its machine-learning method; it has no health use."
+  },
+  {
+   "date": "2026-12-21",
+   "taxonomy": "2.85",
+   "page": "Briefing; Methods",
+   "facet": "Featured (Clinical evidence slot)",
+   "what": "The Clinical evidence slot takes only an item whose title names AI or an AI method (the relevance check's vocabulary); the next eligible item takes the slot, or it is omitted. Other slots are unchanged.",
+   "why": "A biomarker review whose title does not mention AI led the slot, although its AI content was secondary."
   }
  ]
 }

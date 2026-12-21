@@ -1,8 +1,8 @@
 {
-  "build_id": "50886914400",
-  "generated_at": "2026-12-21T20:05:17Z",
+  "build_id": "50891916577",
+  "generated_at": "2026-12-21T20:32:51Z",
   "taxonomy_version": "2.85",
-  "git_commit": "2adbc8af9b8b7b116d3cab3932d2664ad3f4cca9",
+  "git_commit": "b23350412eacff3c74002b9751aabe0ea8efe82a",
   "items_published": 137,
   "sources_contributing": 44,
   "sources_expected": 108,
@@ -121,16 +121,16 @@
       }
     }
   },
-  "geography_placed": 38,
-  "geography_completeness_pct": 27.7,
-  "native_url_pct": 75.2,
-  "gnews_redirect_items": 34,
+  "geography_placed": 39,
+  "geography_completeness_pct": 28.5,
+  "native_url_pct": 74.5,
+  "gnews_redirect_items": 35,
   "retrieval": {
     "sources": 108,
-    "retried": 0,
-    "recovered": 0,
+    "retried": 1,
+    "recovered": 1,
     "failed": 0,
-    "added_seconds": 0,
+    "added_seconds": 30,
     "per_source": [
       {
         "type": "Database or API",
@@ -290,9 +290,9 @@
       },
       {
         "type": "News search",
-        "attempts": 1,
+        "attempts": 2,
         "status": "ok",
-        "recovered": false
+        "recovered": true
       },
       {
         "type": "News search",
@@ -793,7 +793,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 9,
+    "new": 0,
     "new_backfill": 0
   }
 }
