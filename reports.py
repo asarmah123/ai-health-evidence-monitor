@@ -22,6 +22,7 @@ SHOWN = 5                         # rows shown before "Show N more"
 CODES_LINE = "Codes and payment amounts are in each linked rule."
 REVIEWED = "Listed after review by the maintainer."
 NOT_COMPARABLE = "not comparable with live reports"
+NO_ACCURACY = "The site\u2019s accuracy figure does not apply to retrospective reports."
 _CODE_OR_AMOUNT = re.compile(r"[$\u20ac\u00a3]\s?\d|\b[A-Z]\d{4}\b|\b\d{5}\b|\b\d{4}[A-Z]\b")
 
 
@@ -389,9 +390,10 @@ def how_body(data):
           "end; errors are corrected at any time. Earlier files are kept, and the citation names the version.")])
 
 
-def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=False):
+def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=False, cite_r=None, retro=True):
     """One complete page. up: relative path to the folder holding fonts/ and the icons; site: prefix of the site's other
-    pages; updated: the header time, 'YYYY-MM-DDTHH:MM'."""
+    pages; updated: the header time, 'YYYY-MM-DDTHH:MM'. Footer: the site's accuracy figure is not shown (it does not
+    apply to retrospective reports, which say so); cite_r: the report version the page cites."""
     t = datetime.strptime(updated[:16], "%Y-%m-%dT%H:%M")
     fresh = (f'<div class="sub rp-up"><b>Updated <time datetime="{updated[:16]}Z" title="UTC">{t.day} {calendar.month_abbr[t.month]} '
              f'{t:%H:%M}</time></b></div>')
@@ -403,7 +405,9 @@ def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=Fal
             f'<details class="rp-dd"><summary>{month_name(cur) if cur else "Choose a month"}</summary>'
             f'<nav aria-label="Choose a report month">{_months(data, cur, href)}</nav></details>') if not pdf else ""
     icons = B.FAVICON_LINKS.replace('href="', f'href="{up}')
-    nav = DOT.join(_a(u, l) for _k, u, l in tabs)
+    nav = B.FOOT_DOT.join(_a(u, l) for _k, u, l in tabs)
+    foot = (f'<p class="frel">{html.escape(NO_ACCURACY)}</p>\n' if retro else "") + (
+        f'<p class="cite">{html.escape("Cite as: " + cite(cite_r))}</p>\n' if cite_r and not pdf else "")
     return f"""<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -423,7 +427,7 @@ def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=Fal
 </div></div></main>
 <footer class="pagefoot">
 <p class="fcav">{html.escape(B.CAVEAT_LINE)} {_a(site + "methods.html#limitations", "Disclaimer")}</p>
-<nav class="footnav" aria-label="Pages">{nav}</nav>
+{foot}<nav class="footnav" aria-label="Pages">{nav}</nav>
 </footer>
 </div></body></html>"""
 
@@ -503,7 +507,8 @@ def write(B, data, root, updated, site="", pdf="copy"):
         path.write_text(text, encoding="utf-8", newline="\n")
     for m, vs in data["months"].items():
         d = out / m
-        mk = lambda up, how, href, can: page(B, data, month_name(m) + " report", body(vs, how), m, up, site or up, href, updated, can)
+        mk = lambda up, how, href, can: page(B, data, month_name(m) + " report", body(vs, how), m, up, site or up, href, updated, can,
+                                             cite_r=vs[0], retro=vs[0]["retrospective"])
         put(d / "index.html", mk("../../", "../how/index.html", lambda x: f"../{x}/index.html", f"{live}{m}/"))
         for r in vs:
             s = file_stem(r)
@@ -515,14 +520,15 @@ def write(B, data, root, updated, site="", pdf="copy"):
                     shutil.copyfile(r["_pdf"], d / (s + ".pdf"))
             else:
                 make_pdf(page(B, data, month_name(m) + " report", body([r], live + "how/", pdf=True), m, "../../", LIVE_SITE,
-                              lambda x: f"{live}{x}/", updated, f"{live}{m}/", pdf=True), d, d / (s + ".pdf"))
+                              lambda x: f"{live}{x}/", updated, f"{live}{m}/", pdf=True, retro=r["retrospective"]), d, d / (s + ".pdf"))
     last = next(iter(data["months"]))
     vs = data["months"][last]
     inner = re.sub(r'href="(' + re.escape(last) + r'-v[\d.]+\.\w+")', rf'href="{last}/\1', body(vs, "how/index.html"))
     put(out / "index.html", page(B, data, "Reports", inner, last, "../", site or "../", lambda x: f"{x}/index.html", updated,
-                                 f"{live}{last}/"))          # the tab opens on the latest report
+                                 f"{live}{last}/", cite_r=vs[0], retro=vs[0]["retrospective"]))          # the tab opens on the latest report
     put(out / "how" / "index.html", page(B, data, "How this report is made", how_body(data), None, "../../", site or "../../",
-                                         lambda x: f"../{x}/index.html", updated, live + "how/"))
+                                         lambda x: f"../{x}/index.html", updated, live + "how/",
+                                         retro=any(r["retrospective"] for v in data["months"].values() for r in v)))
     put(out / "feed.xml", rss(data))
     return sorted(p.relative_to(root).as_posix() for p in out.rglob("*") if p.is_file())
 

@@ -4358,7 +4358,9 @@ def test_coverage_page_is_the_jurisdiction_summary_only():
         assert r["source"] not in page, r["source"]
     for bad in _COV_PRIVATE:
         assert bad not in page, bad
-    assert _re.findall(r"https?://", page) == [], _re.findall(r"https?://[^\s\"'<>]+", page)
+    # no outside address but the project's own repository (footer, 2026-12-21)
+    own = "https://github.com/asarmah123/ai-health-evidence-monitor"
+    assert _re.findall(r"https?://[^\s\"'<>]+", page) == [own], _re.findall(r"https?://[^\s\"'<>]+", page)
     assert 'href="index.html"' in page
     for gone in ("source-coverage.csv", "Every source", "Official site", "Monitored via", "Known limits",
                  "Last successful retrieval", "news search (query private)"):
@@ -8847,7 +8849,7 @@ def test_corrections_log_page_json_footer_and_validator():
     assert {"2.76", "2.77"} <= {e["taxonomy"] for e in log["entries"]}
     for e in log["entries"]:
         assert set(e) == {"date", "taxonomy", "page", "facet", "what", "why"}, e
-    assert log["entries"][0]["taxonomy"] == "2.76"
+    assert log["entries"][0]["taxonomy"] == "2.75"
     _i, _o, pages = _site_with_history()
     for fn, pg in pages.items():
         assert '<a href="corrections.html">Corrections</a>' in pg, fn
@@ -9806,7 +9808,7 @@ def test_favicon_beta_badge_and_mobile_tabs():
     assert ico[:4] == b"\x00\x00\x01\x00" and ico[4] >= 2 and b"\x89PNG" in ico                # self-contained ICO
     css = build.CSS
     mob = css.split("@media(max-width:640px){", 1)[1]
-    assert ".tabs{margin:0 -16px;padding:0 12px;flex-wrap:wrap;gap:0 2px;overflow:visible}" in mob
+    assert ".tabs{margin:0 -16px;padding:0 6px;flex-wrap:nowrap;gap:0;overflow-x:auto;scrollbar-width:none}" in mob
     assert "mask-image" not in mob.split(".tabs{", 1)[1].split("}", 1)[0]
     assert ".beta{display:inline-block;" in css
     # the badge reads as a word after the site name in the text layer
@@ -11024,7 +11026,7 @@ def test_report_page_layout_and_wording():
     assert f"Retrospective report:</b> {line}." in reports.body([_report()], "how/", pdf=True)      # page 1 of the PDF
     assert "Codes and payment amounts are in each linked rule." in pg and "2 provisions: " in pg
     assert pg.count("<dt>") == 2 and "Economic evaluations" not in pg and "RCTs" not in pg  # nothing confirmed: no section, no figure
-    assert not _re.search("[\u25b2\u25bc]|accuracy|<script", pg)
+    assert not _re.search("[\u25b2\u25bc]|accuracy|<script", pg.replace(html_mod.escape(reports.NO_ACCURACY), ""))
     assert "version 1 (20 December 2026)" in pg
     css = __import__("reports").CSS
     assert "align-items:stretch" in css and "border-left-color:var(--accent)" in css
@@ -11357,6 +11359,81 @@ def test_the_reports_have_an_rss_feed_and_the_site_a_sitemap():
               "corrections.html", "reports/index.html", "reports/2026-11/index.html", "reports/how/index.html"):
         assert build.LIVE_SITE + f in locs, f
     assert not [l for l in locs if not l.endswith(".html")]
+
+
+
+# --- 2026-12-21: complete footers; the 2.75 correction; six tabs on one row on a phone --------------------------------
+import html as html_mod  # noqa: E402
+
+
+def _foot(pg):
+    return pg.split('<footer class="pagefoot">', 1)[1].split("</footer>", 1)[0]
+
+
+def test_coverage_and_corrections_carry_the_standard_footer():
+    import re as _re
+    items, o, pages, _j = _render_site()
+    health = {"failed": []}
+    cov, _docs, _rows, _s = _cov_write(health=health)
+    saved = build.DOCS
+    build.DOCS = Path(tempfile.mkdtemp())
+    try:
+        build.write_corrections("2026-12-08T07:13:00Z", health)
+        corr = (build.DOCS / "corrections.html").read_text(encoding="utf-8")
+    finally:
+        build.DOCS = saved
+    acc = html_mod.escape(build.accuracy_sentence(build.fresh_accuracy_stats()))
+    for name, pg in (("coverage", cov), ("corrections", corr)):
+        assert pg.count('<footer class="pagefoot">') == 1, name
+        f = _foot(pg)
+        assert acc in f and "decision identification: " in f and "Last update: all sources retrieved" in f, name
+        assert "taxonomy 2.82" in f and "n = 79" in f and "95% CI 83" in f, name
+        assert build.CITE_AS.format(date="2026-12-08", version=build.TAXONOMY_VERSION) in f, name
+        assert [l for _t, _f, l in build.site_tabs()] == _re.findall(r'<a href="[^"]+">(\w+)</a>', f.split('class="footnav"', 1)[1].split("</nav>", 1)[0])
+    # the same footer lines as the main pages (one source for all three; the build status depends on the build)
+    main = _foot(pages["index.html"])
+    for cls in ("fcav", "frel"):
+        line = _re.search(rf'<p class="{cls}">.*?</p>', main).group(0).split(" \u00b7 Last update")[0]
+        assert line in _foot(cov) and line in _foot(corr), cls
+
+
+def test_report_pages_say_the_accuracy_figure_does_not_apply_and_cite_the_report():
+    import reports
+    r, r2 = _report(), _report(month="2026-10")
+    pages, _files, _o = _reports_site([r, r2])
+    line = "The site\u2019s accuracy figure does not apply to retrospective reports."
+    for f, pg in pages.items():
+        if not f.endswith(".html"):
+            continue
+        ft = _foot(pg)
+        assert html_mod.escape(line) in ft and "Classification accuracy" not in ft, f
+    for f, rr in (("reports/2026-11/index.html", r), ("reports/2026-10/index.html", r2), ("reports/index.html", r)):
+        assert '<p class="cite">' + html_mod.escape("Cite as: " + reports.cite(rr)) + "</p>" in _foot(pages[f]), f
+    assert "Monthly report, November 2026, version 1" in reports.cite(r)
+
+
+def test_every_taxonomy_change_since_2_74_has_a_correction():
+    import re as _re
+    log = (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    vers = {v for v in _re.findall(r"^## \S+ \(taxonomy (2\.\d+)", log, _re.M) if int(v.split(".")[1]) > 74}
+    assert {"2.75", "2.83"} <= vers
+    corr = json.loads((_ROOT / "corrections.json").read_text(encoding="utf-8"))["entries"]
+    assert vers <= {e["taxonomy"] for e in corr}
+    e = [x for x in corr if x["taxonomy"] == "2.75"]
+    assert len(e) == 2 and all(x["date"] == "2026-12-17" for x in e)
+    assert [x["taxonomy"] for x in corr] == sorted((x["taxonomy"] for x in corr), key=lambda v: tuple(map(int, v.split("."))))
+
+
+def test_six_tabs_fit_one_row_on_a_phone_and_the_footer_links_can_wrap():
+    import re as _re
+    phone = build.CSS.split("@media(max-width:640px){", 1)[1]
+    tabs = _re.search(r"\.tabs\{([^}]*)\}", phone).group(1)
+    tab = _re.search(r"\.tab\{([^}]*)\}", phone).group(1)
+    assert "flex-wrap:nowrap" in tabs and "overflow-x:auto" in tabs
+    assert "font-size:clamp(12px," in tab
+    _i, _o, pages, _j = _render_site()
+    nav = _foot(pages["index.html"]).split('class="footnav"', 1)[1].split("</nav>", 1)[0]
+    assert "&#160;\u00b7&#160;" not in nav and build.FOOT_DOT in nav
 
 
 if __name__ == "__main__":

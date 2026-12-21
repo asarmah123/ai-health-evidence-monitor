@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-21 (complete footers)
+
+- Coverage and Corrections carry the site footer: Reliability (classification accuracy with taxonomy, n and CI;
+  decision identification; build status), cite-as with the current taxonomy, page links and data links.
+- Report pages say "The site’s accuracy figure does not apply to retrospective reports" instead of the figure, and a
+  month's page cites that report and its version.
+- Corrections: the 2.75 changes (Regulatory featured slot; an HTA body's name in the access fallback) are logged.
+- On a phone the six page tabs stay on one row (tighter spacing and a slightly smaller tab font from 320 px); the
+  footer's page links wrap instead of running past the edge.
+
 ## 2026-12-21 (monthly reports)
 
 - The Reports tab is on, between Evidence and Methods on every page. It carries retrospective reports (version 1) for

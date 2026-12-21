@@ -7874,8 +7874,8 @@ p.lead{font:400 22px/1.45 var(--serif);color:var(--ink);max-width:820px;margin:0
 .sec-h{font-size:21px}
 .fstate{align-items:flex-start}.fcount{margin-left:0}
  body{padding:16px 16px 48px}
- .tabs{margin:0 -16px;padding:0 12px;flex-wrap:wrap;gap:0 2px;overflow:visible}
- .tab{font-size:14.5px;padding:11px 7px 9px}
+ .tabs{margin:0 -16px;padding:0 6px;flex-wrap:nowrap;gap:0;overflow-x:auto;scrollbar-width:none}
+ .tab{font-size:clamp(12px,3.5vw,14.5px);padding:11px clamp(2px,0.9vw,7px) 9px}
  .browse{margin-left:0;flex-basis:100%}
  .hb{grid-template-columns:112px minmax(0,1fr) 72px;gap:8px}
  .hb-l{font-size:14px}
@@ -8640,7 +8640,7 @@ def load_corrections(path=None):
         return {"entries": []}
 
 
-def write_corrections(built_iso=""):
+def write_corrections(built_iso="", health=None):
     """docs/corrections.html + docs/corrections.json: what changed, where and why (no source names)."""
     log = load_corrections()
     esc = html.escape
@@ -8688,6 +8688,7 @@ from the build of the stated date. A taxonomy change reclassifies past items in 
 keep the taxonomy they were built with.</div>
 {secs}
 </main>
+{footer_html(built_iso, health)}
 </div>
 <script>{COMMON_JS + FRESHNESS_JS}</script>
 </body></html>"""
@@ -8789,6 +8790,7 @@ Representative examples are shown; the full source list and query strings are ma
 <div class="sec">Limits</div>
 <ul class="principles">{limits}</ul>
 </main>
+{footer_html(built_iso, health)}
 </div>
 <script>{COMMON_JS + FRESHNESS_JS}</script>
 </body></html>"""
@@ -9387,6 +9389,33 @@ def footer_reliability(health=None):
     return parts
 
 
+# 2026-12-21: footer separators may break after the dot, so the page links wrap on a narrow phone
+FOOT_DOT = '<span class="fdot">&#160;\u00b7 </span>'
+
+
+def footer_html(built_iso="", health=None, extra_top="", extra_bottom=""):
+    """The site footer every page but the reports shares (Briefing, Analysis, Evidence, Methods, About, Coverage,
+    Corrections): caveat, Reliability (accuracy with taxonomy, n and CI; decision identification; build status), cite-as
+    with the current taxonomy, page links and the data links."""
+    bd = (_pdate(built_iso[:10]) if built_iso else None) or datetime.now(timezone.utc).date()
+    cite_as = CITE_AS.format(date=bd.isoformat(), version=TAXONOMY_VERSION)
+    rel = ("Reliability: " + html.escape(" \u00b7 ".join(footer_reliability(health)))
+           + ' \u00b7 <a href="methods.html#validation">Methods \u2192 Validation</a>')
+    nav = FOOT_DOT.join(f'<a href="{fn}">{lbl}</a>' for _t, fn, lbl in site_tabs())
+    links = FOOT_DOT.join(['<a href="coverage.html">Coverage</a>', '<a href="corrections.html">Corrections</a>',
+                           '<a href="feed.xml">RSS</a>', '<a href="data/feed-latest.csv" download>CSV</a>',
+                           '<a href="data/feed-latest.json" download>JSON</a>',
+                           '<a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>',
+                           "MIT licence", "No tracking"])
+    return f"""<footer class="pagefoot">
+{extra_top}  <p class="fcav">{html.escape(CAVEAT_LINE)} <a href="methods.html#limitations">Disclaimer</a></p>
+  <p class="frel">{rel}</p>
+  <p class="cite" id="cite">{html.escape(cite_as)}</p>
+  <nav class="footnav" aria-label="Pages">{nav}</nav>
+  <p>{links}</p>
+{extra_bottom}</footer>"""
+
+
 def reliability_lines():
     """The Briefing's three Reliability lines (label, value), each linked to Methods."""
     return [("Classification accuracy", accuracy_ci_text() or "not yet measured"),
@@ -9724,10 +9753,6 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                               f'{html.escape(FIG_LAYER_LABEL[k])} <span class="n">'
                               f'{units_html(_le.get(k, _lc.get(k, 0)), _lc.get(k, 0), "ni")}</span></button>'
                               for k in LAYERS))
-    _bd = (_pdate(built_iso[:10]) if built_iso else None) or datetime.now(timezone.utc).date()
-    cite_as = CITE_AS.format(date=_bd.isoformat(), version=TAXONOMY_VERSION)
-    foot_rel = ("Reliability: " + html.escape(" \u00b7 ".join(footer_reliability(health)))
-                + ' \u00b7 <a href="methods.html#validation">Methods \u2192 Validation</a>')
     header_counts = (HEADER_COUNTS.format(e=(o or {}).get("events_total", len(items)), n=len(items))
                      .replace(" developments ", f" {dterm()} ", 1))
     analysis_page = analysis_extra          # the five Analysis sections (overview_html); trend_html is not used
@@ -9916,12 +9941,13 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                    "if(h&&M[h])location.replace(M[h]);})();")
     _base = "https://asarmah123.github.io/ai-health-evidence-monitor/"
     _title = "AI in Health \u2014 Clinical, Regulatory &amp; Market Access Evidence Monitor"
-    footnav = '<span class="fdot">&#160;\u00b7&#160;</span>'.join(f'<a href="{fn}">{lbl}</a>' for _t, fn, lbl in site_tabs())
     data_js = (f"const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};"
                f"const BADGE={json.dumps(BADGE_LABEL)};const SECONDARY={json.dumps(SECONDARY_TAG)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
                f"const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};"
                "const whatOf=i=>{const m=i.materiality||'other';return (m==='other'&&OFFICIAL_ST.includes(i.stype))"
                "?WHAT.other_official:(m in WHAT?WHAT[m]:WHAT.other);};")
+    page_foot = footer_html(built_iso, health, f'  <span id="def-dev" hidden>{html.escape(DEVELOPMENTS_DEF)}</span>\n',
+                            f'  <details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details>\n')
     for tab, fn, lbl in SITE_PAGES:
         title = _title if tab == "overview" else page_title(lbl)
         url = _base + ("" if tab == "overview" else fn)
@@ -9957,19 +9983,11 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <div id="view-{tab}" class="view on">{bodies[tab]}</div>
 </main>
 
-<footer class="pagefoot">
-  <span id="def-dev" hidden>{html.escape(DEVELOPMENTS_DEF)}</span>
-  <p class="fcav">{html.escape(CAVEAT_LINE)} <a href="methods.html#limitations">Disclaimer</a></p>
-  <p class="frel">{foot_rel}</p>
-  <p class="cite" id="cite">{html.escape(cite_as)}</p>
-  <nav class="footnav" aria-label="Pages">{footnav}</nav>
-  <p><a href="coverage.html">Coverage</a><span class="fdot">&#160;·&#160;</span><a href="corrections.html">Corrections</a><span class="fdot">&#160;·&#160;</span><a href="feed.xml">RSS</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.csv" download>CSV</a><span class="fdot">&#160;·&#160;</span><a href="data/feed-latest.json" download>JSON</a><span class="fdot">&#160;·&#160;</span><a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a><span class="fdot">&#160;·&#160;</span>MIT licence<span class="fdot">&#160;·&#160;</span>No tracking</p>
-  <details class="discmore"><summary>Build details</summary>{html.escape(status_full)}</details>
-</footer>
+{page_foot}
 </div>
 <script>{page_js}</script>
 </body></html>""", encoding="utf-8")
-    write_corrections(built_iso or "")                     # 2.77: the corrections log every footer links to
+    write_corrections(built_iso or "", health)            # 2.77: the corrections log every footer links to
 
 
 # Per-source failure detail for the PRIVATE history row (health.detail): the error type and a short, scrubbed
