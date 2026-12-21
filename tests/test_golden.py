@@ -8685,6 +8685,7 @@ def _written_docs():
         build.write_manifest(items, _SITE_HEALTH, built_iso="2026-12-17T07:13:00Z")
         build.write_fonts()
         build.write_coverage(_COV_CFG, {"failed": []}, [], "2026-12-17T07:13:00Z", "17 Dec 2026 07:13 UTC")
+        build.write_sitemap(build.write_reports())
         docs = build.DOCS
         written = {"docs/" + p.relative_to(docs).as_posix() for p in docs.rglob("*") if p.is_file()}
         pages = {p.name: p.read_text(encoding="utf-8") for p in docs.glob("*.html")}
@@ -9782,8 +9783,8 @@ def test_coverage_and_corrections_share_the_header_navigation_and_title_format()
         assert f"<title>{build.page_title(name)}</title>" in pg
         assert '<a class="skip" href="#main">Skip to content</a>' in pg and '<main id="main">' in pg
         hdr = pg.split('<header class="mh">', 1)[1].split("</header>", 1)[0]
-        assert [l for _t, _f, l in build.SITE_PAGES] == _re.findall(r'<a class="tab" href="[^"]+" data-tab="\w+">(\w+)',
-                                                                    hdr)
+        assert [l for _t, _f, l in build.site_tabs()] == _re.findall(r'<a class="tab" href="[^"]+" data-tab="\w+">(\w+)',
+                                                                     hdr)
         assert 'aria-current="page"' not in hdr and "Updated " in hdr and 'id="fresh"' in hdr
         assert f'<h1 class="ptitle">{h1}</h1>' in pg and "back to the monitor" not in pg
         assert build.FAVICON_LINKS in pg and "script-src 'self' 'unsafe-inline'" in pg
@@ -10940,14 +10941,15 @@ def _reports_site(versions, upcoming=()):
 
 def test_reports_are_off_and_a_build_writes_and_links_nothing():
     import validate_build as vb
-    assert build.REPORTS_ENABLED is False
-    written, static, pages, docs = _written_docs()
-    saved = build.DOCS
-    build.DOCS = docs
+    saved = build.DOCS, build.REPORTS_ENABLED
+    build.REPORTS_ENABLED = False
     try:
+        written, static, pages, docs = _written_docs()
+        build.DOCS = docs
         assert build.write_reports() == []
+        assert "reports/" not in (docs / "sitemap.xml").read_text(encoding="utf-8")
     finally:
-        build.DOCS = saved
+        build.DOCS, build.REPORTS_ENABLED = saved
     assert not (docs / "reports").exists() and not [f for f in written | static if f.startswith("docs/reports")]
     joined = "\n".join(pages.values())
     assert "reports/" not in joined and ">Reports<" not in joined and 'data-tab="reports"' not in joined
@@ -10976,7 +10978,7 @@ def test_switched_on_the_tab_and_the_report_pages_exist():
         build.DOCS = Path(tempfile.mkdtemp())
         files = build.write_reports()
         assert {"reports/index.html", "reports/2026-11/index.html", "reports/how/index.html", "reports/2026-11/2026-11-v1.pdf",
-                "reports/2026-11/2026-11-v1.csv", "reports/2026-11/2026-11-v1.json"} == set(files)
+                "reports/2026-11/2026-11-v1.csv", "reports/2026-11/2026-11-v1.json", "reports/feed.xml"} == set(files)
         assert vb.reports_switch_issues(True, build.DOCS, joined) == []
         for pg in pages.values():
             tabs = [l for _t, _f, l in build.site_tabs()]
@@ -10993,7 +10995,7 @@ def test_switched_on_the_tab_and_the_report_pages_exist():
         assert vb.reports_switch_issues(True, build.DOCS, joined) == ["2026-11: the page's figures differ from its data file"]
     finally:
         build.DOCS, build.REPORTS_ENABLED, build.REPORTS_DATA = saved
-    assert [l for _t, _f, l in build.site_tabs()] == ["Briefing", "Analysis", "Evidence", "Methods", "About"]
+    assert [l for _t, _f, l in build.site_tabs(False)] == ["Briefing", "Analysis", "Evidence", "Methods", "About"]
 
 
 def test_report_page_layout_and_wording():
@@ -11280,6 +11282,81 @@ def test_283_the_published_accuracy_figure():
     assert "Not yet measured: reviewed samples do not yet carry a materiality verdict." in val
     import validate_build as vb
     assert vb.accuracy_taxonomy_issues(st, me) == []
+
+
+
+# --- 2026-12-21: the Reports tab is on; August-November 2026 retrospective reports (v1) ------------------------------
+_PUBLIC_NOTES = {"AI use confirmed by the maintainer"}
+
+
+def test_reports_are_switched_on_with_the_publish_list_sitemap_and_feed():
+    import validate_build as vb
+    assert build.REPORTS_ENABLED is True
+    pats = vb.publish_patterns((_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8"))
+    for f in ("docs/reports/index.html", "docs/reports/2026-11/2026-11-v1.pdf", "docs/reports/feed.xml", "docs/sitemap.xml"):
+        assert vb.is_published(f, pats), f
+    assert [l for _t, _f, l in build.site_tabs()] == ["Briefing", "Analysis", "Evidence", "Reports", "Methods", "About"]
+
+
+def test_the_published_report_data_holds_only_published_items_and_counts():
+    import reports
+    data = reports.load(build.REPORTS_DATA)
+    assert reports.all_issues(data) == []
+    assert list(data["months"]) == ["2026-11", "2026-10", "2026-09", "2026-08"]
+    assert data["panel"] == {"upcoming": [{"month": "2026-12", "publishes": "2027-01-10"}]}
+    eco = {m: len(vs[0]["economic"]) for m, vs in data["months"].items()}
+    assert eco == {"2026-08": 5, "2026-09": 3, "2026-10": 3, "2026-11": 1}
+    files = sorted(p.name for p in build.REPORTS_DATA.iterdir())
+    assert files == sorted([f"2026-{m}-v1.{x}" for m in ("08", "09", "10", "11") for x in ("json", "pdf")] + ["panel.json"])
+    for m, vs in data["months"].items():
+        r = vs[0]
+        assert r["version"] == "1" and r["retrospective"] is True and r["_pdf"]
+        for x in r["economic"]:
+            assert set(x) <= {"title", "url", "source", "date", "confirmed", "note"} and x["confirmed"] is True, x
+            assert x.get("note", "AI use confirmed by the maintainer") in _PUBLIC_NOTES
+    keys = {"month", "version", "published", "published_at", "retrospective", "period", "replayed", "basis", "taxonomy",
+            "counts", "metadata", "fda_list", "payment", "regulatory", "economic", "trials", "notes", "changes"}
+    for p in build.REPORTS_DATA.glob("2026-*.json"):
+        assert set(json.loads(p.read_text(encoding="utf-8"))) == keys, p.name
+
+
+def test_the_reports_check_reads_the_written_site_and_skips_a_stand_in_render():
+    items = _clean_items()
+    o = build.overview_stats(items)
+    meta = {"generated_at": "now", "taxonomy_version": build.TAXONOMY_VERSION, "n_items": len(items), "check_links": False,
+            "docs_dir": tempfile.mkdtemp()}
+    r = validate_build.run_validation(items, o, {"contributing": 3, "expected": 5, "failed": []}, meta, build,
+                                      rendered_html=_render_html(items, o))
+    assert [i.detail for i in r.errors if i.code == "RP01_reports_switch"] == ["no page links to the reports", "no report pages"]
+    assert not [i for i in _vbuild(items).errors if i.code == "RP01_reports_switch"]
+
+
+def test_an_economic_row_shows_its_approved_note():
+    eco = [{"title": "An economic model of an AI app", "url": "https://example.org/e", "source": "Example journal",
+            "date": "2026-11-05", "confirmed": True, "note": "AI use confirmed by the maintainer"}]
+    pages, _files, _o = _reports_site([_report(economic=eco)])
+    pg = pages["reports/2026-11/index.html"]
+    assert "AI use confirmed by the maintainer" in pg and "Listed after review by the maintainer." in pg
+    csv_text = pages["reports/2026-11/2026-11-v1.csv"]
+    assert "Listed after review by the maintainer. AI use confirmed by the maintainer." in csv_text
+
+
+def test_the_reports_have_an_rss_feed_and_the_site_a_sitemap():
+    import xml.dom.minidom as md, reports
+    pages, files, out = _reports_site([_report(), _report(month="2026-10")])
+    assert "reports/feed.xml" in files
+    doc = md.parseString(pages["reports/feed.xml"])
+    links = [n.firstChild.data for n in doc.getElementsByTagName("link")]
+    assert reports.LIVE_SITE + "reports/2026-11/" in links and reports.LIVE_SITE + "reports/2026-10/" in links
+    assert len(doc.getElementsByTagName("item")) == 2
+    for f in ("reports/index.html", "reports/2026-11/index.html"):
+        assert 'type="application/rss+xml"' in pages[f], f
+    xml = build.sitemap_xml(files)
+    locs = [n.firstChild.data for n in md.parseString(xml).getElementsByTagName("loc")]
+    for f in ("index.html", "evidence.html", "analysis.html", "methods.html", "about.html", "coverage.html",
+              "corrections.html", "reports/index.html", "reports/2026-11/index.html", "reports/how/index.html"):
+        assert build.LIVE_SITE + f in locs, f
+    assert not [l for l in locs if not l.endswith(".html")]
 
 
 if __name__ == "__main__":

@@ -1,0 +1,90 @@
+{
+ "month": "2026-10",
+ "version": "1",
+ "published": "2026-12-21",
+ "published_at": "2026-12-21T00:00",
+ "retrospective": true,
+ "period": {
+  "from": "2026-10-01",
+  "to": "2026-10-31"
+ },
+ "replayed": "2026-12-20",
+ "basis": "titles and recovered metadata",
+ "taxonomy": "2.82",
+ "counts": {
+  "developments": 820,
+  "items": 825,
+  "sources": 56,
+  "sources_configured": 103,
+  "formal_decisions": 1,
+  "regulatory_items": 42,
+  "consultations_guidance": 28,
+  "fda_list": 0,
+  "fda_overlap": 0
+ },
+ "metadata": {
+  "full": 50,
+  "summary": 33,
+  "title": 17
+ },
+ "fda_list": {
+  "url": "https://www.fda.gov/medical-devices/super-intelligence-enabled-medical-devices/list-super-intelligence-enabled-medical-devices",
+  "updated": "2026-12-09",
+  "latest": "2026-09-30",
+  "rows": []
+ },
+ "payment": [],
+ "regulatory": [
+  {
+   "title": "510(k) cleared: twiist Loop Algorithm, K262576",
+   "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262576",
+   "body": "FDA",
+   "date": "2026-10-15",
+   "kind": "decision",
+   "official_page": true,
+   "note": "FDA’s list of AI-enabled devices does not cover October yet, so this device is not confirmed as AI-enabled."
+  },
+  {
+   "title": "Government response to the National Commission's recommendations on the regulation of AI in healthcare",
+   "url": "https://www.gov.uk/government/publications/government-response-to-the-national-commissions-recommendations-on-the-regulation-of-ai-in-healthcare",
+   "body": "UK Government",
+   "date": "2026-10-06",
+   "kind": "consultation_guidance",
+   "official_page": true
+  },
+  {
+   "title": "MHRA Strategy 2030",
+   "url": "https://www.gov.uk/government/publications/mhra-strategy-2030",
+   "body": "MHRA",
+   "date": "2026-10-14",
+   "kind": "consultation_guidance",
+   "official_page": true
+  }
+ ],
+ "economic": [
+  {
+   "title": "Cost-Effectiveness of AI in Breast Cancer Screening and Lung Cancer Diagnostics: A Case Study From Costa Rica.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42822279/",
+   "source": "Value in health regional issues",
+   "date": "2026-10-01",
+   "confirmed": true
+  },
+  {
+   "title": "Real-world implementation of AI-assisted PERT-workflow and its association with care processes and budget impact: a retrospective cohort study.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42936677/",
+   "source": "European heart journal. Digital health",
+   "date": "2026-10-22",
+   "confirmed": true
+  },
+  {
+   "title": "Early health technology assessment of machine learning-enabled remote monitoring for advanced Parkinson disease.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42947537/",
+   "source": "International journal of technology assessment in health care",
+   "date": "2026-10-28",
+   "confirmed": true
+  }
+ ],
+ "trials": [],
+ "notes": [],
+ "changes": []
+}

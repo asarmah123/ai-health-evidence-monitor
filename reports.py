@@ -280,7 +280,8 @@ def _regulatory(x):
 
 def _study(x):
     return (f'<span class="rp-t">{_a(x["url"], x["title"])}</span> <span class="rp-s">{html.escape(x["source"])} \u00b7 '
-            f'{long_date(x["date"])}</span>')
+            f'{long_date(x["date"])}</span>'
+            + (f' <span class="rp-s">{html.escape(x["note"])}</span>' if x.get("note") else ""))
 
 
 def file_stem(r):
@@ -410,6 +411,7 @@ def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=Fal
 <title>{B.page_title(html.escape(title))}</title>
 <meta name="description" content="{html.escape(B.W5_SHORT)}">
 <link rel="canonical" href="{canonical}">
+<link rel="alternate" type="application/rss+xml" title="Monthly reports" href="{up}reports/feed.xml">
 {icons}
 <style>{css}</style>
 </head><body><div class="wrap">
@@ -451,7 +453,8 @@ def to_csv(r):
         w.writerow(base + ["FDA list", x["device"], x["number"], x["company"], x["date"], x["url"], ""])
     for k, label in (("economic", "economic evaluation"), ("trials", "RCT or prospective study")):
         for x in r[k]:
-            w.writerow(base + [label, x["title"], "", x["source"], x["date"], x["url"], REVIEWED])
+            w.writerow(base + [label, x["title"], "", x["source"], x["date"], x["url"],
+                               REVIEWED + (f" {x['note']}." if x.get("note") else "")])
     return f.getvalue()
 
 
@@ -520,7 +523,27 @@ def write(B, data, root, updated, site="", pdf="copy"):
                                  f"{live}{last}/"))          # the tab opens on the latest report
     put(out / "how" / "index.html", page(B, data, "How this report is made", how_body(data), None, "../../", site or "../../",
                                          lambda x: f"../{x}/index.html", updated, live + "how/"))
+    put(out / "feed.xml", rss(data))
     return sorted(p.relative_to(root).as_posix() for p in out.rglob("*") if p.is_file())
+
+
+def rss(data):
+    """reports/feed.xml: one item per report version, newest first, linking to its month page."""
+    from email.utils import format_datetime
+    from datetime import timezone
+    from xml.sax.saxutils import escape
+    live = LIVE_SITE + "reports/"
+    vs = sorted((r for v in data["months"].values() for r in v), key=lambda r: (r["published_at"], r["month"]), reverse=True)
+    items = "".join(
+        f"<item><title>{escape(month_name(r['month']))} report, version {escape(str(r['version']))}"
+        + (" (retrospective)" if r["retrospective"] else "") + f"</title><link>{live}{r['month']}/</link>"
+        f"<guid isPermaLink=\"false\">{live}{r['month']}/#v{escape(str(r['version']))}</guid>"
+        f"<description>{escape(basis_line(r))}</description><pubDate>"
+        + format_datetime(datetime.strptime(r["published_at"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc))
+        + "</pubDate></item>" for r in vs)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>AI in Health Evidence Monitor: '
+            f"monthly reports</title><link>{live}</link><description>Monthly reports of the AI in Health Evidence "
+            f"Monitor.</description><language>en-gb</language>{items}</channel></rss>\n")
 
 
 def latest_published(data):

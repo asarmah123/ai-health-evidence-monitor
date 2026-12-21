@@ -1167,8 +1167,9 @@ def run_validation(items, o, health, meta, B, rendered_html=None):
                     R.err("Render", "R06_status_line", "Build details ≠ the build's source counts",
                           f"rendered={m} vs failed={want['failed']} fallback={want['fallback']} "
                           f"sources={want['sources']}")
-        # RP01 — the monthly reports follow their switch
-        for _p in reports_switch_issues(getattr(B, "REPORTS_ENABLED", False), meta.get("docs_dir"), h):
+        # RP01 — the monthly reports follow their switch (read from the written site; a stand-in render has none)
+        for _p in (reports_switch_issues(getattr(B, "REPORTS_ENABLED", False), meta["docs_dir"], h)
+                   if meta.get("docs_dir") else []):
             R.err("Render", "RP01_reports_switch", "Monthly reports do not match their switch", _p)
         # P01 — five separate pages (2026-12-16): each carries only its own view (a text-only reader sees no
         # other page's content), the shared navigation with itself marked current, and one cite-as line (footer);

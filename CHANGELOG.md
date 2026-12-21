@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 (monthly reports)
+
+- The Reports tab is on, between Evidence and Methods on every page. It carries retrospective reports (version 1) for
+  August, September, October and November 2026, each as a page, PDF, CSV and JSON; December 2026 publishes on
+  10 January 2027.
+- Economic evaluations are listed after review by the maintainer (August 5, September 3, October 3, November 1).
+- The reports have their own RSS feed (reports/feed.xml), and the site has a sitemap (sitemap.xml) listing every page.
+- The validator's reports check reads the written site; a stand-in render without one is not checked.
+
 ## 2026-12-21 (taxonomy 2.83: digital health needs an AI term; published accuracy figure)
 
 - A named digital-health pathway (DiGA, digital therapeutics, PECAN, FDA's TEMPO pilot) is no longer a technology

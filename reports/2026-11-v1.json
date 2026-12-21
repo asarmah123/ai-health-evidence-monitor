@@ -1,0 +1,114 @@
+{
+ "month": "2026-11",
+ "version": "1",
+ "published": "2026-12-21",
+ "published_at": "2026-12-21T00:00",
+ "retrospective": true,
+ "period": {
+  "from": "2026-11-01",
+  "to": "2026-11-30"
+ },
+ "replayed": "2026-12-20",
+ "basis": "titles and recovered metadata",
+ "taxonomy": "2.82",
+ "counts": {
+  "developments": 768,
+  "items": 769,
+  "sources": 60,
+  "sources_configured": 103,
+  "formal_decisions": 6,
+  "regulatory_items": 21,
+  "consultations_guidance": 14,
+  "fda_list": 0,
+  "fda_overlap": 0
+ },
+ "metadata": {
+  "full": 46,
+  "summary": 33,
+  "title": 21
+ },
+ "fda_list": {
+  "url": "https://www.fda.gov/medical-devices/super-intelligence-enabled-medical-devices/list-super-intelligence-enabled-medical-devices",
+  "updated": "2026-12-09",
+  "latest": "2026-09-30",
+  "rows": []
+ },
+ "payment": [
+  {
+   "instrument": "CY2027 OPPS final rule",
+   "body": "CMS",
+   "date": "2026-11-06",
+   "url": "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment",
+   "provisions": [
+    {
+     "name": "DeepView AI System",
+     "url": "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment#h-340"
+    },
+    {
+     "name": "NeuroMatch",
+     "url": "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment#h-343"
+    },
+    {
+     "name": "MeRT",
+     "url": "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment#h-344"
+    },
+    {
+     "name": "Software as a Medical Service (SaMS)",
+     "url": "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment#h-337"
+    }
+   ]
+  },
+  {
+   "instrument": "CY2027 PFS final rule",
+   "body": "CMS",
+   "date": "2026-11-09",
+   "url": "https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other",
+   "provisions": [
+    {
+     "name": "SaMS Laboratory Analyses",
+     "url": "https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other#h-152"
+    }
+   ]
+  }
+ ],
+ "regulatory": [
+  {
+   "title": "Final order: classification of the digital cervical cytology slide imaging system with AI algorithm",
+   "url": "https://www.federalregister.gov/documents/2026/11/05/2026-22593/medical-devices-hematology-and-pathology-devices-classification-of-the-digital-cervical-cytology",
+   "body": "FDA",
+   "date": "2026-11-05",
+   "kind": "decision",
+   "official_page": true
+  },
+  {
+   "title": "Evaluating Benefit-Risk in Robotic Medical Devices with Autonomous or Remote Teleoperation Capabilities: discussion paper and request for feedback",
+   "url": "https://www.fda.gov/medical-devices/robotic-medical-devices/evaluating-benefit-risk-robotic-medical-devices-autonomous-or-remote-teleoperation-capabilities",
+   "body": "FDA",
+   "date": "2026-11-05",
+   "kind": "consultation_guidance",
+   "official_page": true
+  },
+  {
+   "title": "Artificial intelligence (AI) in social care",
+   "url": "https://www.gov.uk/government/publications/artificial-intelligence-ai-in-social-care",
+   "body": "UK Government",
+   "date": "2026-11-20",
+   "kind": "consultation_guidance",
+   "official_page": true
+  }
+ ],
+ "economic": [
+  {
+   "title": "Cost-Effectiveness of an Artificial Intelligence as a Medical Device (AIaMD) for Triaging Patients Presenting to Primary Care with Concerns that They Have a Skin Cancer: A Modelling Study.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42611421/",
+   "source": "PharmacoEconomics - open",
+   "date": "2026-11-01",
+   "confirmed": true
+  }
+ ],
+ "trials": [],
+ "notes": [
+  "The payment rules were first detected on 9 December 2026, after a source for them was added on 8 December. That source is not among the 103."
+ ],
+ "changes": []
+}

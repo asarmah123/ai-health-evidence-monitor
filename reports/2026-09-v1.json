@@ -1,0 +1,344 @@
+{
+ "month": "2026-09",
+ "version": "1",
+ "published": "2026-12-21",
+ "published_at": "2026-12-21T00:00",
+ "retrospective": true,
+ "period": {
+  "from": "2026-09-01",
+  "to": "2026-09-30"
+ },
+ "replayed": "2026-12-20",
+ "basis": "titles and recovered metadata",
+ "taxonomy": "2.82",
+ "counts": {
+  "developments": 817,
+  "items": 819,
+  "sources": 53,
+  "sources_configured": 103,
+  "formal_decisions": 2,
+  "regulatory_items": 41,
+  "consultations_guidance": 23,
+  "fda_list": 34,
+  "fda_overlap": 1
+ },
+ "metadata": {
+  "full": 47,
+  "summary": 33,
+  "title": 21
+ },
+ "fda_list": {
+  "url": "https://www.fda.gov/medical-devices/super-intelligence-enabled-medical-devices/list-super-intelligence-enabled-medical-devices",
+  "updated": "2026-12-09",
+  "latest": "2026-09-30",
+  "rows": [
+   {
+    "number": "K260758",
+    "device": "MAGNETOM Free.Max; MAGNETOM Free.Star",
+    "company": "Siemens Shenzhen Magnetic Resonance , Ltd.",
+    "date": "2026-09-01",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260758"
+   },
+   {
+    "number": "K261313",
+    "device": "Vivid Explorer/Vivid Advanced/Vivid Focus",
+    "company": "GE Medical Systems Ultrasound and Primary Care Diagnostics",
+    "date": "2026-09-02",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261313"
+   },
+   {
+    "number": "K253836",
+    "device": "FCT iStream Phase 2",
+    "company": "Fujifilm Corporation",
+    "date": "2026-09-04",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K253836"
+   },
+   {
+    "number": "K260525",
+    "device": "NextMR Spine",
+    "company": "MRI2CT, Inc.",
+    "date": "2026-09-04",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260525"
+   },
+   {
+    "number": "K251417",
+    "device": "ReVISION 2",
+    "company": "Argus Cognitive, Inc.",
+    "date": "2026-09-09",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K251417"
+   },
+   {
+    "number": "K252486",
+    "device": "ChestView US (1.1)",
+    "company": "Gleamer",
+    "date": "2026-09-09",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K252486"
+   },
+   {
+    "number": "K260879",
+    "device": "4DM",
+    "company": "INVIA, LLC",
+    "date": "2026-09-10",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260879"
+   },
+   {
+    "number": "K261795",
+    "device": "Quicktome Software Suite",
+    "company": "Omniscient Neurotechnology Pty, Ltd.",
+    "date": "2026-09-10",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261795"
+   },
+   {
+    "number": "K260133",
+    "device": "CADDIE",
+    "company": "Odin Medical Limited",
+    "date": "2026-09-12",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260133"
+   },
+   {
+    "number": "K261517",
+    "device": "qCT Lung (v1.0)",
+    "company": "Qure.Ai Technologies Pvt. , Ltd.",
+    "date": "2026-09-14",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261517"
+   },
+   {
+    "number": "K261677",
+    "device": "Artificial Intelligence Renal Assessment (AIRA) Version 1",
+    "company": "Aramis Global AI Consultancies, LLC",
+    "date": "2026-09-15",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261677"
+   },
+   {
+    "number": "K261861",
+    "device": "SPINEsim v1.0",
+    "company": "Mdsim S.A.",
+    "date": "2026-09-15",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261861"
+   },
+   {
+    "number": "K260906",
+    "device": "a2z-Abdo-Triage",
+    "company": "A2z Radiology Ai, Inc.",
+    "date": "2026-09-16",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260906"
+   },
+   {
+    "number": "K261283",
+    "device": "APERTO Lucent MRI System",
+    "company": "Fujifilm Corporation",
+    "date": "2026-09-16",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261283"
+   },
+   {
+    "number": "K261623",
+    "device": "EchoPAC Software Only / EchoPAC Plug-in (v211)",
+    "company": "GE Medical Systems Ultrasound and Primary Care Diagnostics",
+    "date": "2026-09-16",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261623"
+   },
+   {
+    "number": "K261729",
+    "device": "EnSite X EP System",
+    "company": "Abbott Medical",
+    "date": "2026-09-17",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261729"
+   },
+   {
+    "number": "K260008",
+    "device": "Deterioration Index Version 2",
+    "company": "Epic Systems Corporation",
+    "date": "2026-09-18",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260008"
+   },
+   {
+    "number": "K261229",
+    "device": "SCENARIA View Phase 6.0",
+    "company": "Fujifilm Corporation",
+    "date": "2026-09-18",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261229"
+   },
+   {
+    "number": "K261368",
+    "device": "Rapid Platform (R6.7)",
+    "company": "Ischemaview, Inc.",
+    "date": "2026-09-21",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261368"
+   },
+   {
+    "number": "K261725",
+    "device": "OtoCompanion (Version 1.0)",
+    "company": "Ironsides Medical, Inc.",
+    "date": "2026-09-21",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261725"
+   },
+   {
+    "number": "K262390",
+    "device": "BoneXpert",
+    "company": "Visiana",
+    "date": "2026-09-22",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262390"
+   },
+   {
+    "number": "K260597",
+    "device": "VIRTUE QA",
+    "company": "ProNova Solutions",
+    "date": "2026-09-23",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260597"
+   },
+   {
+    "number": "K254230",
+    "device": "CapsoView (CVV); CapsoCloud (CLD)",
+    "company": "CapsoVision, Inc.",
+    "date": "2026-09-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K254230"
+   },
+   {
+    "number": "K254255",
+    "device": "S-Patch CardioAI",
+    "company": "Wellysis Corp.",
+    "date": "2026-09-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K254255"
+   },
+   {
+    "number": "K254297",
+    "device": "Tempus ECG-MR",
+    "company": "Tempus AI, Inc.",
+    "date": "2026-09-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K254297"
+   },
+   {
+    "number": "K260023",
+    "device": "TumorSight Risk",
+    "company": "SimBioSys, Inc.",
+    "date": "2026-09-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260023"
+   },
+   {
+    "number": "K260055",
+    "device": "syngo.CT Brain Quantification",
+    "company": "Siemens Medical Solutions USA, Inc.",
+    "date": "2026-09-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260055"
+   },
+   {
+    "number": "K260140",
+    "device": "Aevice Wheeze Detection Module",
+    "company": "Aevice Health Pte. , Ltd.",
+    "date": "2026-09-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K260140"
+   },
+   {
+    "number": "K262196",
+    "device": "Invisalign System",
+    "company": "Align Technology, Inc.",
+    "date": "2026-09-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262196"
+   },
+   {
+    "number": "K262548",
+    "device": "EPIQ Inspira Series Diagnostic Ultrasound System; Affiniti Series Diagnostic Ultrasound System",
+    "company": "Philips Ultrasound, LLC",
+    "date": "2026-09-25",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262548"
+   },
+   {
+    "number": "K261225",
+    "device": "CAS-One IR",
+    "company": "Cascination AG",
+    "date": "2026-09-29",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261225"
+   },
+   {
+    "number": "K262015",
+    "device": "Elucid FFR-IQ (B.1)",
+    "company": "Elucid Bioimaging, Inc.",
+    "date": "2026-09-29",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262015"
+   },
+   {
+    "number": "K254302",
+    "device": "ECG Analysis Software (AiTiALVSD)",
+    "company": "Medical AI Co., Ltd.",
+    "date": "2026-09-30",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K254302"
+   },
+   {
+    "number": "K262257",
+    "device": "Spine Planning (3.0); Spine & Trauma Navigation; Alignment System Spine",
+    "company": "Brainlab SE",
+    "date": "2026-09-30",
+    "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K262257"
+   }
+  ]
+ },
+ "payment": [],
+ "regulatory": [
+  {
+   "title": "510(k) cleared: Artificial Intelligence Renal Assessment (AIRA) Version 1, K261677",
+   "url": "https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID=K261677",
+   "body": "FDA",
+   "date": "2026-09-15",
+   "kind": "decision",
+   "official_page": true
+  },
+  {
+   "title": "Final order: partial exemption from premarket notification for radiology computer-aided detection, diagnosis and triage devices",
+   "url": "https://www.federalregister.gov/documents/2026/09/17/2026-19074/medical-devices-exemption-from-premarket-notification-radiology-computer-aided-detection-andor",
+   "body": "FDA",
+   "date": "2026-09-17",
+   "kind": "decision",
+   "official_page": true
+  },
+  {
+   "title": "Recommendations for a future regulatory framework",
+   "url": "https://www.gov.uk/government/publications/national-commission-into-the-regulation-of-ai-in-healthcare-recommendations-for-a-future-regulatory-framework",
+   "body": "National Commission into the Regulation of AI in Healthcare (UK)",
+   "date": "2026-09-10",
+   "kind": "consultation_guidance",
+   "official_page": true
+  },
+  {
+   "title": "Robotically-Assisted Surgical Devices: Premarket Submissions, draft guidance",
+   "url": "https://www.federalregister.gov/d/2026-19704",
+   "body": "FDA",
+   "date": "2026-09-25",
+   "kind": "consultation_guidance",
+   "official_page": true
+  },
+  {
+   "title": "Report on ethics review and oversight of AI-related health research",
+   "url": "https://www.who.int/news/item/21-09-2026-new-who-report-calls-for-stronger-ethics-oversight-of-ai-related-health-research",
+   "body": "WHO",
+   "date": "2026-09-21",
+   "kind": "consultation_guidance",
+   "official_page": true
+  }
+ ],
+ "economic": [
+  {
+   "title": "Optimizing deep learning-enhanced opportunistic osteoporosis screening from chest X-rays in Australia: Impact of follow-up and treatment adherence on clinical and economic outcomes.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42732841/",
+   "source": "Bone",
+   "date": "2026-09-13",
+   "confirmed": true
+  },
+  {
+   "title": "Cost-Effectiveness and Clinical Utility of a Retinal Cardiovascular AI-Guided Strategy for Statin Initiation: A South Korean Multicenter Prospective Study.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42785552/",
+   "source": "Value in health : the journal of the International Society for Pharmacoeconomics and Outcomes Research",
+   "date": "2026-09-24",
+   "confirmed": true
+  },
+  {
+   "title": "Automated triage to a virtual lung nodule clinic using veye lung nodule volumetry provides a cost saving compared to standard care.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42861162/",
+   "source": "BJR open",
+   "date": "2026-09-25",
+   "confirmed": true
+  }
+ ],
+ "trials": [],
+ "notes": [],
+ "changes": []
+}

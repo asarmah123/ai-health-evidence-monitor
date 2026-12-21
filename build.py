@@ -9449,9 +9449,10 @@ SITE_PAGES = (("overview", "index.html", "Briefing"), ("analysis", "analysis.htm
               ("about", "about.html", "About"))
 
 
-# Monthly reports (reports.py): off. While off, a build writes nothing under docs/reports/ and no page links to them.
-# Switching on also needs docs/reports/ in the workflow's publish list; a test keeps the two in step.
-REPORTS_ENABLED = False
+# Monthly reports (reports.py): on since 2026-12-21 (August-November 2026 retrospective reports). Off, a build writes
+# nothing under docs/reports/ and no page links to them. On needs docs/reports/ in the workflow's publish list; a test
+# keeps the two in step.
+REPORTS_ENABLED = True
 REPORTS_DATA = ROOT / "reports"
 
 
@@ -9463,6 +9464,7 @@ def site_tabs(with_reports=None):
 
 
 SITE_NAME = "AI in Health Evidence Monitor"
+LIVE_SITE = "https://asarmah123.github.io/ai-health-evidence-monitor/"
 # 2026-12-19: a simple burgundy mark, self-contained (docs/favicon.svg, docs/favicon.ico; no external asset)
 FAVICON_LINKS = ('<link rel="icon" href="favicon.ico" sizes="32x32">\n'
                  '<link rel="icon" href="favicon.svg" type="image/svg+xml">')
@@ -9507,6 +9509,19 @@ def write_reports():
     import reports
     data = reports.load(REPORTS_DATA)
     return reports.write(sys.modules[__name__], data, DOCS, reports.latest_published(data) if data["months"] else "")
+
+
+def sitemap_xml(report_files=()):
+    """docs/sitemap.xml: every published page (the tabs, Coverage, Corrections and the report pages); no downloads."""
+    from xml.sax.saxutils import escape
+    pages = [f for _k, f, _l in SITE_PAGES] + ["coverage.html", "corrections.html"]
+    pages += sorted(f for f in report_files if f.startswith("reports/") and f.endswith(".html"))
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            + "".join(f"<url><loc>{escape(LIVE_SITE + f)}</loc></url>\n" for f in pages) + "</urlset>\n")
+
+
+def write_sitemap(report_files=()):
+    (DOCS / "sitemap.xml").write_text(sitemap_xml(report_files), encoding="utf-8")
 
 
 def read_rendered_pages(docs=None):
@@ -10972,7 +10987,7 @@ def main():
            built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_rss(items)
     write_fonts()
-    write_reports()
+    write_sitemap(write_reports())
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_export(items, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
