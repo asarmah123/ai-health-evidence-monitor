@@ -1,27 +1,27 @@
 {
-  "build_id": "50855738609",
-  "generated_at": "2026-12-21T17:22:19Z",
-  "taxonomy_version": "2.83",
-  "git_commit": "7595840e819fe153734fb7d287ab22d4e666eabb",
-  "items_published": 145,
-  "sources_contributing": 46,
+  "build_id": "50872880407",
+  "generated_at": "2026-12-21T18:50:16Z",
+  "taxonomy_version": "2.84",
+  "git_commit": "9292d19d0c57d329ec6b9fd7aed8b14191208686",
+  "items_published": 142,
+  "sources_contributing": 44,
   "sources_expected": 108,
   "silent_sources": 1,
-  "errored_sources": 2,
+  "errored_sources": 0,
   "fallback_sources": 0,
   "daily_sources_updated": 3,
   "daily_sources_expected": 6,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 43,
+  "weekly_monthly_search_sources_updated": 41,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 43,
-  "failed_sources": 2,
+  "weekly_monthly_sources_updated": 41,
+  "failed_sources": 0,
   "undated_items": 2,
   "source_status": {
     "totals": {
-      "updated": 46,
-      "no new items": 60,
-      "failed": 2,
+      "updated": 44,
+      "no new items": 64,
+      "failed": 0,
       "fallback": 0,
       "validation failure": 0
     },
@@ -35,8 +35,8 @@
       },
       "Official feed or page": {
         "updated": 5,
-        "no new items": 12,
-        "failed": 2,
+        "no new items": 14,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
@@ -48,8 +48,8 @@
         "validation failure": 0
       },
       "News search": {
-        "updated": 18,
-        "no new items": 28,
+        "updated": 16,
+        "no new items": 30,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -71,8 +71,8 @@
         "validation failure": 0
       },
       "Europe": {
-        "updated": 2,
-        "no new items": 13,
+        "updated": 1,
+        "no new items": 14,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -100,14 +100,14 @@
       },
       "Global bodies (WHO, OECD, IMDRF, HTA networks)": {
         "updated": 2,
-        "no new items": 0,
-        "failed": 2,
+        "no new items": 2,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "Several regions": {
-        "updated": 3,
-        "no new items": 0,
+        "updated": 2,
+        "no new items": 1,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -122,23 +122,23 @@
     }
   },
   "geography_placed": 38,
-  "geography_completeness_pct": 26.2,
-  "native_url_pct": 75.2,
-  "gnews_redirect_items": 36,
+  "geography_completeness_pct": 26.8,
+  "native_url_pct": 76.1,
+  "gnews_redirect_items": 34,
   "gnews_resolution": {
-    "attempted": 36,
+    "attempted": 34,
     "resolved": 0,
     "reasons": {
       "decode request returned no link (HTTP 200)": 6,
-      "circuit breaker (after 6 consecutive failures)": 30
+      "circuit breaker (after 6 consecutive failures)": 28
     }
   },
   "retrieval": {
     "sources": 108,
-    "retried": 2,
+    "retried": 0,
     "recovered": 0,
-    "failed": 2,
-    "added_seconds": 182,
+    "failed": 0,
+    "added_seconds": 0,
     "per_source": [
       {
         "type": "Database or API",
@@ -574,14 +574,14 @@
       },
       {
         "type": "Official feed or page",
-        "attempts": 3,
-        "status": "HTTP 415",
+        "attempts": 1,
+        "status": "ok",
         "recovered": false
       },
       {
         "type": "Official feed or page",
-        "attempts": 3,
-        "status": "HTTP 415",
+        "attempts": 1,
+        "status": "ok",
         "recovered": false
       },
       {
@@ -791,8 +791,8 @@
     ]
   },
   "qa": {
-    "input": 162,
-    "published": 162,
+    "input": 160,
+    "published": 160,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -801,7 +801,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 5,
+    "new": 4,
     "new_backfill": 0
   }
 }
