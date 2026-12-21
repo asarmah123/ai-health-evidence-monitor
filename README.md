@@ -118,4 +118,5 @@ Full definitions are in **[TAXONOMY.md](TAXONOMY.md)**.
 
 ## Licence & colophon
 
-MIT licensed (see [LICENSE](LICENSE)). Developed with AI-assisted software engineering; the deployed monitor uses no language model at runtime — all classification, ranking and dating are rule-based and reproducible. Static site, rebuilt daily by GitHub Actions — no tracking, analytics or cookies; read state is stored in the browser only. Contributions and corrections welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)). Maintained by [@asarmah123](https://github.com/asarmah123).
+Code: MIT. Data, reports and classifications: CC BY 4.0. Third-party titles and links remain © their publishers.
+See [LICENSE](LICENSE) (code) and [LICENSE-DATA](LICENSE-DATA) (data, reports and classifications). Developed with AI-assisted software engineering; the deployed monitor uses no language model at runtime — all classification, ranking and dating are rule-based and reproducible. Static site, rebuilt daily by GitHub Actions — no tracking, analytics or cookies; read state is stored in the browser only. Contributions and corrections welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)). Maintained by [@asarmah123](https://github.com/asarmah123).

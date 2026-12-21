@@ -7039,7 +7039,7 @@ def test_about_is_condensed_lead_three_blocks_key_distinction_and_one_row():
                                 "professionals in HTA, HEOR, regulatory science and market access.")
     assert ab.index('<h1 class="ptitle">About</h1>') < ab.index('<p class="lead">') < ab.index('id="purpose"')
     assert [(i, l, t) for i, l, t, _q in _sections(ab)] == list(build.ABOUT_SECTIONS)
-    assert [l for _i, l, _t in build.ABOUT_SECTIONS] == ["Purpose", "Key distinction", "For", "Maintained by"]
+    assert [l for _i, l, _t in build.ABOUT_SECTIONS] == ["Purpose", "Key distinction", "For", "Maintained by", "Licence"]
     card = lambda sid: _re.findall(r'<div class="card3"><h3>([^<]+)</h3>',
                                    ab.split(f'id="{sid}"', 1)[1].split("</section>", 1)[0])
     assert card("purpose") == ["What it covers", "What it is not", "How it is built"]
@@ -11694,6 +11694,25 @@ def test_third_party_actions_are_pinned_to_a_commit_sha_with_the_version_in_a_co
             assert _re.fullmatch(r"[0-9a-f]{40}", m.group(3)), (wf.name, line)
             assert _re.search(r"#\s*v\d+\.\d+\.\d+", m.group(4)), (wf.name, line)
     assert found >= 2
+
+
+
+def test_licence_line_in_readme_about_and_license_data():
+    line = ("Code: MIT. Data, reports and classifications: CC BY 4.0. Third-party titles and links remain \u00a9 their "
+            "publishers.")
+    assert build.LICENCE_LINE == line
+    assert line in (_ROOT / "README.md").read_text(encoding="utf-8")
+    data = (_ROOT / "LICENSE-DATA").read_text(encoding="utf-8")
+    assert line in data and "https://creativecommons.org/licenses/by/4.0/" in data
+    assert "MIT License" in (_ROOT / "LICENSE").read_text(encoding="utf-8")
+    written, static, pages, docs = _written_docs()
+    about = pages["docs/about.html"] if "docs/about.html" in pages else next(v for k, v in pages.items() if k.endswith("about.html"))
+    sec = about.split('id="licence"', 1)[1].split("</section>", 1)[0]
+    assert html_mod.escape(line) in sec or line in sec
+    assert "LICENSE-DATA" in sec and "LICENSE" in sec
+    # the reports' cite block is unchanged
+    import reports
+    assert "CC BY" not in reports.cite({"month": "2026-11", "version": "1", "published": "2026-12-21", "taxonomy": "2.84"})
 
 
 if __name__ == "__main__":

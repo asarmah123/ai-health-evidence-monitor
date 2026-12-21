@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 (licence)
+
+- Code: MIT. Data, reports and classifications: CC BY 4.0. Third-party titles and links remain © their publishers.
+  The README and a new Licence line on About say so; LICENSE-DATA holds the data licence. The reports' citation is
+  unchanged.
+
 ## 2026-12-21 (workflow actions pinned)
 
 - The third-party mail action in the daily and weekly workflows is pinned to a full commit SHA (v3.11.0, the

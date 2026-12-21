@@ -6077,7 +6077,11 @@ EVIDENCE_SECTIONS = (("ev-search", "Search and filter", "Find developments"), ("
                      ("ev-follow", "Follow", "Topic streams"))
 ABOUT_SECTIONS = (("purpose", "Purpose", "What it is, and is not"),
                   ("distinction", "Key distinction", "Different decisions, different bodies"),
-                  ("audience", "For", ""), ("maintained", "Maintained by", ""))     # the last two: one row, label only
+                  ("audience", "For", ""), ("maintained", "Maintained by", ""),     # these two: one row, label only
+                  ("licence", "Licence", ""))
+# the licence line: README, About and LICENSE-DATA (2026-12-21); the reports' cite block is unchanged
+LICENCE_LINE = ("Code: MIT. Data, reports and classifications: CC BY 4.0. Third-party titles and links remain \u00a9 "
+                "their publishers.")
 # the "For" line names the audience of the lead (W1_WHAT), in the same order (2026-12-19)
 ABOUT_AUDIENCE = ("Clinical AI researchers \u00b7 healthcare practitioners \u00b7 developers \u00b7 HTA, HEOR, regulatory "
                   "science and market access")
@@ -9995,7 +9999,12 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                         '<a href="https://github.com/asarmah123" rel="noopener">@asarmah123</a>' + _dot
                         + 'corrections and source suggestions via <a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>'
                         + _dot + '<a href="coverage.html">Source coverage</a>' + _dot + '<a href="#cite">How to cite</a></p>')
-                  + '</div></div>')
+                  + '</div>'
+                  + _ab("licence", f'<p class="abline">{html.escape(LICENCE_LINE)}{_dot}'
+                        '<a href="https://github.com/asarmah123/ai-health-evidence-monitor/blob/main/LICENSE" rel="noopener">LICENSE</a>'
+                        + _dot + '<a href="https://github.com/asarmah123/ai-health-evidence-monitor/blob/main/LICENSE-DATA" '
+                        'rel="noopener">LICENSE-DATA</a></p>')
+                  + '</div>')
     bodies = {"overview": overview or '<div class="dnote">The Briefing populates on the next build.</div>',
               "feed": evidence_body, "analysis": analysis_body, "sources": methods_body, "about": about_body}
     bodies = {k: number_figures(v, FIG_PREFIX[k]) for k, v in bodies.items()}
