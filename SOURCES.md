@@ -1,6 +1,6 @@
 # Sources
 
-Representative examples are shown; the full source list and query strings are maintained privately. The [source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html) page shows coverage depth per jurisdiction (rebuilt each day).
+Representative examples are shown; the full source list and query strings are kept private. The [source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html) page shows coverage depth per jurisdiction (rebuilt each day).
 
 Representative bodies by layer. **This is not the full list.**
 

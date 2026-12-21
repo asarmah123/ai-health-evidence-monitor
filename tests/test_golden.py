@@ -3306,7 +3306,7 @@ def test_cite_as_line_masthead_tabs_and_footer():
     foot = page.split('<footer class="pagefoot">', 1)[1]
     assert "Cite as: Sarmah A. AI in Health Evidence Monitor. Daily build " in foot
     assert f"taxonomy {build.TAXONOMY_VERSION}." in foot
-    for w in ("Methods", "Coverage", "RSS", "CSV", "JSON", "GitHub", "MIT licence", "No tracking", "Disclaimer"):
+    for w in ("Methods", "Coverage", "RSS", "CSV", "JSON", "GitHub", "Code: ", "MIT", "CC BY 4.0", "No tracking", "Disclaimer"):
         assert w in foot, w
     about = page.split('id="view-about"', 1)[1].split("</main>", 1)[0]
     assert '<h2 class="sec-l">Maintained by</h2>' in about and '<span class="abname">Archita Sarmah, PhD</span>' in about
@@ -4289,7 +4289,7 @@ def test_coverage_page_is_the_jurisdiction_summary_only():
         assert bad not in page, bad
     # no outside address but the project's own repository (footer, 2026-12-21)
     own = "https://github.com/asarmah123/ai-health-evidence-monitor"
-    assert _re.findall(r"https?://[^\s\"'<>]+", page) == [own], _re.findall(r"https?://[^\s\"'<>]+", page)
+    assert _re.findall(r"https?://[^\s\"'<>]+", page) == [own, own + "/blob/main/LICENSE", own + "/blob/main/LICENSE-DATA"]
     assert 'href="index.html"' in page
     for gone in ("source-coverage.csv", "Every source", "Official site", "Monitored via", "Known limits",
                  "Last successful retrieval", "news search (query private)"):
@@ -4532,7 +4532,7 @@ def test_methodology_links_the_coverage_page():
     assert "full list and exact queries are maintained privately" not in page
     # 2026-12-09: the source list is private; representative bodies are shown
     low = page.lower()
-    assert "representative examples are shown; the full source list and query strings are maintained privately" in low
+    assert "representative examples are shown; the full source list and query strings are kept private" in low
     assert "source list</a> is published" not in low and "lists every source" not in low
     assert "full source list is on" not in low
     for body in ("FDA (openFDA)", "EMA", "NICE", "CMS", "ClinicalTrials.gov"):        # the representative short list
@@ -4603,7 +4603,7 @@ def test_readme_and_sources_point_to_coverage_not_25_markets():
         assert "full source and query set is maintained privately" not in text, name
         assert "complete set of sources, exact queries" not in text and "complete set of sources, the exact" not in text, name
         # 2026-12-09: the source list is private
-        assert "representative examples are shown; the full source list and query strings are maintained privately" in text.lower(), name
+        assert "representative examples are shown; the full source list and query strings are kept private" in text.lower(), name
         assert "every source" not in text.lower() and "source list); only" not in text, name
     readme = (_ROOT / "README.md").read_text(encoding="utf-8")
     assert "depth varies by jurisdiction" in readme
@@ -7369,7 +7369,7 @@ def test_key_statements_each_appear_on_at_least_one_page():
                       "item implies no endorsement.",
         "verify": "Verify against the source.",
         "private source list": "Representative examples are shown; the full source list and query strings are "
-                               "maintained privately.",
+                               "kept private.",
         "headlines only": "We surface titles, links and short factual metadata with attribution — never full articles. "
                           "All content remains © its original publisher",
         "detected": build.COUNTS_DETECTED,
@@ -10355,7 +10355,8 @@ def test_featured_never_takes_an_item_the_relevance_gate_read_only_by_its_title(
     assert build.relevance_basis(vr) == build.BASIS_TITLE_ONLY and build.adjacent_reason(vr) == ""     # it stays in the feed
     assert slot([vr, liver]) == ["liver"] and slot([liver, vr]) == ["liver"]
     assert slot([vr]) == []                                                       # nothing else qualifies: omitted
-    assert slot([dict(vr, _text="Patients used virtual reality.")]) == ["vr"]      # only the missing text bars it
+    assert slot([dict(vr, _text="Patients used virtual reality.")]) == []         # 2026-12-21: no AI term in the title
+    assert slot([dict(vr, _text="Patients used virtual reality.", title="AI-guided VR distraction in wound care")]) == ["vr"]
     assert slot([dict(liver, relevance_basis=build.BASIS_TITLE_ONLY)]) == []      # the recorded basis is read too
     # the fallback order is unchanged: an older readable article before any secondary report
     old = dict(liver, id="old", date="2026-12-10")
@@ -11745,6 +11746,65 @@ def test_285_materials_science_without_health_use_is_adjacent_in_every_gated_dom
               "Fabrication of perovskite thin films for cancer treatment with machine learning"):
         assert build.adjacent_reason(dict(base, title=t, layer="clinical")) == "", t
     assert "materials science or sensor engineering with no health use" in build.SCOPE_NOTE
+
+
+
+# --- 2026-12-21: footer licence, featured eligibility (AI term in the title), "kept private" wording ----------------
+def test_footer_licence_on_every_page_including_reports():
+    want_site = ('Code: <a href="https://github.com/asarmah123/ai-health-evidence-monitor/blob/main/LICENSE" rel="noopener">'
+                 'MIT</a> \u00b7 Data: <a href="https://github.com/asarmah123/ai-health-evidence-monitor/blob/main/LICENSE-DATA" '
+                 'rel="noopener">CC BY 4.0</a>')
+    assert build.FOOTER_LICENCE_HTML == want_site
+    written, static, pages, docs = _written_docs()
+    html_pages = {k: v for k, v in pages.items() if k.endswith(".html")}
+    assert len(html_pages) >= 7
+    for name, pg in html_pages.items():
+        foot = pg.split('<footer class="pagefoot">', 1)[1]
+        assert want_site in foot, name
+        assert "MIT licence" not in foot, name
+    pages_r, _f, _o = _reports_site([_report(), _report("2026-10")])
+    for name, pg in pages_r.items():
+        if name.endswith(".html"):
+            assert want_site in pg.split('<footer class="pagefoot">', 1)[1], name
+
+
+def test_featured_clinical_and_research_need_an_ai_term_in_the_title():
+    assert build.FEATURED_AI_TITLE_LAYERS == ("clinical", "research")
+    bio = _feat_item("bio", 1, layer="clinical", source="PubMed", url="https://pubmed.ncbi.nlm.nih.gov/43217996/",
+                     stype="Journal / evidence", record_status="journal-indexed article", study_design="real_world",
+                     _text="Machine learning and bioinformatics pipelines prioritised candidate biomarkers.",
+                     title="Bioinformatics-driven biomarker discovery in colorectal cancer: from computational "
+                           "candidates to clinical evidence.")
+    nxt = _feat_item("nxt", 2, layer="clinical", source="PubMed", url="https://pubmed.ncbi.nlm.nih.gov/1/",
+                     stype="Journal / evidence", record_status="journal-indexed article", study_design="rct",
+                     _text="A deep learning system detected polyps during colonoscopy.",
+                     title="Deep learning for colorectal polyp detection: a randomised trial")
+    reg = _feat_item("reg", 1, stype="Regulator", url="https://regulator.example/x", title="Regulator authorises AI tool")
+    assert not build.featured_title_has_ai(bio) and build.featured_title_has_ai(nxt)
+    clin = lambda pool: [s["item"]["id"] for s in _slots(pool) if s["label"] == "Clinical evidence"]
+    assert clin([bio, nxt, reg]) == ["nxt"]                       # the next eligible item
+    assert clin([bio, reg]) == []                                 # or the slot is omitted
+    # other slots are unchanged: a Regulatory or Market access item needs no AI term in its title
+    assert [s["item"]["id"] for s in _slots([dict(reg, title="Regulator authorises software"), nxt])
+            if s["label"] == "Regulatory"] == ["reg"]
+    for t in ("Machine-learning triage in the ED", "An LLM for discharge letters", "Convolutional networks for CT",
+              "Computer-aided detection of polyps", "A predictive algorithm for sepsis"):
+        assert build.featured_title_has_ai({"title": t}), t
+    assert ("Clinical evidence and Research: only an item whose title names AI or an AI method "
+            "(the relevance check\u2019s vocabulary).") in build.FEATURED_RULE_LINE
+
+
+def test_source_list_wording_is_kept_private_everywhere():
+    line = "Representative examples are shown; the full source list and query strings are kept private."
+    assert build.SOURCE_LIST_LINE == line
+    for name in ("README.md", "SOURCES.md", "build.py", "validate_build.py", "reports.py"):
+        text = (_ROOT / name).read_text(encoding="utf-8")
+        assert "maintained privately" not in text, name
+    for name in ("README.md", "SOURCES.md"):
+        assert line in (_ROOT / name).read_text(encoding="utf-8"), name
+    written, static, pages, docs = _written_docs()
+    joined = "\n".join(pages.values())
+    assert "maintained privately" not in joined and joined.count(line) >= 3
 
 
 if __name__ == "__main__":

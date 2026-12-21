@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-21 (footer licence, featured eligibility, wording)
+
+- Every page's footer, the reports included, reads "Code: MIT · Data: CC BY 4.0", each linked to its licence file.
+- The Clinical evidence (and any Research) featured slot takes only an item whose title names AI or an AI method, in
+  the relevance check's vocabulary; the next eligible item takes the slot, or it is omitted. The other slots are
+  unchanged. The featured rule on the Briefing and in Methods → Ranking says so.
+- "The full source list and query strings are kept private", as in Methods, on Coverage, in the FAQ, the README and
+  SOURCES.md.
+
 ## 2026-12-22 (taxonomy 2.85: materials science without health use)
 
 - A title about materials science, chemistry or sensor engineering with no health term and no health use is not

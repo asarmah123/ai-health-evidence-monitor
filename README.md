@@ -77,7 +77,7 @@ Everything runs on a schedule and renders to a single static page, so there is n
 
 ## Data sources
 
-*Representative examples are shown; the full source list and query strings are maintained privately. The **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not. More representative examples are in **[SOURCES.md](SOURCES.md)**.*
+*Representative examples are shown; the full source list and query strings are kept private. The **[source coverage](https://asarmah123.github.io/ai-health-evidence-monitor/coverage.html)** page shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not. More representative examples are in **[SOURCES.md](SOURCES.md)**.*
 
 | Layer | Examples |
 |---|---|

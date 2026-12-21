@@ -5582,6 +5582,16 @@ def featured_gate_read(it):
     return (it.get("relevance_basis") or relevance_basis(it)) != BASIS_TITLE_ONLY
 
 
+# 2026-12-21: the Clinical evidence and Research slots take only an item whose title names AI or an AI method (the
+# relevance gate's vocabulary); the other slots are unchanged
+FEATURED_AI_TITLE_LAYERS = ("clinical", "research")
+
+
+def featured_title_has_ai(it):
+    t = _HYPHENS_RE.sub(" ", (it.get("title", "") or "").lower())
+    return bool(_REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t))
+
+
 def featured_candidates(o):
     """The featurable candidates: every primary report (o["featured_pool"]); without it, the digest picks."""
     pool = o.get("featured_pool")
@@ -5610,7 +5620,8 @@ def featured_slots(o, today=None):
         return pref + (-_featured_rank(it), tie_rank(it), "news.google.com" in link_url(it), -d.toordinal())
     for layer, label in FEATURED_SLOTS:
         dom = [it for it in cands if it.get("layer") == layer and doc_key(it) not in used
-               and (layer != "regulation" or regulatory_slot_eligible(it))]
+               and (layer != "regulation" or regulatory_slot_eligible(it))
+               and (layer not in FEATURED_AI_TITLE_LAYERS or featured_title_has_ai(it))]
         if layer in FEATURED_OFFICIAL_LAYERS:
             win = [it for it in dom if source_role(it) == "official" and age(it) is not None
                    and age(it) <= FEATURED_OFFICIAL_DAYS and featured_link_ok(it)]
@@ -6132,7 +6143,8 @@ FEATURED_RULE_LINE = ("Featured, per domain. Regulatory and Market access: the h
                       "whose design is not stated, then a preprint, then a trial registration. An item the relevance "
                       "check could read only by its title (no abstract or registry description available) is not featured. "
                       "The Regulatory slot takes only an item from a regulator, or one that reports a formal "
-                      "regulatory decision or a proposed decision.")
+                      "regulatory decision or a proposed decision. Clinical evidence and Research: only an item whose "
+                      "title names AI or an AI method (the relevance check\u2019s vocabulary).")
 A6_COLS = (("formal_regulatory_decision", "Regulatory decisions"), ("formal_hta_recommendation", "HTA recommendations"),
            ("coverage_or_payment_change", "Coverage or payment"), ("proposed_decision", "Proposals"),
            ("adoption_procurement", "Adoption / procurement"))
@@ -8903,7 +8915,7 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 the body's own. <b>news search only</b>: it finds items through a
 news search. <b>not monitored</b>: no source covers it, a real gap.
 <b>n/a</b>: the body in that row makes no decision of that kind (for example, CMS does not authorise devices).
-Representative examples are shown; the full source list and query strings are maintained privately.</div>
+{SOURCE_LIST_LINE}</div>
 <div class="sec">By jurisdiction and group</div>
 {_multi}
 <div class="covscroll" role="region" aria-label="Coverage by jurisdiction and group (scrolls sideways on narrow screens)" tabindex="0"><table class="cov"><thead><tr><th>Jurisdiction or group</th>{"".join(f"<th>{esc(l)}</th>" for _, l in COV_CATS)}<th>Sources</th><th>Notably not monitored</th></tr></thead>
@@ -9513,6 +9525,14 @@ def footer_reliability(health=None):
 FOOT_DOT = '<span class="fdot">&#160;\u00b7 </span>'
 
 
+# 2026-12-21: the private source list, in Methods' wording (Coverage, Methods, FAQ, README, SOURCES.md)
+SOURCE_LIST_LINE = "Representative examples are shown; the full source list and query strings are kept private."
+# 2026-12-21: the licence in every page's footer, the reports included
+FOOTER_LICENCE_HTML = ('Code: <a href="https://github.com/asarmah123/ai-health-evidence-monitor/blob/main/LICENSE" '
+                       'rel="noopener">MIT</a> \u00b7 Data: <a href="https://github.com/asarmah123/ai-health-evidence-'
+                       'monitor/blob/main/LICENSE-DATA" rel="noopener">CC BY 4.0</a>')
+
+
 def footer_html(built_iso="", health=None, extra_top="", extra_bottom=""):
     """The site footer every page but the reports shares (Briefing, Analysis, Evidence, Methods, About, Coverage,
     Corrections): caveat, Reliability (accuracy with taxonomy, n and CI; decision identification; build status), cite-as
@@ -9526,7 +9546,7 @@ def footer_html(built_iso="", health=None, extra_top="", extra_bottom=""):
                            '<a href="feed.xml">RSS</a>', '<a href="data/feed-latest.csv" download>CSV</a>',
                            '<a href="data/feed-latest.json" download>JSON</a>',
                            '<a href="https://github.com/asarmah123/ai-health-evidence-monitor" rel="noopener">GitHub</a>',
-                           "MIT licence", "No tracking"])
+                           FOOTER_LICENCE_HTML, "No tracking"])
     return f"""<footer class="pagefoot">
 {extra_top}  <p class="fcav">{html.escape(CAVEAT_LINE)} <a href="methods.html#limitations">Disclaimer</a></p>
   <p class="frel">{rel}</p>
@@ -9926,14 +9946,14 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
     _m_sources = ('<h3 class="m-h">How it works</h3><ol class="steps5">'
                   + "".join(f'<li><b>{html.escape(t)}.</b> {html.escape(d)}</li>' for t, d in _steps) + '</ol>'
                   + f"""<h3 class="m-h">What we monitor</h3>
-  <p class="abt">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). Representative examples are shown; the full source list and query strings are maintained privately. <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
+  <p class="abt">Curated public sources spanning regulators, HTA bodies, payer organisations, trial registries, peer-reviewed journals and selected industry publications. Coverage: {reach} (<a href="coverage.html">see coverage</a>). {SOURCE_LIST_LINE} <a href="coverage.html"><b>Source coverage</b></a> shows, per jurisdiction, how deeply authorisations, guidance, HTA and payer decisions are monitored and what is not.</p>
   {methods_source_groups_html()}
 <h3 class="m-h">Coverage and cadence</h3>
   <p class="abt">{ROLES_NOTE}</p>
   <p class="abt"><b>Coverage philosophy.</b> {W4_COVERAGE} The monitor prioritises primary sources — regulators, HTA agencies, trial registries and peer-reviewed literature — supplemented by established trade press where primary feeds are unavailable. Medtech and pharma vendor press releases are excluded to keep the feed independent; frontier-AI lab blogs are monitored only as an upstream capability signal.</p>
   <p class="abt"><b>Cadence.</b> Rebuilt once each morning. Most updates are a day or two old; device authorisations reflect the FDA’s ~30-day publishing lag.</p>
 <h3 class="m-h">Privacy and technical details</h3>
-  <p class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</p>
+  <p class="abt">No accounts, tracking cookies or personal-data storage — your read/unread state stays in your browser only. The site is rebuilt daily from curated public APIs, feeds and official publications and served as a static site via GitHub Pages. An <a href="feed.xml">RSS feed</a> of the top-ranked items is also available, and the current build can be downloaded as <a href="data/feed-latest.csv" download>CSV</a> or <a href="data/feed-latest.json" download>JSON</a>. The engine is open source. {SOURCE_LIST_LINE} Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</p>
   <p class="abt"><b>Headlines, linked to their origin.</b> We surface titles, links and short factual metadata with attribution — never full articles. All content remains © its original publisher; open the linked source to read and cite it.</p>
 """)
     _m_classification = ('<p class="abt">By deterministic rules based on source, terminology and evidence signals \u2014 no machine-learning model decides an item\u2019s stage, region or body. The classification rules are public; the source list and search queries are kept private. ' + html.escape(CLASSIFICATION_NOTE) + '</p>'
@@ -9982,7 +10002,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
   </ul>"""
     _m_questions = """<div class="faq">
     <details class="faqi"><summary>How often does it update?</summary>Once each morning, rebuilt automatically. Most updates are a day or two old; FDA device authorisations reflect the agency’s ~30-day publishing lag.</details>
-    <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. Representative examples are shown; the full source list and query strings are maintained privately. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</details>
+    <details class="faqi"><summary>Where do the items come from?</summary>Curated public sources — regulator, HTA and payer feeds, trial registries and peer-reviewed journals (primary sources wherever available), supplemented by selected industry publications where no primary feed exists. Ingested via public APIs, feeds, official publications and, where needed, tightly scoped news queries. Representative examples are shown; the full source list and query strings are kept private. Coverage depth per jurisdiction is on the <a href="coverage.html">source coverage</a> page.</details>
     <details class="faqi"><summary>How is each item classified?</summary>By deterministic rules based on source, terminology and evidence signals — no machine-learning model decides an item’s stage, region or body. The classification rules are public; the source list and search queries are kept private. Every ranking exposes its own “Why ranked” breakdown.</details>
     <details class="faqi"><summary>Why does an item show “date unknown”?</summary>Dates are read from the source. When a source exposes no usable date, the item is shown as “date unknown” rather than guessed, and it is excluded from any date-based figure.</details>
     <details class="faqi"><summary>Does it use AI to write or interpret the feed?</summary>No. No language model writes summaries, scores impact, or interprets any item. Classification, ranking, dating and every count come from published rules with no model, so the same inputs reproduce the same output.</details>

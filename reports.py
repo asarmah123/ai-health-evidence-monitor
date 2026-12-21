@@ -479,6 +479,7 @@ def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=Fal
 <footer class="pagefoot">
 <p class="fcav">{html.escape(B.CAVEAT_LINE)} {_a(site + "methods.html#limitations", "Disclaimer")}</p>
 {foot}<nav class="footnav" aria-label="Pages">{nav}</nav>
+<p>{B.FOOTER_LICENCE_HTML}</p>
 </footer>
 </div></body></html>"""
 
