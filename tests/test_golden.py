@@ -11807,5 +11807,26 @@ def test_source_list_wording_is_kept_private_everywhere():
     assert "maintained privately" not in joined and joined.count(line) >= 3
 
 
+
+def test_formal_decisions_are_defined_against_fdas_list_on_how_and_methods():
+    """2026-12-22: after the FDA sentence, on 'How this report is made' and in Methods -> Limitations; the published
+    month pages are unchanged."""
+    import re as _re
+    fda = "FDA\u2019s list of AI-enabled devices is a separate line, counted by FDA number and never added to formal decisions."
+    new = ("Formal decisions are those the monitor identified in its sources as they appeared. FDA\u2019s list is FDA\u2019s "
+           "own later record, so it can show more decisions than the monitor\u2019s sources reported at the time.")
+    assert build.FORMAL_VS_FDA_LIST == new
+    pages_r, _f, _o = _reports_site([_report(), _report("2026-10")])
+    how = _re.sub(r"\s+", " ", _re.sub(r"<[^>]+>", " ", pages_r["reports/how/index.html"]))
+    assert fda in how and new in how and how.index(new) > how.index(fda)
+    for name, pg in pages_r.items():
+        if name.endswith(".html") and not name.startswith("reports/how/"):
+            assert "own later record" not in pg, name
+    written, static, pages, docs = _written_docs()
+    lim = pages["methods.html"].split('id="limitations"', 1)[1].split('id="questions"', 1)[0]
+    lim = _re.sub(r"\s+", " ", _re.sub(r"<[^>]+>", " ", lim))
+    assert fda in lim and new in lim and lim.index(new) > lim.index(fda)
+
+
 if __name__ == "__main__":
     sys.exit(_run())

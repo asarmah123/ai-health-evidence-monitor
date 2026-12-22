@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 (formal decisions and FDA's list)
+
+- "How this report is made" and Methods → Limitations say what a formal decision is, against FDA's list: decisions the
+  monitor identified in its sources as they appeared, while FDA's list is FDA's own later record and can show more.
+  No taxonomy change; published report pages are unchanged.
+
 ## 2026-12-21 (footer licence, featured eligibility, wording)
 
 - Every page's footer, the reports included, reads "Code: MIT · Data: CC BY 4.0", each linked to its licence file.

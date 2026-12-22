@@ -394,7 +394,7 @@ def _months(data, cur, href):
     return "<ul>" + "\n".join(rows) + "</ul>"
 
 
-def how_body(data):
+def how_body(data, B):
     newest = next(iter(data["months"].values()))[0]
     rows = "".join(
         f"<tr><th scope=\"row\">{month_name(m)}</th><td>{vs[0]['counts']['developments']:,}</td><td>{vs[0]['counts']['items']:,}</td>"
@@ -409,7 +409,7 @@ def how_body(data):
         p("Each provision of a payment rule is one decision, so one rule can hold several. A device decision or a final order "
           "by a regulator is one decision."),
         p("FDA\u2019s list of AI-enabled devices is a separate line, counted by FDA number and never added to formal decisions. "
-          "Where a decision is in both, the line says so. The devices are in the CSV and JSON files."),
+          + B.FORMAL_VS_FDA_LIST + " Where a decision is in both, the line says so. The devices are in the CSV and JSON files."),
         p("The figure for consultations or guidance covers every regulatory development of the month, as labelled by rule. It "
           "includes press reports, and some labels are wrong, for example a company\u2019s application for clearance read as guidance."),
         p("The main regulatory items are listed only where the official page could be opened, out of the same total."),
@@ -578,7 +578,7 @@ def write(B, data, root, updated, site="", pdf="copy"):
     inner = re.sub(r'href="(' + re.escape(last) + r'-v[\d.]+\.\w+")', rf'href="{last}/\1', body(vs, "how/index.html"))
     put(out / "index.html", page(B, data, "Reports", inner, last, "../", site or "../", lambda x: f"{x}/index.html", updated,
                                  f"{live}{last}/", cite_r=vs[0], retro=vs[0]["retrospective"]))          # the tab opens on the latest report
-    put(out / "how" / "index.html", page(B, data, "How this report is made", how_body(data), None, "../../", site or "../../",
+    put(out / "how" / "index.html", page(B, data, "How this report is made", how_body(data, B), None, "../../", site or "../../",
                                          lambda x: f"../{x}/index.html", updated, live + "how/",
                                          retro=any(r["retrospective"] for v in data["months"].values() for r in v)))
     put(out / "feed.xml", rss(data))
