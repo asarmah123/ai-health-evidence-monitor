@@ -9637,6 +9637,8 @@ def site_tabs(with_reports=None):
 
 
 SITE_NAME = "AI in Health Evidence Monitor"
+# 2026-12-22: the home page title, og:title, twitter:title and every page's og:image:alt
+HOME_TITLE = "AI in Health \u00b7 Evidence Monitor"
 LIVE_SITE = "https://asarmah123.github.io/ai-health-evidence-monitor/"
 # 2026-12-19: a simple burgundy mark, self-contained (docs/favicon.svg, docs/favicon.ico; no external asset)
 FAVICON_LINKS = ('<link rel="icon" href="favicon.ico" sizes="32x32">\n'
@@ -10084,7 +10086,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
                    "if(/[?&](topic|q|layer)=/.test(s)){location.replace('evidence.html'+s);return;}"
                    "if(h&&M[h])location.replace(M[h]);})();")
     _base = "https://asarmah123.github.io/ai-health-evidence-monitor/"
-    _title = "AI in Health \u2014 Clinical, Regulatory &amp; Market Access Evidence Monitor"
+    _title = HOME_TITLE
     data_js = (f"const ITEMS={items_json};const TOPIC_LABELS={topic_labels_json};const MATL={json.dumps(MATERIALITY_LABEL)};"
                f"const BADGE={json.dumps(BADGE_LABEL)};const SECONDARY={json.dumps(SECONDARY_TAG)};const BADGE_OF={json.dumps(BADGE_OF_MATERIALITY)};"
                f"const WHAT={json.dumps(WHAT_THIS_IS)};const OFFICIAL_ST={json.dumps(sorted(_MAT_OFFICIAL_ST))};"
@@ -10109,13 +10111,14 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 <link rel="canonical" href="{url}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{title}">
+<meta name="twitter:title" content="{title}">
 <meta property="og:description" content="{html.escape(meta_desc)}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{_base}preview.png">
+<meta property="og:image" content="{_base}preview-v2.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{_title}">
-<meta name="twitter:image" content="{_base}preview.png">
+<meta name="twitter:image" content="{_base}preview-v2.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" type="application/rss+xml" title="AI in Health" href="feed.xml">
 {FAVICON_LINKS}

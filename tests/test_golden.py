@@ -5354,7 +5354,7 @@ def test_canonical_wording_is_used_everywhere_and_old_framing_is_gone():
     readme = (_ROOT / "README.md").read_text(encoding="utf-8")
     assert build.W1_WHAT in readme
     assert readme.startswith("# AI in Health — Clinical, Regulatory & Market Access Evidence Monitor\n")
-    assert "<title>AI in Health — Clinical, Regulatory &amp; Market Access Evidence Monitor</title>" in page
+    assert "<title>AI in Health · Evidence Monitor</title>" in page
     assert "- **Analysis** — decision-related activity, formal decisions, trends and baseline comparisons." in readme
     docs = {"site": page, "rss": rss, "README.md": readme}
     for name in ("SOURCES.md", "TAXONOMY.md", "EVALUATION.md"):
@@ -11826,6 +11826,34 @@ def test_formal_decisions_are_defined_against_fdas_list_on_how_and_methods():
     lim = pages["methods.html"].split('id="limitations"', 1)[1].split('id="questions"', 1)[0]
     lim = _re.sub(r"\s+", " ", _re.sub(r"<[^>]+>", " ", lim))
     assert fda in lim and new in lim and lim.index(new) > lim.index(fda)
+
+
+
+def test_social_preview_uses_preview_v2_and_the_short_home_title():
+    """2026-12-22: a new image path so link previews refresh; the home page title is the short name."""
+    import re as _re
+    docs = _ROOT / "docs"
+    assert (docs / "preview.png").is_file()
+    assert (docs / "preview-v2.png").read_bytes() == (docs / "preview.png").read_bytes()
+    wf = (_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    assert "docs/preview-v2.png" in wf
+    assert build.HOME_TITLE == "AI in Health \u00b7 Evidence Monitor"
+    written, static, pages, _d = _written_docs()
+    base = "https://asarmah123.github.io/ai-health-evidence-monitor/"
+    social = {k: v for k, v in pages.items() if k.endswith(".html") and 'property="og:image"' in v}
+    assert {"index.html", "evidence.html", "analysis.html", "methods.html", "about.html"} <= set(social)
+    for name, pg in social.items():
+        assert f'<meta property="og:image" content="{base}preview-v2.png">' in pg, name
+        assert f'<meta name="twitter:image" content="{base}preview-v2.png">' in pg, name
+        assert "preview.png" not in pg, name
+        assert '<meta property="og:image:alt" content="AI in Health \u00b7 Evidence Monitor">' in pg, name
+        t = _re.search(r"<title>([^<]*)</title>", pg).group(1)
+        assert f'<meta property="og:title" content="{t}">' in pg, name
+        assert f'<meta name="twitter:title" content="{t}">' in pg, name
+        if name == "index.html":
+            assert t == "AI in Health \u00b7 Evidence Monitor"
+        else:
+            assert t == build.page_title(t.split(" \u2014 ")[0]) and t.split(" \u2014 ")[0], name
 
 
 if __name__ == "__main__":

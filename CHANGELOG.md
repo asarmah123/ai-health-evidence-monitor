@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 (social preview)
+
+- Link previews use docs/preview-v2.png (the same image under a new path, so cached previews refresh); preview.png
+  stays. The home page title, og:title, the new twitter:title and og:image:alt read "AI in Health · Evidence Monitor";
+  other pages keep their own titles.
+
 ## 2026-12-22 (formal decisions and FDA's list)
 
 - "How this report is made" and Methods → Limitations say what a formal decision is, against FDA's list: decisions the
