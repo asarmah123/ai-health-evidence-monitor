@@ -1,9 +1,9 @@
 {
-  "build_id": "50891916577",
-  "generated_at": "2026-12-21T20:32:51Z",
+  "build_id": "51036117709",
+  "generated_at": "2026-12-22T10:42:24Z",
   "taxonomy_version": "2.85",
-  "git_commit": "b23350412eacff3c74002b9751aabe0ea8efe82a",
-  "items_published": 137,
+  "git_commit": "e129e5ae6388fbd6251723f712ff4bae1227b3e9",
+  "items_published": 135,
   "sources_contributing": 44,
   "sources_expected": 108,
   "silent_sources": 1,
@@ -121,10 +121,10 @@
       }
     }
   },
-  "geography_placed": 39,
-  "geography_completeness_pct": 28.5,
-  "native_url_pct": 74.5,
-  "gnews_redirect_items": 35,
+  "geography_placed": 38,
+  "geography_completeness_pct": 28.1,
+  "native_url_pct": 74.8,
+  "gnews_redirect_items": 34,
   "retrieval": {
     "sources": 108,
     "retried": 1,
@@ -783,8 +783,8 @@
     ]
   },
   "qa": {
-    "input": 159,
-    "published": 159,
+    "input": 156,
+    "published": 156,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -793,7 +793,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 0,
-    "new_backfill": 0
+    "new": 29,
+    "new_backfill": 2
   }
 }
