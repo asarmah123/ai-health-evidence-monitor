@@ -6542,7 +6542,7 @@ def coverage_official_count(summary, cat):
                 if r.get("sources") and r["key"] != "global" and r.get(cat) in _COV_OFFICIAL_DEPTH})
 
 
-FDA_RECENT_DAYS, FDA_RECENT_N = 90, 5
+FDA_LIST_N, FDA_UPDATE_LINE_DAYS = 10, 30
 FDA_RECENT_LAG = "The FDA updates this list periodically, so the latest decisions appear with a delay."
 # 2026-12-20: the panel reads the FDA's own list of AI-enabled devices. The earlier query searched openFDA for AI words in
 # the device NAME, which hardly any listed device has ("BoneXpert", "Rapid Platform"), so it found almost none of them (4 of 276 for January to September 2026).
@@ -6574,7 +6574,7 @@ def fda_list_page(page_html):
 
 
 def parse_fda_list(text):
-    """The FDA list's CSV as panel rows: {date, title, url, number}."""
+    """The FDA list's CSV as rows: {number, device, company, pathway, date (of the decision), url}."""
     import csv, io
     out = []
     for r in csv.DictReader(io.StringIO((text or "").lstrip("\ufeff"))):
@@ -6583,8 +6583,8 @@ def parse_fda_list(text):
             continue
         kind, link = next((k for p, k, _u in _FDA_DEVICE_LINK if num.startswith(p)), ""), fda_device_url(num)
         who = (r.get("Company") or "").strip()
-        out.append({"date": _us_date(r.get("Date of Final Decision")), "number": num, "url": link,
-                    "title": (name if len(name) <= 110 else name[:109].rstrip() + "…") + (f" ({who})" if who else "") + (f", {kind}" if kind else "")})
+        out.append({"number": num, "device": name, "company": who, "pathway": kind,
+                    "date": _us_date(r.get("Date of Final Decision")), "url": link})
     return out
 
 
@@ -6605,24 +6605,48 @@ def fetch_fda_list(get=None):
         return [], "", type(e).__name__
 
 
-def fda_panel_data(rows, updated, error, today=None):
-    """What the panel shows: the newest rows of the window, how many the window holds, and the list's own dates."""
-    win = fda_recent_rows(rows, today, n=None)
-    return {"ok": not error, "rows": win[:FDA_RECENT_N], "n": len(win), "updated": updated,
-            "latest": max((r["date"] for r in rows if r.get("date")), default="")}
+# 2026-12-23: FDA adds devices to its list in batches, a few times a year. The site shows the latest update (the devices
+# the list gained, not the whole list) on Analysis, one line on the Briefing while it is recent, and a CSV of all of them.
+# Display only: a listed device is never a feed item and is in no count of items, developments or formal decisions.
+# The numbers read so far are kept in the build's cache. The first read has nothing to compare with: the update of
+# 9 December 2026 added the decisions after 29 June 2026, the latest of the list before it.
+FDA_LIST_STATE = "fda-list:state"
+FDA_LIST_SEED = {"updated": "2026-12-09", "latest": "2026-09-30", "previous_latest": "2026-06-29"}
+FDA_LIST_CSV = "fda-list-latest.csv"
 
 
-def fda_recent_rows(items, today=None, days=FDA_RECENT_DAYS, n=FDA_RECENT_N):
-    """The entries decided in the last `days` days, newest first, each submission once, at most `n` (None: all)."""
-    today = today or datetime.now(timezone.utc).date()
-    cut = (today - timedelta(days=days)).isoformat()
-    rows = [i for i in items if (i.get("date") or "") >= cut and (i.get("date") or "") <= today.isoformat()]
-    seen, out = set(), []
-    for i in sorted(rows, key=lambda i: (i.get("date") or "", i.get("title") or ""), reverse=True):
-        if i.get("url") in seen:
-            continue
-        seen.add(i.get("url")); out.append(i)
-    return out[:n]
+def fda_list_panel(rows, updated, error, cache, now=None):
+    """The latest update of FDA's list: {ok, updated (page date), list_date, n, first, last, rows (newest decision
+    first)}. Reads and writes the stored state in cache; n is 0 when what was added is not known."""
+    if error or not rows:
+        return {"ok": False, "updated": updated, "list_date": "", "n": 0, "first": "", "last": "", "rows": []}
+    now = now or datetime.now(timezone.utc)
+    st, nums = dict(cache.get(FDA_LIST_STATE) or {}), {r["number"] for r in rows}
+    if st.get("numbers"):
+        new = nums - set(st["numbers"])
+        if new:
+            st.update(list_date=updated or now.date().isoformat(), added=sorted(new))
+    elif max(r["date"] for r in rows) == FDA_LIST_SEED["latest"]:
+        st.update(list_date=FDA_LIST_SEED["updated"],
+                  added=sorted({r["number"] for r in rows if r["date"] > FDA_LIST_SEED["previous_latest"]}))
+    st.update(numbers=sorted(nums | set(st.get("numbers") or [])), seen=now.isoformat())
+    cache[FDA_LIST_STATE] = st
+    keep = set(st.get("added") or [])
+    add = sorted({r["number"]: r for r in rows if r["number"] in keep}.values(), key=lambda r: r["device"].lower())
+    add.sort(key=lambda r: r["date"], reverse=True)
+    dates = [r["date"] for r in add if r["date"]]
+    return {"ok": True, "updated": updated, "list_date": st.get("list_date", ""), "n": len(add),
+            "first": min(dates, default=""), "last": max(dates, default=""), "rows": add}
+
+
+def month_range_text(first, last):
+    """"July-September 2026" (en dash), "September 2026" or "December 2026-February 2027"."""
+    a, z = _pdate(first or ""), _pdate(last or "")
+    if not a or not z:
+        return ""
+    if (a.year, a.month) == (z.year, z.month):
+        return f"{z:%B %Y}"
+    return (f"{a:%B}" if a.year == z.year else f"{a:%B %Y}") + f"\u2013{z:%B %Y}"
 
 
 def _day_text(iso):
@@ -6630,28 +6654,55 @@ def _day_text(iso):
     return f"{d.day} {d:%b %Y}" if d else ""
 
 
-def fda_recent_html(recent):
-    """Analysis -> Institutional assessment: 'Recent FDA AI-enabled device authorisations' (up to 5, last 90 days).
-    recent: {"ok": bool, "rows": [...]} from the build; None (not fetched, e.g. a test page) shows nothing."""
-    if recent is None:
+def fda_list_html(p):
+    """Analysis -> Institutional assessment: the latest update of FDA's list of AI-enabled devices (up to 10 devices, all
+    in the CSV). p: fda_list_panel; None (not fetched, e.g. a test page) shows nothing."""
+    if p is None:
         return ""
-    head = ('<div class="fdar"><h3 class="subh">Recent FDA AI-enabled device authorisations</h3>'
-            f'<p class="psub">From <a href="{FDA_AI_LIST_PAGE}" rel="noopener">FDA\u2019s list of Super Intelligence-Enabled '
-            f'Medical Devices</a> (formerly AI-enabled): up to {FDA_RECENT_N} decided in the last {FDA_RECENT_DAYS} days. '
-            + (f'FDA list last updated {html.escape(_day_text(recent["updated"]))}. ' if recent.get("updated") else "")
-            + (f'Latest decision listed: {html.escape(_day_text(recent["latest"]))}. ' if recent.get("latest") else "")
-            + f'{html.escape(FDA_RECENT_LAG)}</p>')
-    if not recent.get("ok"):
-        return head + '<p class="psub">The FDA list could not be read in this build.</p></div>'
-    rows = recent.get("rows") or []
-    if not rows:
-        return head + (f'<p class="psub">No FDA AI-enabled device authorisations in the last {FDA_RECENT_DAYS} '
-                       'days.</p></div>')
-    li = "".join(f'<li><a href="{safe_url(i.get("url", ""))}" rel="noopener">{html.escape(i.get("title", ""))}</a>'
-                 f'<span class="fdar-m">{_DOT}{html.escape(i.get("date") or "date unknown")}</span></li>' for i in rows)
-    n = recent.get("n", len(rows))
-    more = f'<p class="psub">{len(rows)} of {n} listed decisions in this window.</p>' if n > len(rows) else ""
-    return head + f'<ul class="fdar-l">{li}</ul>{more}</div>'
+    head = '<div class="fdar" id="fda-list"><h3 class="subh">Recent FDA AI-enabled device authorisations</h3><p class="psub">'
+    link = f'<a href="{FDA_AI_LIST_PAGE}" rel="noopener">FDA\u2019s list</a>'
+    about = ("The list is FDA\u2019s Super Intelligence-Enabled Medical Devices (formerly AI-enabled). "
+             f"{html.escape(FDA_RECENT_LAG)} Listed devices are not feed items and are in no other count on this site.")
+    if not p.get("ok"):
+        return head + f"{link} could not be read in this build. {about}</p></div>"
+    if not p["n"]:
+        on = f", updated {html.escape(_day_text(p['updated']))}" if p.get("updated") else ""
+        return head + f"{link}{on}. {about}</p></div>"
+    def short(t):
+        return t if len(t) <= 110 else t[:109].rstrip() + "\u2026"
+    li = "".join(f'<li><a href="{safe_url(r["url"])}" rel="noopener">{html.escape(short(r["device"]))}</a><span class="fdar-m">'
+                 + "".join(_DOT + html.escape(x) for x in (r["company"], r["pathway"], r["number"], _day_text(r["date"])) if x)
+                 + '</span></li>' for r in p["rows"][:FDA_LIST_N])
+    s = "" if p["n"] == 1 else "s"
+    return (head + f'{link}, updated {html.escape(_day_text(p["list_date"]))}: {p["n"]} device{s} added '
+            f'(decisions {_day_text(p["first"])}\u2013{_day_text(p["last"])}). {about}</p><ul class="fdar-l">{li}</ul>'
+            f'<p class="psub">{min(p["n"], FDA_LIST_N)} of {p["n"]} shown, newest decision first. '
+            f'<a href="data/{FDA_LIST_CSV}" download>Download all {p["n"]} (CSV)</a></p></div>')
+
+
+def fda_update_line_html(p, today):
+    """The Briefing's one line on FDA's list, while its latest update is at most 30 days old; '' otherwise."""
+    d = _pdate((p or {}).get("list_date") or "")
+    if not p or not p["n"] or not d or not 0 <= (today - d).days <= FDA_UPDATE_LINE_DAYS:
+        return ""
+    s = "" if p["n"] == 1 else "s"
+    return (f'<p class="psub fdaup"><a href="analysis.html#fda-list">FDA updated its AI-device list on {d.day} {d:%B %Y}: '
+            f'{p["n"]} device{s} added (decided {month_range_text(p["first"], p["last"])}) \u2192</a></p>')
+
+
+def write_fda_list_csv(p):
+    """docs/data/fda-list-latest.csv: every device of the latest update. A failed read, or an update whose additions are
+    not known, leaves the published file as it is."""
+    if not p or not p.get("ok") or not p["n"]:
+        return
+    import csv, io
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["number", "device", "company", "pathway", "decision_date", "list_date", "link"])
+    for r in p["rows"]:
+        w.writerow([_csv_safe(x) for x in (r["number"], r["device"], r["company"], r["pathway"], r["date"], p["list_date"], r["url"])])
+    (DOCS / "data").mkdir(parents=True, exist_ok=True)
+    (DOCS / "data" / FDA_LIST_CSV).write_text(buf.getvalue(), encoding="utf-8-sig")
 
 
 def a6_direct_note_html(cov_summary):
@@ -7146,7 +7197,8 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
             f'<p class="dateline">{html.escape(DATELINE.format(weekday=f"{_now:%A}", date=_date_long))}</p>'
             f'{counts_toggle()}</div>'
             f'<h1 class="btitle">{html.escape(BRIEFING_TITLE)}</h1>'
-            + _bsec("b-glance", kf_html + domain_stack_html(o) + kp_html)
+            + _bsec("b-glance", kf_html + domain_stack_html(o) + kp_html
+                    + fda_update_line_html(o.get("fda_list"), _now.date()))
             + featured
             + section_html("b-latest", *_BS["b-latest"][:2], latest, _BS["b-latest"][2], beside=browse) + '</div>')
 
@@ -7296,7 +7348,7 @@ def overview_html(items, cov_pub, o, history=None, take="", cov_summary=None, he
               'build — by evidence and decision domain, region, regulator, specialty and coverage route.</p>' + a1)
         + _asec("evidence-generation", f'<div class="grid g2">{a2}{a3}</div>')
         + _asec("institutional-assessment", f'<div class="grid g2">{a4}{a5}</div>' + heor_subtype_table(items)
-                + fda_recent_html(o.get("fda_recent")) + a6_direct_note_html(cov_summary) + a6)
+                + fda_list_html(o.get("fda_list")) + a6_direct_note_html(cov_summary) + a6)
         + _asec("routes-to-adoption", f'<div class="grid g2">{a7}{a8}</div>')
         + _asec("over-time", a9)
         + _status)
@@ -11109,10 +11161,8 @@ def main():
     of, d7 = fetch_openfda(cfg.get("openfda"), st["lookback_days"])
     items += of; dead += d7
     print(f"  {len(of)} authorisations")
-    # the Analysis panel of recent FDA AI-enabled device authorisations: the FDA's own list (not the openFDA name search)
-    fda_panel = fda_panel_data(*fetch_fda_list()) if cfg.get("openfda") else None
-    print(f"  FDA list of AI-enabled devices: {(fda_panel or {}).get('n', 0)} decision(s) in the last {FDA_RECENT_DAYS} days"
-          + ("" if (fda_panel or {"ok": True})["ok"] else " (the list could not be read)"))
+    # FDA's own list of AI-enabled devices, for the Analysis panel and the Briefing line only: never feed items
+    _fda_rows = fetch_fda_list() if cfg.get("openfda") else None
 
     print("fetching ClinicalTrials.gov…")
     ct, d8 = fetch_ctgov(cfg.get("ctgov", []), st["lookback_days"])
@@ -11167,6 +11217,9 @@ def main():
     now = datetime.now(timezone.utc)
     for i in all_items:
         cache[i["id"]] = {"seen": cache.get(i["id"], {}).get("seen", now.isoformat())}
+    fda_panel = fda_list_panel(*_fda_rows, cache) if _fda_rows else None
+    print("  FDA list of AI-enabled devices: " + (f"latest update {fda_panel['list_date'] or 'not known'}, {fda_panel['n']} device(s) added"
+          if fda_panel and fda_panel["ok"] else "not read"))
     save_cache(cache, token, cache_sha)
 
     # Optional private-only panel; the public engine ships stubs (returns None) so nothing renders.
@@ -11178,7 +11231,7 @@ def main():
     health = diagnostics(items, cfg, dead, fallback, qa_dropped=dict(_QA_DROPPED_BY_SRC))
 
     o = overview_stats(items)
-    o["fda_recent"] = fda_panel
+    o["fda_list"] = fda_panel
     # Editor's take removed: an LLM-written banner conflicts with the site's
     # deterministic, reproducible, no-model positioning. Home leads with rule-based
     # Key insights and the priority digest instead.
@@ -11233,6 +11286,7 @@ def main():
     write_topic_feeds(items)
     write_manifest(items, health, feed_log=_s, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_export(items, built_iso=now.strftime("%Y-%m-%dT%H:%M:%SZ"))   # docs/data/feed-latest.{json,csv} — programmatic access to this build rule is in
+    write_fda_list_csv(fda_panel)
 
     # ---- post-build validation (deterministic, non-blocking) ----------------------------------
     # A second, independent pass over the SAME items + figures the pages show: recompute every Home /

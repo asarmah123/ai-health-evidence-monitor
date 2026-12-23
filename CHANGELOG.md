@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-23 (FDA's device list, by update)
+
+- Analysis: the FDA panel shows the latest update of FDA's list of AI-enabled devices: its date, how many devices it
+  added, the range of decision dates, and the 10 newest with company, pathway, number and link. It showed up to five
+  decisions of the last 90 days.
+- docs/data/fda-list-latest.csv: every device of the latest update (number, device, company, pathway, decision date, list
+  date, link).
+- Briefing: one line while the latest update is at most 30 days old.
+- Display only: a listed device is not a feed item, and formal decisions and domain counts do not change. The monthly
+  reports are unchanged. No taxonomy change.
+
 ## 2026-12-23 (taxonomy 2.86: AI methods by name; Clinical evidence is human health only)
 
 - AI methods named without "AI" count as an AI term, in the relevance check and in the featured-title check:

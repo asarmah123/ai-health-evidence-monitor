@@ -9542,9 +9542,7 @@ def test_every_published_jurisdiction_count_agrees_and_the_validator_checks_it()
 def test_analysis_institutional_assessment_holds_heor_table_fda_list_and_the_direct_monitoring_note():
     import re as _re
     items, o = _pipeline()
-    o = dict(o, fda_recent={"ok": True, "rows": [
-        {"title": "FDA 510(k) cleared: Example AI triage", "url": "https://www.accessdata.fda.gov/x?ID=K1",
-         "date": "2026-12-01"}]})
+    o = dict(o, fda_list=_fda_panel50([("K260001", "Example AI triage", "Example Co", "2026-09-30")]))
     _home, an = build.overview_html(items, None, o, [], "", cov_summary=_SITE_COV, health=_SITE_HEALTH)
     ev = an.split('id="evidence-generation"', 1)[1].split('id="institutional-assessment"', 1)[0]
     ia = an.split('id="institutional-assessment"', 1)[1].split('id="routes-to-adoption"', 1)[0]
@@ -9555,29 +9553,10 @@ def test_analysis_institutional_assessment_holds_heor_table_fda_list_and_the_dir
     assert note in ia and ia.index(note) < ia.index("Activity, formal decisions and source coverage")
     assert build.coverage_jurisdiction_count(_SITE_COV) == 4
     assert [build.coverage_official_count(_SITE_COV, c) for c in ("authorisations", "hta", "payer")] == [1, 1, 2]
-    # the FDA list: up to five, the last 90 days, the lag stated
+    # the FDA list: the latest update, the lag stated
     assert "Recent FDA AI-enabled device authorisations" in ia and build.FDA_RECENT_LAG in ia
-    assert ">FDA 510(k) cleared: Example AI triage</a>" in ia
+    assert ">Example AI triage</a>" in ia
     assert an.count('<figure class="fig"') == 9                                   # the list and note are not figures
-
-
-def test_fda_recent_list_rows_window_order_cap_and_empty_or_failed_states():
-    from datetime import date as _d
-    today = _d(2026, 12, 19)
-    mk = lambda n, d: {"title": f"FDA 510(k) cleared: D{n}", "url": f"https://www.accessdata.fda.gov/x?ID=K{n}", "date": d}
-    rows = [mk(1, "2026-12-18"), mk(2, "2026-09-01"), mk(3, "2026-11-30"), mk(4, "2026-10-02"), mk(5, "2026-12-02"),
-            mk(6, "2026-12-10"), mk(7, "2026-11-01"), mk(1, "2026-12-18"), mk(8, "2026-12-20")]
-    got = build.fda_recent_rows(rows, today=today)
-    assert [r["title"][-2:] for r in got] == ["D1", "D6", "D5", "D3", "D7"]       # newest first, 5, no dup, no future
-    assert all(r["date"] >= "2026-09-20" for r in got)                              # 90 days
-    assert build.fda_recent_html(None) == ""
-    empty = build.fda_recent_html({"ok": True, "rows": []})
-    assert "No FDA AI-enabled device authorisations in the last 90 days." in empty and build.FDA_RECENT_LAG in empty
-    assert "could not be read in this build" in build.fda_recent_html({"ok": False, "rows": []})
-    # the panel reads the FDA's own list (2026-12-20)
-    import inspect
-    src = inspect.getsource(build.main)
-    assert "fda_panel_data(*fetch_fda_list())" in src and 'o["fda_recent"] = fda_panel' in src
 
 
 def test_registry_status_and_phase_are_plain_text():
@@ -10304,35 +10283,34 @@ _FDA_CSV = ("Date of Final Decision,Submission Number,Device,Company,Panel (Lead
             "09/19/2026,K260003,Too Old,Example Co,Pathology,QIH\r\n")
 
 
-def test_fda_panel_reads_the_fda_list_not_a_device_name_search():
-    """The device names on the list rarely contain an AI term, so a name search cannot reproduce it."""
-    import datetime as _dt
+def _fda_get(url, **k):
     class R:
         def __init__(s, t): s.content = t.encode("utf-8")
         def raise_for_status(s): pass
+    return R(_FDA_PAGE if url == build.FDA_AI_LIST_PAGE else _FDA_CSV)
+
+
+def test_fda_panel_reads_the_fda_list_not_a_device_name_search():
+    """The device names on the list rarely contain an AI term, so a name search cannot reproduce it."""
     asked = []
-    def get(url, **k):
-        asked.append(url)
-        return R(_FDA_PAGE if url == build.FDA_AI_LIST_PAGE else _FDA_CSV)
-    rows, updated, err = build.fetch_fda_list(get)
+    rows, updated, err = build.fetch_fda_list(lambda u, **k: (asked.append(u), _fda_get(u))[1])
     assert asked == [build.FDA_AI_LIST_PAGE, "https://www.fda.gov/media/1/download?attachment"] and err == ""
     assert updated == "2026-12-09" and len(rows) == 4
-    p = build.fda_panel_data(rows, updated, err, _dt.date(2026, 12, 19))
-    assert [r["number"] for r in p["rows"]] == ["DEN260001", "K262390", "P260002"] and p["n"] == 3 and p["ok"]
-    h = _html_unescape(build.fda_recent_html(p))
-    assert "FDA list last updated 9 Dec 2026." in h and "Latest decision listed: 30 Sep 2026." in h
-    assert "BoneXpert (Visiana), 510(k)</a>" in h and "Example, Viewer (Example Co), De Novo</a>" in h
-    for link in ("pmn.cfm?ID=K262390", "denovo.cfm?id=DEN260001", "pma.cfm?id=P260002"):
-        assert link in h, link
-    assert "in this window" not in h
-    assert "K262390" not in h.replace("ID=K262390", "")                  # the number is in the link, not run into the title
-    more = build.fda_panel_data([dict(rows[0], number=f"K{k}", url=f"https://x.example/{k}") for k in range(9)], updated, "",
-                                _dt.date(2026, 12, 19))
-    assert len(more["rows"]) == 5 and "5 of 9 listed decisions in this window." in build.fda_recent_html(more)
-    # a page without a CSV link, an empty file or an error: the panel says the list could not be read
+    assert rows[1]["device"] == "Example, Viewer" and (rows[1]["company"], rows[1]["pathway"]) == ("Example Co", "De Novo")
+    h = _html_unescape(build.fda_list_html(build.fda_list_panel(rows, updated, err, {}))).replace("\xa0", " ")
+    for x in ("BoneXpert</a> · Visiana · 510(k) · K262390 · 22 Sep 2026", "Example, Viewer</a> · Example Co · De Novo · DEN260001",
+              "pmn.cfm?ID=K262390", "denovo.cfm?id=DEN260001", "pma.cfm?id=P260002"):
+        assert x in _re50.sub(r"</?span[^>]*>", "", h), x
+    # a page without a CSV link, an empty file or an error: the panel says the list could not be read, no Briefing line
+    class R:
+        def __init__(s, t): s.content = t.encode("utf-8")
+        def raise_for_status(s): pass
     for bad in (lambda u, **k: R("<p>no link</p>"), lambda u, **k: R(_FDA_PAGE if u == build.FDA_AI_LIST_PAGE else "x\r\n")):
         r, u, e = build.fetch_fda_list(bad)
-        assert r == [] and e and "could not be read in this build" in build.fda_recent_html(build.fda_panel_data(r, u, e))
+        cache = {}
+        p = build.fda_list_panel(r, u, e, cache)
+        assert r == [] and e and "could not be read in this build" in build.fda_list_html(p) and cache == {}
+        assert build.fda_update_line_html(p, _dt50.date(2026, 12, 20)) == ""
     def boom(u, **k): raise OSError("x")
     assert build.fetch_fda_list(boom) == ([], "", "OSError")
 
@@ -11367,6 +11345,108 @@ def test_six_tabs_fit_one_row_on_a_phone_and_the_footer_links_can_wrap():
 
 
 
+# --- 2026-12-23: FDA's list is shown by its latest update, on Analysis and the Briefing; never as feed items ---------
+import datetime as _dt50, re as _re50
+
+
+def _fda_row50(num, device="Tool", company="Example Co", date="2026-09-30"):
+    path = {"K": "510(k)", "D": "De Novo", "P": "PMA"}[num[0]]
+    return {"number": num, "device": device, "company": company, "pathway": path, "date": date, "url": build.fda_device_url(num)}
+
+
+def _fda_panel50(rows, updated="2026-12-09"):
+    return build.fda_list_panel([_fda_row50(*r) for r in rows], updated, "", {})
+
+
+def test_fda_list_update_is_what_the_list_gained_since_the_last_read():
+    first = [_fda_row50("K250001", date="2026-06-29"), _fda_row50("K260001", date="2026-07-01"),
+             _fda_row50("DEN260002", "Zeta", date="2026-09-30"), _fda_row50("P260003", "Alpha", date="2026-09-30")]
+    cache = {}
+    p = build.fda_list_panel(first, "2026-12-09", "", cache)
+    # first read: the 9 December 2026 update is every decision after the previous list's latest (29 June)
+    assert (p["list_date"], p["n"], p["first"], p["last"]) == ("2026-12-09", 3, "2026-07-01", "2026-09-30")
+    assert [r["number"] for r in p["rows"]] == ["P260003", "DEN260002", "K260001"]      # newest decision first
+    # the page date moves without a new device: still the 9 December update
+    p = build.fda_list_panel(first, "2026-12-20", "", cache)
+    assert (p["list_date"], p["n"]) == ("2026-12-09", 3)
+    # a read that misses rows, then has them again, adds nothing
+    build.fda_list_panel(first[:2], "2026-12-20", "", cache)
+    assert build.fda_list_panel(first, "2026-12-20", "", cache)["list_date"] == "2026-12-09"
+    # new numbers: a new update, a late-listed older decision included
+    more = first + [_fda_row50("K260009", date="2026-11-02"), _fda_row50("K250009", date="2026-05-01")]
+    p = build.fda_list_panel(more, "2027-03-10", "", cache)
+    assert (p["list_date"], p["n"], p["first"], p["last"]) == ("2027-03-10", 2, "2026-05-01", "2026-11-02")
+    # a failed read keeps the stored state
+    before = json.dumps(cache, sort_keys=True)
+    assert build.fda_list_panel([], "", "OSError", cache)["ok"] is False and json.dumps(cache, sort_keys=True) == before
+    # no stored state and an unknown list: nothing is claimed as added
+    p = build.fda_list_panel(more, "2027-03-10", "", {})
+    assert p["ok"] and p["n"] == 0 and "added" not in build.fda_list_html(p)
+    assert build.fda_update_line_html(p, _dt50.date(2027, 3, 11)) == ""
+
+
+def test_fda_panel_and_briefing_line_state_the_latest_update():
+    p = _fda_panel50([(f"K2600{n:02d}", f"Device {n:02d}", "Example Co", f"2026-0{7 + n % 3}-{n + 1:02d}") for n in range(11)]
+                     + [("K260099", "Device 99", "Example Co", "2026-09-30")])
+    h = _html_unescape(build.fda_list_html(p))
+    assert ">FDA’s list</a>, updated 9 Dec 2026: 12 devices added (decisions 1 Jul 2026–30 Sep 2026)." in h
+    assert h.count("<li>") == 10 and "10 of 12 shown" in h and 'href="data/fda-list-latest.csv"' in h
+    assert 'id="fda-list"' in h and build.FDA_RECENT_LAG in h
+    line = lambda d, q=p: _re50.sub(r"<[^>]+>", "", _html_unescape(build.fda_update_line_html(q, d)))
+    want = "FDA updated its AI-device list on 9 December 2026: 12 devices added (decided July–September 2026) →"
+    assert line(_dt50.date(2026, 12, 9)) == line(_dt50.date(2027, 1, 8)) == want                 # up to 30 days
+    assert line(_dt50.date(2027, 1, 9)) == "" and line(_dt50.date(2026, 12, 8)) == ""
+    assert 'href="analysis.html#fda-list"' in build.fda_update_line_html(p, _dt50.date(2026, 12, 20))
+    one = _fda_panel50([("K260001", "Tool", "Co", "2026-09-30")])
+    assert line(_dt50.date(2026, 12, 20), one).endswith("1 device added (decided September 2026) →")
+    assert build.month_range_text("2026-12-02", "2027-02-03") == "December 2026–February 2027"
+    assert build.fda_list_html(None) == "" == build.fda_update_line_html(None, _dt50.date(2026, 12, 20))
+
+
+def test_fda_list_csv_holds_every_device_of_the_update_and_is_published():
+    import csv, io
+    rows = [_fda_row50(f"K2600{n:02d}", "=Long name " + "x" * 150 if n == 0 else f"Device {n}") for n in range(12)]
+    p = build.fda_list_panel(rows, "2026-12-09", "", {})
+    saved, build.DOCS = build.DOCS, Path(tempfile.mkdtemp())
+    f = build.DOCS / "data" / "fda-list-latest.csv"
+    try:
+        build.write_fda_list_csv(p)
+        got = list(csv.DictReader(io.StringIO(f.read_text(encoding="utf-8-sig"))))
+        # a failed read, or no update to state, leaves the last file as it was
+        kept = f.read_bytes()
+        unknown = build.fda_list_panel(rows + [_fda_row50("K260099", date="2026-11-11")], "2027-01-01", "", {})
+        for q in (None, build.fda_list_panel([], "", "OSError", {}), unknown):
+            build.write_fda_list_csv(q)
+        assert f.read_bytes() == kept
+    finally:
+        build.DOCS = saved
+    assert list(got[0]) == ["number", "device", "company", "pathway", "decision_date", "list_date", "link"] and len(got) == 12
+    r0 = next(r for r in got if r["number"] == "K260000")
+    assert r0["device"].startswith("'=Long name") and len(r0["device"]) > 150            # full name, formula-safe
+    assert (r0["pathway"], r0["decision_date"], r0["list_date"]) == ("510(k)", "2026-09-30", "2026-12-09")
+    assert r0["link"] == build.fda_device_url("K260000")
+    import validate_build as vb
+    pats = [x[5:] if x.startswith("docs/") else x
+            for x in vb.publish_patterns((_ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8"))]
+    assert "data/" in pats or "data/fda-list-latest.csv" in pats, pats
+
+
+def test_fda_list_makes_no_feed_item_and_moves_no_count():
+    import copy, inspect
+    items, o = _pipeline()
+    p = _fda_panel50([(f"K2600{n:02d}", f"AI device {n}", "Example Co", "2026-09-30") for n in range(12)])
+    at = _dt50.datetime(2026, 12, 20, 8, 0, tzinfo=_dt50.timezone.utc)
+    n0 = len(items)
+    h0, a0 = build.overview_html(copy.deepcopy(items), None, dict(o), built_at=at)
+    h1, a1 = build.overview_html(items, None, dict(o, fda_list=p), built_at=at)
+    line, panel = build.fda_update_line_html(p, at.date()), build.fda_list_html(p)
+    assert line in h1 and panel in a1 and h1.replace(line, "") == h0 and a1.replace(panel, "") == a0     # nothing else changes
+    assert len(items) == n0
+    src = inspect.getsource(build.main)
+    assert "fda_list_panel(*_fda_rows, cache)" in src and 'o["fda_list"] = fda_panel' in src and "write_fda_list_csv(fda_panel)" in src
+    assert src.count("_fda_rows") == 3 and src.count("fetch_fda_list") == 1        # read, tested, passed to the panel: no item
+
+
 # --- 2026-12-21: FDA renamed its list ("Super Intelligence-Enabled Medical Devices") and moved it; one shared address ----
 _FDA_NEW = ("https://www.fda.gov/medical-devices/super-intelligence-enabled-medical-devices/"
             "list-super-intelligence-enabled-medical-devices")
@@ -11387,9 +11467,9 @@ def test_fda_list_address_is_fdas_current_one_and_every_report_uses_it():
 
 
 def test_analysis_panel_names_fdas_renamed_list_and_keeps_our_label():
-    h = build.fda_recent_html({"ok": True, "rows": [], "updated": "2026-12-09"})
-    assert (f'From <a href="{build.FDA_AI_LIST_PAGE}" rel="noopener">FDA\u2019s list of Super Intelligence-Enabled '
-            "Medical Devices</a> (formerly AI-enabled): ") in h
+    h = build.fda_list_html(_fda_panel50([("K260001", "Tool", "Co", "2026-09-30")]))
+    assert f'<a href="{build.FDA_AI_LIST_PAGE}" rel="noopener">FDA’s list</a>, updated 9 Dec 2026: ' in h
+    assert "Super Intelligence-Enabled Medical Devices (formerly AI-enabled)" in h
     assert "Recent FDA AI-enabled device authorisations" in h and "FDA list of AI-enabled medical devices" not in h
 
 
