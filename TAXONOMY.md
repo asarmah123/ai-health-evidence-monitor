@@ -381,7 +381,7 @@ Provider purchasing and reimbursement are separate mechanisms that can apply alo
   document identifier (2026-12-19). Items reporting the same development (the same body named, overlapping key terms, dates within ±3
   days) are grouped as one event led by the body's own item when there is one; counts show events, with items in
   brackets where they differ; nothing is dropped and exports keep every item with `cluster_id` and `cluster_lead` (yes
-  for the lead report of its development; `is_primary`, the same values, is deprecated and kept for one release) (2.72).
+  for the lead report of its development) (2.72).
 - **Provenance (exports).** `source_role` says what kind of source an item comes from: official (a regulator, HTA body
   or payer), journal, preprint or trial registry when the item is the source's own publication, else industry press or
   other news/commentary (every item reached through Google News is one of these two). `source_ref` is the document

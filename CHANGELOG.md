@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 (export: removed columns)
+
+- docs/data/feed-latest.csv and feed-latest.json, removed columns: `resolved_url` (always blank) and `is_primary`
+  (deprecated on 17 December; `cluster_lead` holds the same values). The other columns and their order are unchanged. Use
+  `url`, with `link_status`, for the link.
+
 ## 2026-12-23 (taxonomy 2.87: one AI vocabulary; abstracts without a DOI)
 
 - The intake filter reads AI terms from the relevance gate's list, so a title that names only a method (mixture of

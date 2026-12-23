@@ -166,13 +166,13 @@ def test_export_schema():
     and 'date unknown' preserved as empty (never guessed) — downstream consumers rely on it."""
     import tempfile, json, csv, io
     from pathlib import Path
-    cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
+    cols = ["id", "title", "url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
             "decision_type", "payer_type", "region", "country", "date", "score", "topics",
             "subclass",   # 2026-12-01 (A-16): additive, appended last — existing columns/positions unchanged
             "materiality",   # 2026-12-08 (taxonomy 2.63): additive, appended last
             "source_ref",    # 2026-12-08 (G4), renamed 2026-12-11: the official item a news report links to
-            "cluster_id", "is_primary",   # 2026-12-14 (2.72): event clusters, additive, appended last
+            "cluster_id",   # 2026-12-14 (2.72): event clusters; is_primary was removed 2026-12-23 (cluster_lead)
             "build_id", "generated_at",   # 2026-12-17: the build each row was published in, appended last
             "cluster_lead", "source_role", "link_status",   # 2026-12-17: provenance, appended last
             "parent_doc", "parent_doc_id",                  # 2.76: the official instrument of a provision
@@ -2209,8 +2209,8 @@ def test_export_preserves_gnews_provenance():
         rows = {r["id"]: r for r in J.loads((tmp / "data" / "feed-latest.json").read_text())["items"]}
         assert rows["g1"]["via_gnews"] == "yes" and rows["g1"]["publisher_url"] == "https://www.reuters.com"
         assert rows["g1"]["source"] == "Reuters"                 # outlet name preserved
-        assert rows["g1"]["url"].startswith("https://news.google.com") and rows["g1"]["resolved_url"] == ""
-        assert rows["n1"]["via_gnews"] == "" and rows["n1"]["publisher_url"] == "" and rows["n1"]["resolved_url"] == ""
+        assert rows["g1"]["url"].startswith("https://news.google.com")
+        assert rows["n1"]["via_gnews"] == "" and rows["n1"]["publisher_url"] == ""
     finally:
         build.DOCS = orig
 
@@ -4731,15 +4731,15 @@ def test_materiality_on_items_filter_and_export_last_column():
         assert i["materiality"] in build.MATERIALITY_VALUES
     assert 'id="fmateriality"' in page and "i.materiality" in page
     _f = js["fields"]
-    assert _f[-17] == "materiality" and rows[0][-17] == "materiality"   # G4: source_ref appended after
-    assert _f[-16] == "source_ref" and "native_ref" not in _f and rows[0][-16] == "source_ref"
-    assert _f[-15:-13] == ["cluster_id", "is_primary"] and rows[0][-15:-13] == ["cluster_id", "is_primary"]
+    assert _f[-16] == "materiality" and rows[0][-16] == "materiality"   # G4: source_ref appended after
+    assert _f[-15] == "source_ref" and "native_ref" not in _f and rows[0][-15] == "source_ref"
+    assert _f[-14] == rows[0][-14] == "cluster_id"
     assert _f[-13:-11] == ["build_id", "generated_at"] and rows[0][-13:-11] == ["build_id", "generated_at"]
     assert _f[-8:-6] == ["parent_doc", "parent_doc_id"] and rows[0][-8:-6] == ["parent_doc", "parent_doc_id"]   # 2.76
     assert _f[-11:-8] == ["cluster_lead", "source_role", "link_status"] == rows[0][-11:-8]
     assert _f[-2:] == ["record_status", "relevance_basis"] == rows[0][-2:]                                                       # 2.78
     assert "Export column renamed to source_ref." in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert [r["materiality"] for r in js["items"]] == [r[-17] for r in rows[1:] if r]
+    assert [r["materiality"] for r in js["items"]] == [r[-16] for r in rows[1:] if r]
     assert {r["materiality"] for r in js["items"]} <= set(build.MATERIALITY_VALUES)
 
 
@@ -7938,20 +7938,24 @@ def test_export_provenance_columns_cluster_lead_source_role_document_ref_link_st
     finally:
         build.DOCS = saved
     assert js["fields"][-13:-8] == ["build_id", "generated_at", "cluster_lead", "source_role", "link_status"]
-    assert head[-11:-8] == ["cluster_lead", "source_role", "link_status"] and "is_primary" in head
+    assert head[-11:-8] == ["cluster_lead", "source_role", "link_status"]
     r = {x["id"]: x for x in js["items"]}
     assert [r[k]["source_ref"] for k in ("pm", "mx", "ct", "fr", "ax", "jd", "gu")] == [
         "PMID:12345678", "DOI:10.1101/2026.01.02.12345678", "NCT01234567", "FR:2026-12345", "arXiv:2601.01234",
         "DOI:10.1000/example.0001", ""]
     assert (r["pm"]["cluster_lead"], r["mx"]["cluster_lead"]) == ("yes", "no")
-    assert r["mx"]["is_primary"] == r["mx"]["cluster_lead"] == "no"            # deprecated alias, same values
     assert [r[k]["source_role"] for k in ("pm", "mx", "ct", "fr", "gu", "gr")] == [
         "journal", "preprint", "trial registry", "official", "industry press", "other news/commentary"]
     assert [r[k]["link_status"] for k in ("pm", "gu", "gr")] == ["direct", "via Google News", "via Google News"]
-    assert r["gu"]["resolved_url"] == "" and r["gu"]["url"].startswith("https://news.google.com/")
+    assert r["gu"]["url"].startswith("https://news.google.com/")
     assert (r["pm"]["country"], r["pm"]["region"]) == ("China", "Asia-Pacific")
     assert (r["mx"]["country"], r["mx"]["region"]) == ("not specified", "not specified")
-    assert "is_primary is deprecated" in js["notice"] and "cluster_lead" in js["notice"]
+    # 2026-12-23: the always-blank resolved_url and the deprecated is_primary are gone from both exports and the note
+    for gone in ("resolved_url", "is_primary"):
+        assert gone not in js["fields"] and gone not in head and gone not in js["notice"] and all(gone not in x for x in js["items"])
+        assert gone in (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("removed columns", 1)[1][:600]
+        assert gone not in (_ROOT / "TAXONOMY.md").read_text(encoding="utf-8")
+    assert "cluster_lead" in js["notice"] and len(js["fields"]) == len(head) == len(js["items"][0])
     log = (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "cluster_lead" in log and "source_role" in log and "link_status" in log
 

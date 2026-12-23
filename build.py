@@ -9140,11 +9140,11 @@ def write_export(items, built_iso=None):
     import csv, io
     data_dir = DOCS / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
-    cols = ["id", "title", "url", "resolved_url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
+    cols = ["id", "title", "url", "source", "publisher_url", "via_gnews", "feed", "source_type", "stage",
             "evidence_type", "evidence_strength", "evidence_maturity", "healthcare_relevance", "ai_modality",
             "decision_type", "payer_type", "region", "country", "date", "score", "topics", "subclass", "materiality",
-            "source_ref", "cluster_id", "is_primary", "build_id", "generated_at",
-            # 2026-12-17: provenance, appended last. cluster_lead replaces is_primary (kept this release, deprecated)
+            "source_ref", "cluster_id", "build_id", "generated_at",
+            # 2026-12-17: provenance. 2026-12-23: resolved_url (always blank) and is_primary (now cluster_lead) removed
             "cluster_lead", "source_role", "link_status",
             # 2.76: the official instrument a provision belongs to (title, document id), else empty
             "parent_doc", "parent_doc_id", "study_design", "design_source", "design_tags", "heor_subtype",
@@ -9163,7 +9163,6 @@ def write_export(items, built_iso=None):
             "id": i.get("id", ""),
             "title": i.get("title", ""),
             "url": i.get("url", ""),                                # the item's own link (gnews → redirect)
-            "resolved_url": i.get("resolved_url") or "",            # kept for compatibility: blank
             "source": publisher_name(i),                            # the publisher, never the internal feed label
             "publisher_url": i.get("publisher_url", ""),            # publisher homepage (gnews items; else blank)
             "via_gnews": ("yes" if (i.get("gnews") or "news.google.com" in (i.get("url") or "")) else ""),
@@ -9189,7 +9188,6 @@ def write_export(items, built_iso=None):
             # document number, official document id), else empty
             "source_ref": document_ref(i),
             "cluster_id": i.get("cluster_id") or ("ev-" + str(i.get("id", ""))),   # 2.72: the event it reports
-            "is_primary": "yes" if i.get("is_primary", True) else "no",   # deprecated: same as cluster_lead
             "build_id": _bid,                    # the build this row was published in (same on every page)
             "generated_at": _gen,
             "cluster_lead": "yes" if i.get("is_primary", True) else "no",   # the lead report of its development
@@ -9216,10 +9214,9 @@ def write_export(items, built_iso=None):
                    "links to its source; verify there before acting. Empty date = "
                    "no usable date at source (never estimated). URL semantics: when via_gnews=yes, `url` "
                    "is an article-specific Google News REDIRECT (a discovery link, not the canonical "
-                   "publisher URL); `resolved_url` is blank (kept for compatibility); `publisher_url` is the outlet homepage (provenance only — never the article). "
+                   "publisher URL); `publisher_url` is the outlet homepage (provenance only — never the article). "
                    "For non-gnews rows, `url` is the native article URL. `link_status`: direct or via Google "
-                   "News. `cluster_lead` = yes for the lead report of a development; "
-                   "is_primary is deprecated (the same values, kept this release). `source_role`: official, "
+                   "News. `cluster_lead` = yes for the lead report of a development. `source_role`: official, "
                    "journal, preprint, trial registry, industry press or other news/commentary. `source_ref`: the "
                    "document identifier in the item's metadata (DOI, PMID, NCT, FR document number, official "
                    "document id), else blank. Empty country or region: \"not specified\" (never inferred from "
