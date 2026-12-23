@@ -3,8 +3,8 @@
   "email_trigger": true,
   "n_errors": 0,
   "n_warnings": 4,
-  "generated_at": "2026-12-22T11:01:28Z",
-  "taxonomy_version": "2.85",
+  "generated_at": "2026-12-23T14:58:38Z",
+  "taxonomy_version": "2.86",
   "codes": [
     "E12_gnews_prevalence",
     "Q01_eval_report_stale",

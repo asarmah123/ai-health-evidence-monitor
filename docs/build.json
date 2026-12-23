@@ -1,49 +1,49 @@
 {
-  "build_id": "51039887613",
-  "generated_at": "2026-12-22T11:01:28Z",
-  "taxonomy_version": "2.85",
-  "git_commit": "dc0bf8fd34a784983aaef48ca45180e5156bf680",
-  "items_published": 135,
+  "build_id": "51361294739",
+  "generated_at": "2026-12-23T14:58:38Z",
+  "taxonomy_version": "2.86",
+  "git_commit": "d39824c1e3e6e5c0a90bceef892c17b23be58fd4",
+  "items_published": 136,
   "sources_contributing": 44,
   "sources_expected": 108,
-  "silent_sources": 1,
-  "errored_sources": 0,
+  "silent_sources": 2,
+  "errored_sources": 2,
   "fallback_sources": 0,
-  "daily_sources_updated": 3,
+  "daily_sources_updated": 2,
   "daily_sources_expected": 6,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 41,
+  "weekly_monthly_search_sources_updated": 42,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 41,
-  "failed_sources": 0,
+  "weekly_monthly_sources_updated": 42,
+  "failed_sources": 2,
   "undated_items": 2,
   "source_status": {
     "totals": {
       "updated": 44,
-      "no new items": 64,
-      "failed": 0,
+      "no new items": 62,
+      "failed": 2,
       "fallback": 0,
       "validation failure": 0
     },
     "by_type": {
       "Database or API": {
-        "updated": 16,
-        "no new items": 10,
+        "updated": 15,
+        "no new items": 11,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "Official feed or page": {
         "updated": 5,
-        "no new items": 14,
-        "failed": 0,
+        "no new items": 13,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       },
       "Other feed or page": {
-        "updated": 7,
-        "no new items": 10,
-        "failed": 0,
+        "updated": 8,
+        "no new items": 8,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       },
@@ -57,8 +57,8 @@
     },
     "by_jurisdiction_group": {
       "United States": {
-        "updated": 1,
-        "no new items": 13,
+        "updated": 2,
+        "no new items": 12,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -78,9 +78,9 @@
         "validation failure": 0
       },
       "Asia-Pacific": {
-        "updated": 2,
-        "no new items": 7,
-        "failed": 0,
+        "updated": 3,
+        "no new items": 5,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       },
@@ -113,24 +113,24 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 29,
-        "no new items": 19,
-        "failed": 0,
+        "updated": 27,
+        "no new items": 20,
+        "failed": 1,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 38,
-  "geography_completeness_pct": 28.1,
-  "native_url_pct": 74.8,
-  "gnews_redirect_items": 34,
+  "geography_placed": 37,
+  "geography_completeness_pct": 27.2,
+  "native_url_pct": 76.5,
+  "gnews_redirect_items": 32,
   "retrieval": {
     "sources": 108,
     "retried": 1,
-    "recovered": 1,
-    "failed": 0,
-    "added_seconds": 30,
+    "recovered": 0,
+    "failed": 2,
+    "added_seconds": 90,
     "per_source": [
       {
         "type": "Database or API",
@@ -290,9 +290,9 @@
       },
       {
         "type": "News search",
-        "attempts": 2,
+        "attempts": 1,
         "status": "ok",
-        "recovered": true
+        "recovered": false
       },
       {
         "type": "News search",
@@ -567,7 +567,7 @@
       {
         "type": "Official feed or page",
         "attempts": 1,
-        "status": "ok",
+        "status": "HTTP 522",
         "recovered": false
       },
       {
@@ -680,8 +680,8 @@
       },
       {
         "type": "Other feed or page",
-        "attempts": 1,
-        "status": "ok",
+        "attempts": 3,
+        "status": "HTTP 403",
         "recovered": false
       },
       {
@@ -783,17 +783,17 @@
     ]
   },
   "qa": {
-    "input": 156,
-    "published": 156,
+    "input": 150,
+    "published": 150,
     "dropped": 0,
-    "future_dates_blanked": 0
+    "future_dates_blanked": 1
   },
   "qa_passed": true,
   "feed_log": {
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 0,
-    "new_backfill": 0
+    "new": 46,
+    "new_backfill": 2
   }
 }
