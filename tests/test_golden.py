@@ -11424,6 +11424,7 @@ def test_fda_panel_and_briefing_line_state_the_latest_update():
     assert ">FDA’s list</a>, updated 9 Dec 2026: 12 devices added (decisions 1 Jul 2026–30 Sep 2026)." in h
     assert h.count("<li>") == 10 and "10 of 12 shown" in h and 'href="data/fda-list-latest.csv"' in h
     assert 'id="fda-list"' in h and build.FDA_RECENT_LAG in h
+    assert "This panel is for reference: it adds no feed items and no formal decisions." in h and "no other count" not in h
     line = lambda d, q=p: _re50.sub(r"<[^>]+>", "", _html_unescape(build.fda_update_line_html(q, d)))
     want = "FDA updated its AI-device list on 9 December 2026: 12 devices added (decided July–September 2026) →"
     assert line(_dt50.date(2026, 12, 9)) == line(_dt50.date(2027, 1, 8)) == want                 # up to 30 days

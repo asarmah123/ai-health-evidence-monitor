@@ -6673,7 +6673,7 @@ def fetch_fda_list(get=None):
 
 # 2026-12-23: FDA adds devices to its list in batches, a few times a year. The site shows the latest update (the devices
 # the list gained, not the whole list) on Analysis, one line on the Briefing while it is recent, and a CSV of all of them.
-# Display only: a listed device is never a feed item and is in no count of items, developments or formal decisions.
+# Display only: a listed device is never made a feed item, so no count of items, developments or decisions moves.
 # The numbers read so far are kept in the build's cache. The first read has nothing to compare with: the update of
 # 9 December 2026 added the decisions after 29 June 2026, the latest of the list before it.
 FDA_LIST_STATE = "fda-list:state"
@@ -6728,7 +6728,7 @@ def fda_list_html(p):
     head = '<div class="fdar" id="fda-list"><h3 class="subh">Recent FDA AI-enabled device authorisations</h3><p class="psub">'
     link = f'<a href="{FDA_AI_LIST_PAGE}" rel="noopener">FDA\u2019s list</a>'
     about = ("The list is FDA\u2019s Super Intelligence-Enabled Medical Devices (formerly AI-enabled). "
-             f"{html.escape(FDA_RECENT_LAG)} Listed devices are not feed items and are in no other count on this site.")
+             f"{html.escape(FDA_RECENT_LAG)} This panel is for reference: it adds no feed items and no formal decisions.")
     if not p.get("ok"):
         return head + f"{link} could not be read in this build. {about}</p></div>"
     if not p["n"]:
