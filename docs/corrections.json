@@ -256,6 +256,14 @@
    "facet": "Scope (relevance)",
    "what": "Clinical evidence is now human health only: an item about plants, animals (veterinary included), ecosystems, energy or industrial testing, read from the title, is no longer published, nor is one with no health term in its title, abstract or keywords. AI methods named without the word \"AI\" (for example multi-task learning, mixture of experts, neuromorphic computing) now count as an AI term. Detection log: 18 items leave (for example a tomato-disease model and a cough study in horses), none of them in the last three builds, and 4 clinical studies that were kept out are in scope.",
    "why": "Reviewed items showed that Clinical evidence was assumed to be about health, so non-health studies using AI passed, while studies naming only their AI method were kept out."
+  },
+  {
+   "date": "2026-12-23",
+   "taxonomy": "2.87",
+   "page": "All pages",
+   "facet": "Scope (relevance)",
+   "what": "The intake filter now reads the same AI vocabulary as the relevance check. In a build of 23 December, four more of 711 collected items pass intake: three studies of vision-language models and one news item on surgical robots. The word \"agent\" alone no longer counts as an AI term. Journal items without a DOI in their link are now looked up through their PubMed record: 17 of 36 title-only items in the detection log got a text, and none of them left.",
+   "why": "The method names added in 2.86 were read by the relevance check but not by the filter before it, so a study whose title named only its method was still lost. \"Agent\" often means a drug."
   }
  ]
 }
