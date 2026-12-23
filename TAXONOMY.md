@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.86**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.87**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -260,6 +260,18 @@ holds (2026-12-20).
 3. **A health term.** A Clinical evidence item with no health term in its title, abstract, registry record or keywords is
    `Adjacent AI` (AI without health) and is not published. It is judged only when the build holds the abstract or
    registry record: an item without one stays.
+
+*2.87 rules.*
+
+1. **One AI vocabulary.** The intake filter, the relevance gate and the featured-title check read the same list of AI
+   terms and methods. An item whose title names only a method ("mixture of experts", "neural ODE", "vision-language
+   model") now passes intake. Intake also keeps items with a digital-health term; the relevance gate then judges them.
+2. **"Agent" needs a context.** "Agent" alone is no longer an AI term, because it most often names a drug or a contrast
+   agent. "AI agent", "conversational agent", "autonomous agent", "computer-use agent", "agent-to-agent" and "multi-agent
+   system" are.
+3. **Abstracts without a DOI.** A journal or preprint item that arrives with its title only and has no DOI in its link is
+   looked up by the DOI of its PubMed record, else on PubMed by its number or its exact title (one record must have that
+   title). The relevance gate then reads the abstract. A lookup that finds nothing leaves the item as it was.
 
 ---
 

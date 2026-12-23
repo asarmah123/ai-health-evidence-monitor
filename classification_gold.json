@@ -1791,6 +1791,62 @@
    "expect_payer_type": "",
    "expect_record_status": "journal-indexed article",
    "expect_materiality": "new_evidence"
+  },
+  {
+   "title": "Cross-source classifier gap in medical vision-language models for chest radiography.",
+   "source": "PubMed",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43206559/",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "case": "2.87",
+   "expect_stage": "clinical",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article",
+   "expect_materiality": "new_evidence"
+  },
+  {
+   "title": "Beyond the Rogue Agent-Preparing Health Systems for AI Failure.",
+   "source": "PubMed",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43018982/",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "artificial intelligence"
+   ],
+   "case": "2.87",
+   "expect_stage": "clinical",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article",
+   "expect_materiality": "new_evidence"
+  },
+  {
+   "title": "Rapid metabolization of -FAC precludes its use as a PET surrogate biomarker of gemcitabine uptake in pancreatic cancer patients",
+   "source": "medRxiv",
+   "url": "https://www.medrxiv.org/content/10.64898/2026.12.17.26370641v1",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "imaging agent"
+   ],
+   "case": "2.87",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Preprint / research",
+   "expect_region": "",
+   "expect_evidence_type": "Preprint",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "preprint"
   }
  ]
 }

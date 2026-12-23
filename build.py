@@ -9,6 +9,7 @@ Run:  python build.py            (full build)
 """
 
 import argparse, functools, hashlib, html, json, os, re, sys, time
+import unicodedata
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -359,11 +360,18 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       animals (veterinary included), ecosystems, energy or industrial testing is out ("not human health") unless it
 #       also names patients, clinics or similar, and an item with no health term in its title, abstract or keywords is
 #       out ("AI without health"), judged only when the build holds its abstract or registry record.
-TAXONOMY_VERSION = "2.86"
+# 2.87: (1) one AI vocabulary: the intake filter reads AI terms as the relevance gate does (names_ai), so an item whose
+#       title names only a method ("mixture of experts", "neural ODE", "vision-language model") is no longer lost before
+#       the gate; digital-health terms still enter and the gate judges them. "Agent" alone is no longer an AI term (it is
+#       most often a drug or a contrast agent): "AI agent", "conversational agent", "multi-agent system" and the like are.
+#       (2) A journal or preprint item held by its title only and without a DOI in its link is looked up by the DOI of its
+#       PubMed record, else on PubMed by its number or its exact title; it fails open as before.
+TAXONOMY_VERSION = "2.87"
 # The counting rules: (first build date, version) of every change that moves published counts. Each history row records
 # the version it was counted under, so a trend compares builds counted the same way. Add a line with any such change
 # (it need not be a taxonomy change: 2.80 includes the near-duplicate merge fix of the same day).
-COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"), ("2026-12-22", "2.84"), ("2026-12-22", "2.85"), ("2026-12-23", "2.86"))
+COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"), ("2026-12-22", "2.84"), ("2026-12-22", "2.85"), ("2026-12-23", "2.86"),
+                  ("2026-12-23", "2.87"))
 COUNTING_RULES_VERSION = COUNTING_RULES[-1][1]
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
@@ -764,23 +772,9 @@ def save_cache(cache: dict, token=None, sha=None) -> None:
 # native feeds are not. So we apply a deterministic keyword gate to keep only AI / digital-
 # health items. Frontier-AI newsletters (layer 'research') and any source flagged `broad: true`
 # are exempt. Transparent and tunable — no model.
-_AI_RE = re.compile(
-    r"\b(?:ai|ml|nlp|llm|samd|diga|avt)\b"
-    r"|artificial intelligence|machine learning|deep learning|neural network"
-    r"|large language model|foundation model|\bgenerative\b|computer vision"
-    r"|natural language processing|predictive model|predictive analytic"
-    r"|clinical decision support|decision support|computer aided|algorithm|autonomous"
-    r"|software as a medical|digital therapeutic|digital health"          # 'medical' covers device + service
-    r"|digital medicine|digital biomarker|digital twin|digital phenotyping"
-    r"|ambient voice|digital behavio|radiomics|automated detection"       # ambient voice = AI scribes
-    r"|automated diagnosis|automated triage|chatbot")
-
-
-def _ai_relevant(title, summary=""):
-    """Deterministic keyword test: is this item about AI / digital-health tech? Hyphens are
-    normalised to spaces so 'deep-learning' and 'AI-enabled' match."""
-    text = (title + " " + (summary or "")).lower().replace("-", " ")
-    return _AI_RE.search(text) is not None
+# 2.87: the AI terms themselves are the relevance gate's (names_ai: one list for intake, gate and featured titles). This is
+# only what intake adds to them: digital-health products by name, which the gate then judges (2.83).
+_DIGITAL_PRODUCT_RE = re.compile(r"\b(?:samd|diga|avt)\b|software as a medical|digital behavio")      # 'medical' covers device + service
 
 
 # 2.73: the AI-or-digital test, one curated vocabulary for every gate (journals, literature searches, news): an
@@ -808,14 +802,14 @@ _BARE_ALGORITHM_RE = re.compile(r"\balgorithms?\b")
 
 
 def ai_or_digital(title, summary="", keywords=()):
-    """2.73: AI or digital-health relevance over title, summary and MeSH / keyword terms (see _AI_METHOD_RE)."""
-    head = (title or "").lower().replace("-", " ")
-    text = " ".join([head, summary or "", " ".join(k for k in (keywords or ()) if k)]).lower().replace("-", " ")
-    if _AI_METHOD_RE.search(text) or _DIGITAL_HEALTH_RE.search(text) or _PAIRED_ALGORITHM_RE.search(text):
+    """2.73: AI or digital-health relevance over title, summary and MeSH / keyword terms. 2.87: an AI term is what the
+    relevance gate counts as one (names_ai); intake adds digital-health terms and a bare "algorithm" in the title."""
+    rest = " ".join([summary or "", " ".join(k for k in (keywords or ()) if k)])
+    if names_ai(title, rest):
         return True
-    if _AI_RE.search(_BARE_ALGORITHM_RE.sub(" ", text)):
-        return True
-    return _BARE_ALGORITHM_RE.search(head) is not None
+    head = _HYPHENS_RE.sub(" ", (title or "").lower())
+    text = head + " " + _HYPHENS_RE.sub(" ", rest.lower())
+    return bool(_DIGITAL_HEALTH_RE.search(text) or _DIGITAL_PRODUCT_RE.search(text) or _BARE_ALGORITHM_RE.search(head))
 
 
 # 2.82: NICE, the HTA body, is the uppercase whole word (incl. "NICE's") or its full name; "nice" and "Nice" are an ordinary
@@ -2201,13 +2195,15 @@ def _parse_pubmed_xml(xml_bytes):
         if pmid_el is None or not (pmid_el.text or "").strip():
             continue
         pmid = pmid_el.text.strip()
-        abstract = " ".join((t.text or "") for t in art.findall(".//Abstract/AbstractText")).strip()
+        abstract = " ".join("".join(t.itertext()) for t in art.findall(".//Abstract/AbstractText")).strip()
+        ttl = art.find(".//Article/ArticleTitle")
+        ttl = " ".join("".join(ttl.itertext()).split()) if ttl is not None else ""        # 2.87: for the exact-title lookup
         pubtype = [pt.text for pt in art.findall(".//PublicationTypeList/PublicationType") if pt.text]
         mesh = [d.text for d in art.findall(".//MeshHeadingList/MeshHeading/DescriptorName") if d.text]
         keywords = [k.text for k in art.findall(".//KeywordList/Keyword") if k.text]   # 2.73: author keywords
         doi = next((x.text.strip() for x in art.findall("./PubmedData/ArticleIdList/ArticleId")
                     if x.get("IdType") == "doi" and (x.text or "").strip()), "")
-        out[pmid] = {"abstract": abstract, "pubtype": pubtype, "mesh": mesh, "keywords": keywords, "doi": doi}
+        out[pmid] = {"abstract": abstract, "pubtype": pubtype, "mesh": mesh, "keywords": keywords, "doi": doi, "title": ttl}
     return out
 
 
@@ -4197,13 +4193,14 @@ SCOPE_NOTE = ("Published items are about AI in health. A Research, Clinical evid
 RULE_TEXT_NOTE = ("Relevance: title, full abstract and keywords where available; for a trial registration, the titles, "
                   "summary, detailed description, conditions, interventions and arms. Other facets: title and metadata "
                   "(source, date, publication type and a short summary where the source gives one). A journal or preprint "
-                  "item that arrives with its title only is looked up by its DOI: the abstract via Crossref, PubMed or the "
+                  "item that arrives with its title only is looked up by its DOI, or on PubMed by its PubMed number or exact title "
+                  "when it has no DOI: the abstract via Crossref, PubMed or the "
                   "publisher (the article page's own description), and the relevance gate then reads it (the export records "
                   "\u201cabstract via Crossref\u201d, \u201cvia PubMed\u201d or \u201cvia publisher\u201d). A journal, preprint or "
                   "registry item in Clinical evidence or HEOR & HTA whose abstract or description is still not available to the "
                   "build is not judged on its title alone: it stays, and the export records \u201c" "title only \u2014 not gated"
-                  "\u201d (relevance_basis); it ranks one point lower. Before that, an intake filter keeps items that mention AI or digital health in "
-                  "the title, short summary or keywords.")
+                  "\u201d (relevance_basis); it ranks one point lower. Before that, an intake filter keeps items that mention AI (the same "
+                  "vocabulary as the relevance gate) or digital health in the title, short summary or keywords.")
 ADJACENT_AI = "Adjacent AI"
 # 2.80: the technology test of the relevance facet: an AI term, an AI method or a paired "algorithm". Digital health
 # without an AI term (an app, a wearable, telehealth, "digital health") is not a technology signal. 2.83: nor is a named
@@ -4213,8 +4210,12 @@ _REL_AI_TERMS_RE = re.compile(
     r"|large language model|language models?|foundation model|\bgenerative\b|computer vision"
     r"|natural language processing|predictive model|predictive analytics?|clinical decision support|decision support"
     r"|computer aided|autonomous|ambient voice|radiomics|automated (?:detection|diagnosis|triage)|chatbot|chatgpt"
-    r"|\bgpt\b|\bagents?\b|agentic|\brobot\w*|information extraction|digital twin"
+    r"|\bgpt\b|agentic|\brobot\w*|information extraction|digital twin"
     r"|\bclassifiers?\b|\bsemi ?supervised\b|automated sleep (?:staging|scoring|stagers?)"                        # 2.81
+    # 2.87: a software agent, not a drug ("cytotoxic agents", "a novel oral agent", "multi-agent chemotherapy")
+    r"|\b(?:ai|artificial|intelligence|social|llm|gpt|language model|autonomous|conversational|virtual|intelligent|software|voice|chat|dialogue|embodied"
+    r"|reasoning|coding|computer use) agents?\b|\bagent to agent\b"
+    r"|\bmulti ?agents? (?:ai|llm|system|framework|architecture|model|workflow|pipeline|approach|collaborat|orchestrat|debate)"
     # 2.84: learning methods an abstract names without "AI" or "machine learning"
     r"|graph (?:learning|neural)|transfer learning|representation learning|self supervised|contrastive learning"
     # 2.86: AI methods named without "AI" (matched on lower-case text with hyphens as spaces)
@@ -4237,6 +4238,16 @@ _REL_AI_TERMS_RE = re.compile(
 # statistics names are not networks
 _NAMED_NETWORK_RE = re.compile(r"\b(?!ImageNet|PhysioNet|MedNet|Elastic-?Net|BayesNet|RadImageNet)"
                                r"[A-Z][A-Za-z0-9]*-?Net\b|\b[A-Z][a-z]+SAM\b")
+
+
+def names_ai(title, rest=""):
+    """2.87: the one AI vocabulary, read by the intake filter, the relevance gate and the featured-title check: an AI term,
+    an AI method or a paired "algorithm" in the title or the rest of the text, or a named network in the title."""
+    t = _HYPHENS_RE.sub(" ", ((title or "") + " " + (rest or "")).lower())
+    return bool(_REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t)
+                or _NAMED_NETWORK_RE.search(title or ""))
+
+
 # 2.83: an item whose subject (title) is a digital therapeutic or DiGA; without an AI term it is out in every domain
 _DTX_SUBJECT_RE = re.compile(r"\bdiga\b|digitale gesundheitsanwendung|digital health applications?"
                              r"|digital therap\w*|prescription digital|\bdtx\b")
@@ -4441,9 +4452,70 @@ def _lookup_abstract(doi, it, get, sleep):
     return "", ""
 
 
+# 2.87: an item without a DOI: PubMed by its PMID (a PubMed link), else by its exact title
+_PMID_RE = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d{4,9})\b|ncbi\.nlm\.nih\.gov/pubmed/(\d{4,9})\b", re.I)
+TITLE_LOOKUP_MIN_WORDS = 5               # a shorter title ("Editorial", "AI in medicine") can be another paper's
+
+
+def item_pmid(i):
+    m = _PMID_RE.search(i.get("url", "") or "")
+    return (m.group(1) or m.group(2)) if m else ""
+
+
+def _title_key(t):
+    """A title for an exact comparison: letters and digits only, lower case, accents folded."""
+    t = unicodedata.normalize("NFKD", html.unescape(t or "")).lower()
+    return " ".join(re.findall(r"[^\W_]+", "".join(c for c in t if not unicodedata.combining(c))))
+
+
+def _record_doi(i):
+    """The item's DOI, else the one its PubMed record carries."""
+    return item_doi(i) or (i.get("_doi") or "").strip()
+
+
+def abstract_key(i):
+    """The identifier an abstract is looked up by, as a cache key: DOI, else PMID, else the whole title; '' for none (a
+    title cut by its source, or too short to be one paper's)."""
+    doi, pmid = _record_doi(i), item_pmid(i)
+    if doi or pmid:
+        return "abs:" + (doi.lower() or "pmid:" + pmid)
+    t = (i.get("title", "") or "").strip()
+    key = _title_key(t)
+    if t.endswith(("\u2026", "...")) or len(key.split()) < TITLE_LOOKUP_MIN_WORDS:
+        return ""
+    return "abs:title:" + key
+
+
+def _lookup_pubmed(it, get, sleep):
+    """(abstract, 'PubMed') by PMID or exact title, or ('', ''). A title search counts only when exactly one record has
+    the same title. A record without an abstract gives its DOI, which is then looked up as any other."""
+    base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+    pmid, want = item_pmid(it), _title_key(it.get("title", ""))
+    try:
+        ids = [pmid] if pmid else []
+        if not ids:
+            r = get(f"{base}/esearch.fcgi", params={"db": "pubmed", "retmode": "json", "retmax": 5, "term": f'"{want}"[Title]'})
+            ids = (r.json() or {}).get("esearchresult", {}).get("idlist", []) if r.ok else []
+            if not ids:
+                return "", ""
+            sleep(1)
+        r = get(f"{base}/efetch.fcgi", params={"db": "pubmed", "id": ",".join(ids), "rettype": "abstract", "retmode": "xml"})
+        recs = _parse_pubmed_xml(r.content) if r.ok else {}
+        hits = [v for k, v in recs.items() if (k == pmid if pmid else _title_key(v["title"]) == want)]
+        if len(hits) == 1 and len(hits[0]["abstract"]) >= 40:
+            return hits[0]["abstract"], "PubMed"
+        if len(hits) == 1 and hits[0]["doi"]:
+            sleep(1)
+            return _lookup_abstract(hits[0]["doi"], it, get, sleep)
+    except Exception:
+        pass
+    return "", ""
+
+
 def attach_abstracts(items, cache, get=None, sleep=None, now=None):
     """2.84: for each journal or preprint item the relevance gate would read by its title only, look up the abstract by
-    DOI and hold it as the text the gate reads (`_text`, `_text_via`). Returns counts for the build log. Fails open."""
+    DOI (2.87: without one, on PubMed by PMID or exact title) and hold it as the text the gate reads (`_text`,
+    `_text_via`). Returns counts for the build log. Fails open."""
     get, sleep = get or _default_get, sleep or time.sleep
     now = now or datetime.now(timezone.utc)
     stats = {"candidates": 0, "found": 0}
@@ -4451,17 +4523,16 @@ def attach_abstracts(items, cache, get=None, sleep=None, now=None):
     for it in items:
         if relevance_basis(it) != BASIS_TITLE_ONLY or (it.get("stype") or source_type(it)) == "Trial registry":
             continue
-        doi = item_doi(it)
-        if not doi:
+        doi, key = _record_doi(it), abstract_key(it)
+        if not key:
             continue
         stats["candidates"] += 1
-        key = "abs:" + doi.lower()
         hit = cache.get(key) or {}
         fresh = hit.get("text") or (hit.get("seen", "") >= (now - timedelta(days=ABSTRACT_RETRY_DAYS)).isoformat())
         if not fresh:
             if asked:
                 sleep(1)
-            text, via = _lookup_abstract(doi, it, get, sleep)
+            text, via = _lookup_abstract(doi, it, get, sleep) if doi else _lookup_pubmed(it, get, sleep)
             asked = True
             hit = {"seen": now.isoformat(), "text": text, "via": via}
             cache[key] = hit
@@ -4485,10 +4556,7 @@ def has_tech_signal(i):
     """2.80: an AI term, AI method or paired "algorithm" in the title, summary, full abstract or keywords (2.81:
     relevance_text), or an AI-native source (arXiv, NEJM AI). 2.83: a named digital-health pathway (DiGA, digital
     therapeutics, PECAN, FDA's TEMPO pilot) is not a technology signal."""
-    t = _HYPHENS_RE.sub(" ", (i.get("title", "") + " " + relevance_text(i)).lower())
-    if _REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t):
-        return True
-    if _NAMED_NETWORK_RE.search(i.get("title", "") or ""):                                       # 2.86
+    if names_ai(i.get("title", ""), relevance_text(i)):
         return True
     return has_role(i, "ai_native")
 
@@ -5661,9 +5729,7 @@ FEATURED_AI_TITLE_LAYERS = ("clinical", "research")
 
 
 def featured_title_has_ai(it):
-    t = _HYPHENS_RE.sub(" ", (it.get("title", "") or "").lower())
-    return bool(_REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t)
-                or _NAMED_NETWORK_RE.search(it.get("title", "") or ""))                             # 2.86
+    return names_ai(it.get("title", ""))
 
 
 def featured_candidates(o):

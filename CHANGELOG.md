@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-23 (taxonomy 2.87: one AI vocabulary; abstracts without a DOI)
+
+- The intake filter reads AI terms from the relevance gate's list, so a title that names only a method (mixture of
+  experts, neural ODE, vision-language model) passes intake. In a build of 23 December, 212 of 711 collected items pass,
+  208 before; all four additions pass the gate.
+- "Agent" alone is not an AI term: "AI agent", "conversational agent", "multi-agent system" and the like are. Detection
+  log replay: one item leaves, a trial of cholesterol-lowering drugs.
+- A journal or preprint item held by its title only, without a DOI in its link, is looked up by the DOI of its PubMed
+  record, else on PubMed by its number or exact title (one request a second, cached, fails open). Detection log replay:
+  17 of 36 such items get a text; none of them leaves.
+- Text inside markup in a PubMed abstract (italics, subscripts) is kept.
+- Gold: three rows added (a study whose title names its method, an item without a DOI, a drug "agent" excluded).
+- Counting rules 2.87: published counts change from the next build.
+
 ## 2026-12-23 (FDA's device list, by update)
 
 - Analysis: the FDA panel shows the latest update of FDA's list of AI-enabled devices: its date, how many devices it
