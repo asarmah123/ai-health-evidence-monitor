@@ -4289,7 +4289,8 @@ def test_coverage_page_is_the_jurisdiction_summary_only():
         assert bad not in page, bad
     # no outside address but the project's own repository (footer, 2026-12-21)
     own = "https://github.com/asarmah123/ai-health-evidence-monitor"
-    assert _re.findall(r"https?://[^\s\"'<>]+", page) == [own, own + "/blob/main/LICENSE", own + "/blob/main/LICENSE-DATA"]
+    site_tags = _re.sub(r'<meta [^>]*content="' + _re.escape(build.LIVE_SITE) + r'(?:coverage\.html|preview-v2\.png)">', "", page)
+    assert _re.findall(r"https?://[^\s\"'<>]+", site_tags) == [own, own + "/blob/main/LICENSE", own + "/blob/main/LICENSE-DATA"]
     assert 'href="index.html"' in page
     for gone in ("source-coverage.csv", "Every source", "Official site", "Monitored via", "Known limits",
                  "Last successful retrieval", "news search (query private)"):
@@ -7821,6 +7822,29 @@ def _text_layer_defects(text, item_texts=()):
     return out
 
 
+def _report_item_texts(versions):
+    """The item texts a report shows as published (titles, payment instruments, FDA devices, companies and numbers), left
+    out of the text-layer check as the feed's own titles are. Everything else on a report page is page wording."""
+    return [x for r in versions for x in
+            [i.get(k) for i in r["regulatory"] + r["economic"] + r["trials"] for k in ("title", "source")]
+            + [i.get(k) for i in r["fda_list"]["rows"] for k in ("device", "company", "number")]
+            + [p["instrument"] for p in r["payment"]] + [v["name"] for p in r["payment"] for v in p["provisions"]] if x]
+
+
+def test_text_layer_check_exempts_report_item_titles_only():
+    own = _report_item_texts([_report(regulatory=[dict(_report()["regulatory"][0], title="FDA 510(k) cleared: Example, K261677")])])
+    assert "CY2027 example final rule" in own and "K260001" in own and "Example AI" in own
+    flags = lambda t: [k for k, _c in _text_layer_defects(t, own)]
+    assert flags("CY2027 example final rule, CMS") == flags("FDA 510(k) cleared: Example, K261677 Decision") == []
+    assert flags("Regulatory1419 items") == flags("CY2027 rule") == ["joined number"]          # page wording is still checked
+    # the published report pages
+    versions = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((_ROOT / "reports").glob("20*-v*.json"))]
+    pages = sorted((_ROOT / "docs" / "reports").rglob("*.html"))
+    assert versions and len(pages) >= 6
+    for p in pages:
+        assert _text_layer_defects(_css_free_text(p.read_text(encoding="utf-8"), marks=True), _report_item_texts(versions)) == [], p
+
+
 def test_text_layer_check_flags_doubled_labels_and_joined_numbers():
     flags = lambda t: [k for k, _c in _text_layer_defects(t)]
     assert flags("Institutional assessmentAssessment") == ["doubled label"]
@@ -10934,7 +10958,7 @@ def test_report_page_layout_and_wording():
         if not name.endswith(".html"):
             continue
         assert len(_re.findall(r"<h1[ >]", t)) == 1 and _text_layer_defects(
-            _css_free_text(t, marks=True), ["CY2027 example final rule"]) == [], name
+            _css_free_text(t, marks=True), _report_item_texts([_report()])) == [], name
         for h in _re.findall(r'href="(?!https?:|#)([^"#]+)', t):
             p = ((out / name).parent / h).resolve()
             if "reports" in p.relative_to(out.resolve()).parts:
@@ -12137,7 +12161,18 @@ def test_social_preview_uses_preview_v2_and_the_short_home_title():
     base = "https://asarmah123.github.io/ai-health-evidence-monitor/"
     social = {k: v for k, v in pages.items() if k.endswith(".html") and 'property="og:image"' in v}
     assert {"index.html", "evidence.html", "analysis.html", "methods.html", "about.html"} <= set(social)
+    # 2026-12-23: the Coverage, Corrections and report pages too
+    social["coverage.html"], social["corrections.html"] = pages["coverage.html"], pages["corrections.html"]
+    rp, _f, _o = _reports_site([_report(), _report("2026-10")])
+    social.update({k: v for k, v in rp.items() if k.endswith(".html")})
+    assert {"reports/index.html", "reports/how/index.html", "reports/2026-11/index.html"} <= set(social)
     for name, pg in social.items():
+        where = _re.search(r'<link rel="canonical" href="([^"]+)">', pg)
+        where = where.group(1) if where else base + name
+        assert where.startswith(base) and f'<meta property="og:url" content="{where}">' in pg, name
+        assert pg.count('property="og:description"') == pg.count('name="twitter:description"') == pg.count('name="twitter:card"') == 1, name
+        d = _re.search(r'<meta name="description" content="([^"]*)">', pg).group(1)
+        assert f'<meta property="og:description" content="{d}">' in pg and f'<meta name="twitter:description" content="{d}">' in pg, name
         assert f'<meta property="og:image" content="{base}preview-v2.png">' in pg, name
         assert f'<meta name="twitter:image" content="{base}preview-v2.png">' in pg, name
         assert "preview.png" not in pg, name

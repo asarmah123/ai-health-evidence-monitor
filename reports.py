@@ -455,6 +455,7 @@ def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=Fal
     side = (f'<nav class="rp-side" aria-label="Report months">{_months(data, cur, href)}</nav>\n'
             f'<details class="rp-dd"><summary>{month_name(cur) if cur else "Choose a month"}</summary>'
             f'<nav aria-label="Choose a report month">{_months(data, cur, href)}</nav></details>') if not pdf else ""
+    social = "" if pdf else B.social_meta(B.page_title(html.escape(title)), html.escape(B.W5_SHORT), canonical) + "\n"
     icons = B.FAVICON_LINKS.replace('href="', f'href="{up}')
     nav = B.FOOT_DOT.join(_a(u, l) for _k, u, l in tabs)
     foot = (f'<p class="frel">{html.escape(NO_ACCURACY)}</p>\n' if retro else "") + (
@@ -466,7 +467,7 @@ def page(B, data, title, inner, cur, up, site, href, updated, canonical, pdf=Fal
 <title>{B.page_title(html.escape(title))}</title>
 <meta name="description" content="{html.escape(B.W5_SHORT)}">
 <link rel="canonical" href="{canonical}">
-<link rel="alternate" type="application/rss+xml" title="Monthly reports" href="{up}reports/feed.xml">
+{social}<link rel="alternate" type="application/rss+xml" title="Monthly reports" href="{up}reports/feed.xml">
 {icons}
 <style>{css}</style>
 </head><body><div class="wrap">

@@ -8992,7 +8992,7 @@ def write_corrections(built_iso="", health=None):
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
 <title>{page_title("Corrections")}</title>
 <meta name="description" content="{html.escape(W5_SHORT)}">
-<meta property="og:description" content="{html.escape(W5_SHORT)}">
+{social_meta(page_title("Corrections"), html.escape(W5_SHORT), LIVE_SITE + "corrections.html")}
 <style>{CSS}
 .covscroll{{overflow-x:auto;max-width:100%;margin:8px 0 22px}}
 .covscroll:focus{{outline:2px solid var(--focus);outline-offset:2px}}
@@ -9084,7 +9084,7 @@ def write_coverage(cfg, health=None, history=None, built_iso="", built=""):
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
 <title>{page_title("Coverage")}</title>
 <meta name="description" content="{html.escape(W5_SHORT)}">
-<meta property="og:description" content="{html.escape(W5_SHORT)}">
+{social_meta(page_title("Coverage"), html.escape(W5_SHORT), LIVE_SITE + "coverage.html")}
 <style>{CSS}
 .covscroll{{overflow-x:auto;max-width:100%;margin:8px 0 22px}}
 .covscroll:focus{{outline:2px solid var(--focus);outline-offset:2px}}
@@ -9840,6 +9840,18 @@ def page_title(label):
     return f"{label} \u2014 {SITE_NAME}"
 
 
+def social_meta(title, desc, url):
+    """The link-preview tags of a page (og: and twitter:). title and desc: already escaped; url: the page's live address."""
+    img = LIVE_SITE + "preview-v2.png"
+    return "\n".join((
+        '<meta property="og:type" content="website">', f'<meta property="og:title" content="{title}">',
+        f'<meta name="twitter:title" content="{title}">', f'<meta property="og:description" content="{desc}">',
+        f'<meta name="twitter:description" content="{desc}">', f'<meta property="og:url" content="{url}">',
+        f'<meta property="og:image" content="{img}">', '<meta property="og:image:width" content="1200">',
+        '<meta property="og:image:height" content="630">', f'<meta property="og:image:alt" content="{HOME_TITLE}">',
+        f'<meta name="twitter:image" content="{img}">', '<meta name="twitter:card" content="summary_large_image">'))
+
+
 def masthead_html(cur, built="", built_iso="", header_counts="", n_dev=None, tabs=None, home="index.html", fresh=None):
     """The shared header: skip link, wordmark with the Beta badge, the build time (and counts where the page has
     them) and the page tabs. cur: the current page's view key (None on Coverage and Corrections). tabs, home, fresh:
@@ -10298,17 +10310,7 @@ def render(items, hubs, dead, built, overview="", cov_html="", trend_html="", he
 {head_js}<title>{title}</title>
 <meta name="description" content="{html.escape(meta_desc)}">
 <link rel="canonical" href="{url}">
-<meta property="og:type" content="website">
-<meta property="og:title" content="{title}">
-<meta name="twitter:title" content="{title}">
-<meta property="og:description" content="{html.escape(meta_desc)}">
-<meta property="og:url" content="{url}">
-<meta property="og:image" content="{_base}preview-v2.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{_title}">
-<meta name="twitter:image" content="{_base}preview-v2.png">
-<meta name="twitter:card" content="summary_large_image">
+{social_meta(title, html.escape(meta_desc), url)}
 <link rel="alternate" type="application/rss+xml" title="AI in Health" href="feed.xml">
 {FAVICON_LINKS}
 <style>{CSS}</style>

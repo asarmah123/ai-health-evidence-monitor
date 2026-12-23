@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 (link previews on every page)
+
+- Coverage, Corrections and the monthly report pages carry the same link-preview tags as the other pages (title,
+  description, preview image).
+- Tests: the text-layer check leaves out the item titles a report shows ("CY2027 ...", FDA numbers), as it does the
+  feed's titles, and now reads the published report pages.
+
 ## 2026-12-23 (export: removed columns)
 
 - docs/data/feed-latest.csv and feed-latest.json, removed columns: `resolved_url` (always blank) and `is_primary`
