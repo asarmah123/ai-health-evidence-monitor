@@ -1713,6 +1713,84 @@
    "expect_payer_type": "",
    "expect_record_status": "journal-indexed article",
    "expect_materiality": "new_evidence"
+  },
+  {
+   "title": "MLA-YOLO11n: a tomato disease detection model with adaptive weighted loss and multi-scale feature fusion for diverse environments",
+   "source": "PubMed",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43189378/",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "deep learning",
+    "disease"
+   ],
+   "case": "2.86",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article"
+  },
+  {
+   "title": "Wearable automated cough detection in horses with chronic cough: model development, validation, and exploratory associations in asthma",
+   "source": "PubMed",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43071810/",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "machine learning",
+    "disease"
+   ],
+   "case": "2.86",
+   "expect_stage": "(excluded)",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article"
+  },
+  {
+   "title": "NHRN: a neuromorphic hierarchical resonance network for EEG-based parkinson’s disease classification",
+   "source": "npj Digital Medicine",
+   "url": "https://www.nature.com/articles/s41746-026-03523-3",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "summary_terms": [
+    "digital medicine",
+    "disease"
+   ],
+   "case": "2.86",
+   "expect_stage": "clinical",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article",
+   "expect_materiality": "new_evidence"
+  },
+  {
+   "title": "LLM-derived narrative metrics in chronic pain: convergent validity and novel cognitive constructs",
+   "source": "npj Digital Medicine",
+   "url": "https://www.nature.com/articles/s41746-026-03359-x",
+   "declared_layer": "clinical",
+   "gnews": false,
+   "case": "2.86",
+   "expect_stage": "clinical",
+   "expect_source_type": "Journal / evidence",
+   "expect_region": "",
+   "expect_evidence_type": "Journal study",
+   "expect_strength": "Primary evidence",
+   "expect_decision_type": "",
+   "expect_payer_type": "",
+   "expect_record_status": "journal-indexed article",
+   "expect_materiality": "new_evidence"
   }
  ]
 }

@@ -345,7 +345,7 @@ def test_relevance_misses_are_dropped_by_narrow_rules():
         assert i["title"] not in kept, i["title"]
     for i in _REL_KEEP:
         assert i["title"] in kept, i["title"]
-    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.70", "2.71", "2.72", "2.73", "2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
 
 
 def test_relevance_gate():
@@ -4640,7 +4640,7 @@ def test_taxonomy_bumped_to_2_65():
     # 2.64: coverage/payment and adoption need a non-news source; 2.65: NHS England typed as a payer/commissioner;
     # 2.66: native CMS rule items (G4)
     assert build.TAXONOMY_VERSION in ("2.65", "2.66", "2.67", "2.68", "2.69", "2.70", "2.71", "2.72", "2.73", "2.74", "2.75",
-                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+                                      "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
 
 
 def test_nhs_england_is_a_payer_commissioner_and_dhsc_stays_government_policy():
@@ -6493,7 +6493,7 @@ def test_five_separate_pages_each_with_only_its_own_view_shared_header_and_foote
 
 def test_study_design_not_stated_is_a_stored_value_in_items_exports_and_history():
     import csv as _csv, io as _io
-    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.74", "2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
     plain = {"layer": "clinical", "id": "p", "etype": "Journal study", "title": "AI model for sepsis alerts",
              "summary": "", "url": "https://x.org/p", "source": "X", "date": "2026-12-15", "tier": "daily", "topics": []}
     assert build.evidence_maturity(plain) == ("not_stated", "Not stated")
@@ -7700,7 +7700,7 @@ def test_access_fallback_does_not_read_an_hta_or_dual_role_body_name_as_a_regula
     assert fallback("MHRA news", neutral, "https://www.gov.uk/x") == "regulation"
     # elsewhere the body names keep their meaning (the regulatory stream keeps an HTA body's position)
     assert build._REG_SIGNAL_RE.search("nice listens") and not build._REG_SIGNAL_FALLBACK_RE.search("nice news")
-    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.75", "2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
 
 
 def test_an_hta_body_news_item_is_heor_and_hta_news_never_regulatory_industry_or_a_decision():
@@ -8414,7 +8414,7 @@ def test_trial_registrations_are_not_a_study_design():
 
 
 def test_taxonomy_276():
-    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.76", "2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
     import validate_build as vb
     for et in ("Reported authorisation (unconfirmed)", "Professional-body guidance") + tuple(build.PAYMENT_ETYPES):
         assert et in vb._KNOWN_ETYPES, et
@@ -8798,7 +8798,7 @@ def test_accuracy_states_the_taxonomy_it_was_measured_on():
 
 
 def test_taxonomy_277():
-    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.77", "2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
 
 
 
@@ -9069,11 +9069,11 @@ def test_methods_source_examples_are_grouped_by_type_with_the_same_names():
 
 
 def test_taxonomy_278():
-    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.78", "2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
 
 
 def test_taxonomy_279():
-    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.79", "2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
 
 
 def test_design_not_identified_is_broken_down_by_record_status_and_the_parts_sum_to_the_total():
@@ -9256,7 +9256,7 @@ def test_site_description_is_one_text_everywhere_and_the_old_framing_is_gone():
 
 # --------- 2.80: relevance gate, vendor press, ranking for the audience ---------
 def test_taxonomy_280():
-    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.80", "2.81", "2.82", "2.83", "2.84", "2.85", "2.86")
 
 
 def test_280_geography_keys_are_whole_tokens():
@@ -11092,7 +11092,7 @@ def test_nice_gold_rows_and_version():
     by = {r["expect_stage"]: r for r in rows if r["expect_stage"] != "(excluded)"}
     assert set(by) == {"regulation"} and by["regulation"]["expect_region"] == "Europe"
     assert all(r["expect_region"] == "" for r in rows if r["expect_stage"] == "(excluded)")
-    assert build.TAXONOMY_VERSION in ("2.82", "2.83", "2.84", "2.85")
+    assert build.TAXONOMY_VERSION in ("2.82", "2.83", "2.84", "2.85", "2.86")
 
 
 
@@ -11168,7 +11168,11 @@ def test_284_taxonomy_and_counting_rules():
 
 
 def test_285_taxonomy_and_counting_rules():
-    assert build.TAXONOMY_VERSION == "2.85" and build.COUNTING_RULES[-1] == ("2026-12-22", "2.85")
+    assert ("2026-12-22", "2.85") in build.COUNTING_RULES
+
+
+def test_286_taxonomy_and_counting_rules():
+    assert build.TAXONOMY_VERSION == "2.86" and build.COUNTING_RULES[-1] == ("2026-12-23", "2.86")
 
 
 _ACC283 = ("Classification accuracy 91% (95% CI 83\u201396%; n = 79; all three of scope, domain and item type correct; "
@@ -11747,6 +11751,82 @@ def test_285_materials_science_without_health_use_is_adjacent_in_every_gated_dom
         assert build.adjacent_reason(dict(base, title=t, layer="clinical")) == "", t
     assert "materials science or sensor engineering with no health use" in build.SCOPE_NOTE
 
+
+
+# --- 2.86: AI methods named without "AI"; Clinical evidence is human health only ----------------------------------
+_CARE = "We followed 400 patients in routine care and report diagnosis, treatment and quality of life. " * 4
+_M286 = ("retrieval-augmented generation", "a RAG pipeline", "a Swin Transformer", "a transformer encoder", "neural ODEs",
+         "multi-task learning", "a mixture of experts", "vision-language pretraining", "visual question answering",
+         "a diffusion model", "YOLOv8", "the Segment Anything Model", "flow matching", "a re-ranker", "prompt engineering",
+         "an information bottleneck", "multiple-instance learning", "weakly supervised labels",
+         "multimodal learning", "distributionally robust learning", "belief-state learning",
+         "cross-attention", "a tabular generator", "neuromorphic computing")
+
+
+def test_286_methods_named_without_ai_are_a_technology_signal_in_the_gate_and_the_featured_title():
+    for m in _M286:
+        for layer in ("clinical", "heor"):
+            assert build.adjacent_reason(_gate_item("Outcomes in routine care", layer, _CARE + f"We used {m}.")) == "", (layer, m)
+        assert build.featured_title_has_ai({"title": f"Outcomes of care with {m}"}), m
+    # a named network counts in the title only, and case-sensitively
+    net = _gate_item("CardioNet for heart failure in routine care", "clinical", _CARE)
+    assert build.adjacent_reason(net) == "" and build.featured_title_has_ai(net)
+    assert build.adjacent_reason(_gate_item("Heart failure in routine care", "clinical", _CARE + "See CardioNet.")) == "health without AI"
+    for t in ("RAG complex deficiency in newborns", "Drift diffusion model of choice in patients", "Bass diffusion model of drug uptake",
+              "Multimodal learning for nursing students", "Records from PhysioNet in heart failure", "A safety net for patients"):
+        assert build.adjacent_reason(_gate_item(t, "clinical", _CARE)) == "health without AI", t
+        assert not build.featured_title_has_ai({"title": t}), t
+
+
+def test_286_a_clinical_item_about_plants_animals_or_industry_is_not_human_health():
+    out = ("MLA-YOLO11n: a tomato disease detection model with adaptive weighted loss and multi-scale feature fusion",
+           "Wearable automated cough detection in horses with chronic cough: model development and validation",
+           "Machine learning in veterinary medicine", "Deep learning for canine heart disease screening",
+           "Deep learning for plant disease detection", "Machine learning forecasts of oil spills and health",
+           "Machine learning for a waste-to-energy plant", "Deep learning based ultrasonic nondestructive testing: a review",
+           "Nonlinear response of vegetation to climate change and human activities: machine learning and environmental health")
+    for t in out:
+        assert build.adjacent_reason(_gate_item(t, "clinical", _CARE)) == build.NOT_HUMAN_HEALTH, t
+        assert build.adjacent_reason(_gate_item(t, "clinical", "")) == build.NOT_HUMAN_HEALTH, t      # read from the title
+        assert build.adjacent_reason(_gate_item(t, "clinical"), title_only=True) == build.NOT_HUMAN_HEALTH, t
+        assert build.adjacent_reason(_gate_item(t, "regulation", _CARE)) == "", t
+    for t in ("Machine learning for wheat allergy", "Deep learning for zoonotic infection in cattle",
+              "Robot dog and AI for older people", "Deep learning for maxillary canine impaction",
+              "AI triage of patients exposed to oil spills", "AI and therapy dogs in dementia",
+              "RICE score and machine learning in cardiology", "Multi-crop deep learning for lung nodules"):
+        assert build.adjacent_reason(_gate_item(t, "clinical", _CARE)) == "", t
+
+
+def test_286_a_clinical_item_needs_a_health_term_once_its_abstract_is_held():
+    plain = "We trained a machine learning model on video of university players and compared their skill scores over a term. " * 3
+    t = "AI-enhanced video feedback for badminton skill training"
+    assert build.adjacent_reason(_gate_item(t, "clinical", plain)) == "AI without health"
+    # a health term anywhere the gate reads keeps it, the added terms included
+    for term in ("patients", "vaccination", "immunisation", "sleep", "polysomnography", "smoking", "cigarettes", "vaping", "nicotine",
+                 "tobacco", "opioid", "substance use", "cannabis", "cognitive impairment", "knee pain", "well-being",
+                 "emotional support", "osteoarthritis", "asthma", "COPD", "obesity", "pregnancy", "fractures", "epilepsy",
+                 "seizures", "autism", "Parkinson", "Alzheimer", "migraine", "hypertension", "mortality", "symptoms"):
+        assert build.adjacent_reason(_gate_item(t, "clinical", plain + term)) == "", term
+        assert build.adjacent_reason(_gate_item(t, "clinical", plain, keywords=[term])) == "", term
+    # no abstract, no judgement: a journal item, and an item read from its title and short summary
+    assert build.adjacent_reason(_gate_item(t, "clinical", "")) == ""
+    page = dict(_gate_item(t, "clinical", "", url="https://example.org/a", source="Some Society"), summary="A good practices report.")
+    assert build.relevance_basis(page) == "title and short summary" and build.adjacent_reason(page) == ""
+
+
+def test_286_the_scope_note_and_gold_rows():
+    import json
+    assert "Clinical evidence is human health only" in build.SCOPE_NOTE and "veterinary included" in build.SCOPE_NOTE
+    rows = [r for r in json.loads((_ROOT / "classification_gold.json").read_text(encoding="utf-8"))["items"]
+            if r.get("case") == "2.86"]
+    out = [r for r in rows if r["expect_stage"] == "(excluded)"]
+    kept = [r for r in rows if r["expect_stage"] == "clinical"]
+    assert len(out) == 2 and len(kept) == 2 and len(rows) == 4
+    stage = lambda r: build.classify_for_eval({k: r[k] for k in ("title", "source", "url", "declared_layer", "gnews")})["stage"]
+    assert {stage(r) for r in rows} == {"clinical"}
+    assert all(build.is_non_human_subject(r["title"]) for r in out)
+    # one kept row is AI by its title's method only; the other has no abstract
+    assert sorted(bool(r.get("summary_terms")) for r in kept) == [False, True]
 
 
 # --- 2026-12-21: footer licence, featured eligibility (AI term in the title), "kept private" wording ----------------

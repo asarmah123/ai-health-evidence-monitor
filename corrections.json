@@ -248,6 +248,14 @@
    "facet": "Featured (Clinical evidence slot)",
    "what": "The Clinical evidence slot takes only an item whose title names AI or an AI method (the relevance check's vocabulary); the next eligible item takes the slot, or it is omitted. Other slots are unchanged.",
    "why": "A biomarker review whose title does not mention AI led the slot, although its AI content was secondary."
+  },
+  {
+   "date": "2026-12-23",
+   "taxonomy": "2.86",
+   "page": "All pages",
+   "facet": "Scope (relevance)",
+   "what": "Clinical evidence is now human health only: an item about plants, animals (veterinary included), ecosystems, energy or industrial testing, read from the title, is no longer published, nor is one with no health term in its title, abstract or keywords. AI methods named without the word \"AI\" (for example multi-task learning, mixture of experts, neuromorphic computing) now count as an AI term. Detection log: 18 items leave (for example a tomato-disease model and a cough study in horses), none of them in the last three builds, and 4 clinical studies that were kept out are in scope.",
+   "why": "Reviewed items showed that Clinical evidence was assumed to be about health, so non-health studies using AI passed, while studies naming only their AI method were kept out."
   }
  ]
 }

@@ -1,6 +1,6 @@
 # Classification taxonomy
 
-*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.85**
+*AI in Health — Clinical, Regulatory & Market Access Evidence Monitor. Taxonomy version **2.86**
 (stamped in `build.json` and every export). Every label below is assigned by explicit,
 deterministic rules over source, terminology and evidence signals — **no machine-learning model** —
 so identical inputs always produce identical output and historical comparisons stay valid.*
@@ -245,6 +245,21 @@ holds (2026-12-20).
    with no health term and no health use (a biosensor, a body fluid, a wearable, an implant, imaging) is `Adjacent AI`
    ("materials science without health use") and is not published, in every domain but Regulation and Market access.
    It is read from the title: boilerplate in an abstract ("human health protection") is not a health use.
+
+*2.86 rules.*
+
+1. **AI methods named without "AI".** Named methods are a technology signal in the relevance gate and in the featured-title
+   check: retrieval-augmented generation (RAG), transformer variants, neural ODEs, multi-task learning, mixture of
+   experts, vision-language models, visual question answering, diffusion models, YOLO, Segment Anything, flow matching,
+   re-rankers, prompt engineering, information bottleneck, multiple-instance, weakly supervised, multimodal, robust and
+   belief-state learning, attention mechanisms, tabular generators and neuromorphic computing. In the title only, a
+   named network ("...Net") counts too; dataset names (ImageNet, PhysioNet) do not.
+2. **Human health only.** A Clinical evidence title about plants, animals (veterinary included), ecosystems, energy or
+   industrial testing is `Adjacent AI` ("not human health") and is not published, unless the title also names patients,
+   clinics, cancer, surgery, therapy or similar. "Disease", "health" and "screening" alone do not make it human.
+3. **A health term.** A Clinical evidence item with no health term in its title, abstract, registry record or keywords is
+   `Adjacent AI` (AI without health) and is not published. It is judged only when the build holds the abstract or
+   registry record: an item without one stays.
 
 ---
 

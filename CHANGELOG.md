@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-23 (taxonomy 2.86: AI methods by name; Clinical evidence is human health only)
+
+- AI methods named without "AI" count as an AI term, in the relevance check and in the featured-title check:
+  retrieval-augmented generation, transformer variants, neural ODEs, multi-task learning, mixture of experts,
+  vision-language and diffusion models, YOLO, Segment Anything, flow matching, prompt engineering, multiple-instance and
+  weakly supervised learning, attention mechanisms, neuromorphic computing and others; in titles only, a named network.
+- Clinical evidence is human health only. A title about plants, animals (veterinary included), ecosystems, energy or
+  industrial testing is not published ("not human health") unless it also names patients, clinics or similar. An item
+  with no health term in its title, abstract or keywords is not published ("AI without health"); without its abstract
+  or registry record it is not judged on this. Health terms added for this check: vaccination, sleep, smoking and vaping, opioids,
+  cognitive impairment, pain, well-being and common diseases.
+- Detection log replay: 18 Clinical evidence items leave, none of them in the last three builds, and 4 studies kept out
+  as "health without AI" are in scope.
+- Gold: four rows added (a tomato-disease model and a cough study in horses excluded; a study whose title names its
+  method and a study without an abstract kept).
+- Counting rules 2.86: published counts change from the next build.
+
 ## 2026-12-22 (social preview)
 
 - Link previews use docs/preview-v2.png (the same image under a new path, so cached previews refresh); preview.png

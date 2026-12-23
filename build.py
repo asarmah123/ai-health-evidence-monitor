@@ -351,11 +351,19 @@ LAYERS = ["research", "clinical", "regulation", "heor", "access", "industry"]
 #       nanocomposites, catalysts, batteries, gas sensing) with no health term and no health use is Adjacent AI
 #       ("materials science without health use") in every domain but Regulation and Market access. Found by the review
 #       of a gas-sensor paper kept as Clinical evidence on its abstract's boilerplate ("human health protection").
-TAXONOMY_VERSION = "2.85"
+# 2.86: (1) AI methods named without "AI" are a technology signal, in the relevance gate and the featured-title check:
+#       retrieval-augmented generation, transformer variants, neural ODEs, multi-task learning, mixture of experts,
+#       vision-language models, diffusion models, YOLO, Segment Anything, flow matching, re-rankers, prompt engineering,
+#       multiple-instance and weakly supervised learning, attention mechanisms, neuromorphic computing and the like; and,
+#       in the title only, a named network ("...Net"). (2) Clinical evidence is human health only: a title about plants,
+#       animals (veterinary included), ecosystems, energy or industrial testing is out ("not human health") unless it
+#       also names patients, clinics or similar, and an item with no health term in its title, abstract or keywords is
+#       out ("AI without health"), judged only when the build holds its abstract or registry record.
+TAXONOMY_VERSION = "2.86"
 # The counting rules: (first build date, version) of every change that moves published counts. Each history row records
 # the version it was counted under, so a trend compares builds counted the same way. Add a line with any such change
 # (it need not be a taxonomy change: 2.80 includes the near-duplicate merge fix of the same day).
-COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"), ("2026-12-22", "2.84"), ("2026-12-22", "2.85"))
+COUNTING_RULES = (("2026-12-19", "2.80"), ("2026-12-20", "2.81"), ("2026-12-20", "2.82"), ("2026-12-21", "2.83"), ("2026-12-22", "2.84"), ("2026-12-22", "2.85"), ("2026-12-23", "2.86"))
 COUNTING_RULES_VERSION = COUNTING_RULES[-1][1]
 # Scope note shown wherever stage / evidence-type / HEOR counts appear (A-18): the counts are a topic
 # classification of titles + metadata, never a judgement of evidence quality.
@@ -4181,7 +4189,10 @@ SCOPE_NOTE = ("Published items are about AI in health. A Research, Clinical evid
               "(a market's size, share, outlook or forecast, a CAGR, an outlook over a span of years) is not published in "
               "any domain. Investor content (stock tips, stock lists, buy or sell ratings) is not published either. Outside "
               "Regulation and Market access, materials science or sensor engineering with no health use (read from the "
-              "title) is not published.")
+              "title) is not published. Clinical evidence is human health only: an item about plants, animals (veterinary "
+              "included), ecosystems, energy or industrial testing (read from the title), unless the title also names "
+              "patients, clinics or similar, or an item with no health term in its title, abstract or keywords, is not "
+              "published. The health-term check is made only when the build holds the abstract or registry record.")
 # 2.81: Methods → Classification: which text each rule reads
 RULE_TEXT_NOTE = ("Relevance: title, full abstract and keywords where available; for a trial registration, the titles, "
                   "summary, detailed description, conditions, interventions and arms. Other facets: title and metadata "
@@ -4205,7 +4216,27 @@ _REL_AI_TERMS_RE = re.compile(
     r"|\bgpt\b|\bagents?\b|agentic|\brobot\w*|information extraction|digital twin"
     r"|\bclassifiers?\b|\bsemi ?supervised\b|automated sleep (?:staging|scoring|stagers?)"                        # 2.81
     # 2.84: learning methods an abstract names without "AI" or "machine learning"
-    r"|graph (?:learning|neural)|transfer learning|representation learning|self supervised|contrastive learning")
+    r"|graph (?:learning|neural)|transfer learning|representation learning|self supervised|contrastive learning"
+    # 2.86: AI methods named without "AI" (matched on lower-case text with hyphens as spaces)
+    r"|retrieval augment(?:ed|ation)|\brag\b(?! (?:gtpase|complex|gene|protein|deficien|recombin))"
+    r"|\b(?:ode|swin|temporal|graph|conventional|nested|text|ft|time series|multimodal|hierarchical|pre ?trained"
+    r"|swinunetr) transformers?\b"
+    r"|\btransformers?(?= (?:based|encoder|decoder|baseline|backbone|block|layer|classifier|framework|module))"
+    r"|neural (?:odes?\b|ordinary differential equations?)|multi ?task (?:deep )?learning"
+    r"|mixtures? of experts|\bmoe (?:model|framework|architecture|network)"
+    r"|(?:vision|visual) language (?:foundation )?(?:models?|model?ling|pre ?training)|\b(?:l?vlm|mllm)s?\b"
+    r"|visual question answering|\bvqa\b"
+    r"|(?<!drift )(?<!bass )\bdiffusion (?:probabilistic |generative )?models?\b"
+    r"|\byolo\w*|segment anything|\bmedsam\b|flow matching|(?:rectified|normali[sz]ing) flows?"
+    r"|\bre ?rank(?:ers?|ing)\b|prompt (?:optimi[sz]ation|engineering|tuning)|information bottleneck"
+    r"|multiple instance learning|weakly supervised"
+    r"|multimodal (?:representation )?learning(?!.{0,40}(?:student|educat|curricul|teach))"
+    r"|(?:distributionally )?robust learning|belief state learning"
+    r"|(?:cross|self|gated|multi head|graph) attention|tabular generat(?:ors?|ive|ion)|neuromorphic")
+# 2.86: a named network in a title ("PathNet", "CellSAM"), read case-sensitively on the title as published; dataset and
+# statistics names are not networks
+_NAMED_NETWORK_RE = re.compile(r"\b(?!ImageNet|PhysioNet|MedNet|Elastic-?Net|BayesNet|RadImageNet)"
+                               r"[A-Z][A-Za-z0-9]*-?Net\b|\b[A-Z][a-z]+SAM\b")
 # 2.83: an item whose subject (title) is a digital therapeutic or DiGA; without an AI term it is out in every domain
 _DTX_SUBJECT_RE = re.compile(r"\bdiga\b|digitale gesundheitsanwendung|digital health applications?"
                              r"|digital therap\w*|prescription digital|\bdtx\b")
@@ -4228,6 +4259,40 @@ def is_materials_without_health(title):
     t = title or ""
     return (bool(_MATERIALS_TITLE_RE.search(t)) and not _MATERIALS_HEALTH_USE_RE.search(t)
             and not has_health_signal(t, ""))
+# 2.86: Clinical evidence is human health only. A title about plants, animals (veterinary included), ecosystems, energy or
+# industrial testing is out unless it also names patients, clinics or similar; "disease", "health" or "screening" alone do
+# not make it human ("a tomato disease detection model").
+NOT_HUMAN_HEALTH = "not human health"
+_NON_HUMAN_TITLE_RE = re.compile(
+    r"\btomato|\bcrops\b|\bcrop (?:disease|yield|production|protection|growth|health)|\brice (?:root|plant|lea|crop|yield|paddy|grain"
+    r"|field|blast)|\bwheat\b|\bmaize\b|\bsaffron\b|\bdrought\b|\bvegetation\b|\bplant (?:disease|lea|triterpen|phenotyp|patholog)"
+    r"|\bagricultur|\bveterinar|\bhorses?\b|\bequine\b|\bcattle\b|\bcows?\b|\bbovine\b|\blivestock\b|\bpoultry\b|\bbroilers?\b"
+    r"|\bpiglets?\b|\bsheep\b|(?<!robot )(?<!robotic )(?<!guide )\bdogs?\b|\bcanines?\b|\bfelines?\b|\bcats\b|\baquacultur"
+    r"|(?:terrestrial|marine|aquatic|forest) ecosystem|\bwatershed\b|\boil spills?\b|waste.to.energy|fuel ethanol"
+    r"|\bsmart grids?\b|\bwind (?:turbine|farm)|non.?destructive testing|\bcosmetic products?\b|milk spoilage", re.I)
+_HUMAN_TITLE_RE = re.compile(
+    r"\bpatient|\bclinic|\bhospital|\bcancer|\btumou?r|\bsurg|\bchild|\badults?\b|\bmedic|\btherap|\bdiagnos|zoonos|zoonotic"
+    r"|allerg|\bdental|\borthodont|\bteeth\b|\btooth\b|maxilla|\bimpact(?:ed|ion)\b", re.I)
+_VETERINARY_PHRASE_RE = re.compile(r"\bveterinar\w*(?:\s+\w+)?", re.I)          # "veterinary medicine" names no human care
+# 2.86: health terms the shared vocabulary misses, read for Clinical evidence only
+_CLINICAL_HEALTH_EXTRA_RE = re.compile(
+    r"\bvaccinat|\bimmuni[sz]ation|\bsleep\b|polysomnograph|\bsmoking\b|\bcigarette|\bvaping\b|\bnicotine\b|\btobacco\b|\bopioid"
+    r"|substance use|\bcannabis\b|cognitive impairment|\bpain\b|well.?being|emotional (?:support|distress)"
+    r"|arthrit|asthma|\bcopd\b|\bobes|pregnan|\bfractures?\b|epilep|\bseizure|\bautis|parkinson|alzheimer|migraine"
+    r"|hypertens|\bmortality\b|\bsymptom", re.I)
+
+
+def is_non_human_subject(title):
+    """2.86: see NOT_HUMAN_HEALTH. Read from the title."""
+    t = title or ""
+    return bool(_NON_HUMAN_TITLE_RE.search(t)) and not _HUMAN_TITLE_RE.search(_VETERINARY_PHRASE_RE.sub(" ", t))
+
+
+def clinical_without_health(i):
+    """2.86: no health term in the title, abstract, registry record or keywords. Judged only when the build holds the
+    abstract or record: a title alone, or with a short summary, is not enough."""
+    title, text = i.get("title", "") or "", relevance_text(i)
+    return bool(i.get("_text")) and not has_health_signal(title, text) and not _CLINICAL_HEALTH_EXTRA_RE.search(title + " " + text)
 # 2.80: a basic-biology title (proteins, genes, cells, molecules) with no health term in the title is AI without health:
 # the title, not a motivating sentence in the abstract, says what the work is about. Drug discovery and drug design
 # are health.
@@ -4423,6 +4488,8 @@ def has_tech_signal(i):
     t = _HYPHENS_RE.sub(" ", (i.get("title", "") + " " + relevance_text(i)).lower())
     if _REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t):
         return True
+    if _NAMED_NETWORK_RE.search(i.get("title", "") or ""):                                       # 2.86
+        return True
     return has_role(i, "ai_native")
 
 
@@ -4439,11 +4506,13 @@ def is_dtx_without_ai(i):
 def adjacent_reason(i, title_only=False):
     """2.80: why an item is Adjacent AI, or '' when it is not. Research and Industry items take every test. 2.81: a
     Clinical evidence or HEOR & HTA item needs the technology signal too (health without AI), only when the build
-    holds its abstract or description (relevance_basis); it is health by its domain. 2.83: in every domain, Regulation
+    holds its abstract or description (relevance_basis). 2.83: in every domain, Regulation
     and Market access included, an item about a digital therapeutic or DiGA with no AI term is out ("digital
     therapeutic without AI"); otherwise Regulatory and Market access items are never Adjacent AI.
     'health without AI': no AI term (digital health counts only with one); 'AI without health': no health term;
     'basic biology': a title about proteins, genes or cells with no health term.
+    2.86: a Clinical evidence item must be human health: 'not human health' (is_non_human_subject) or 'AI without health'
+    (clinical_without_health).
     With title_only (a graded gold row that stores no summary text) only the title-decidable test runs: the absence of
     an AI or a health signal cannot be read from a title alone."""
     layer = i.get("layer", "")
@@ -4451,6 +4520,10 @@ def adjacent_reason(i, title_only=False):
         return DTX_WITHOUT_AI
     if layer not in ("regulation", "access") and is_materials_without_health(i.get("title", "")):
         return MATERIALS_WITHOUT_HEALTH                                               # 2.85
+    if layer == "clinical" and is_non_human_subject(i.get("title", "")):
+        return NOT_HUMAN_HEALTH                                                       # 2.86
+    if layer == "clinical" and not title_only and has_tech_signal(i) and clinical_without_health(i):
+        return "AI without health"                                                    # 2.86
     if layer in AI_GATED_HEALTH_LAYERS:
         if title_only or has_tech_signal(i) or relevance_basis(i) == BASIS_TITLE_ONLY:
             return ""
@@ -5589,7 +5662,8 @@ FEATURED_AI_TITLE_LAYERS = ("clinical", "research")
 
 def featured_title_has_ai(it):
     t = _HYPHENS_RE.sub(" ", (it.get("title", "") or "").lower())
-    return bool(_REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t))
+    return bool(_REL_AI_TERMS_RE.search(t) or _AI_METHOD_RE.search(t) or _PAIRED_ALGORITHM_RE.search(t)
+                or _NAMED_NETWORK_RE.search(it.get("title", "") or ""))                             # 2.86
 
 
 def featured_candidates(o):
