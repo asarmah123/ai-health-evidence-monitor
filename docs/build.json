@@ -1,12 +1,12 @@
 {
-  "build_id": "51374388615",
-  "generated_at": "2026-12-23T15:58:30Z",
+  "build_id": "51608415059",
+  "generated_at": "2026-12-24T14:55:00Z",
   "taxonomy_version": "2.87",
-  "git_commit": "ac22009099bbeab842ca083853f819e4a4800ff3",
-  "items_published": 141,
+  "git_commit": "85ca5c3be047a3d65562e3b881ee9b42ab2a167d",
+  "items_published": 142,
   "sources_contributing": 45,
   "sources_expected": 108,
-  "silent_sources": 2,
+  "silent_sources": 1,
   "errored_sources": 0,
   "fallback_sources": 0,
   "daily_sources_updated": 3,
@@ -16,7 +16,7 @@
   "weekly_monthly_sources": 102,
   "weekly_monthly_sources_updated": 42,
   "failed_sources": 0,
-  "undated_items": 2,
+  "undated_items": 6,
   "source_status": {
     "totals": {
       "updated": 45,
@@ -27,8 +27,8 @@
     },
     "by_type": {
       "Database or API": {
-        "updated": 15,
-        "no new items": 11,
+        "updated": 16,
+        "no new items": 10,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -41,8 +41,8 @@
         "validation failure": 0
       },
       "Other feed or page": {
-        "updated": 9,
-        "no new items": 8,
+        "updated": 8,
+        "no new items": 9,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -57,15 +57,15 @@
     },
     "by_jurisdiction_group": {
       "United States": {
-        "updated": 1,
-        "no new items": 13,
+        "updated": 2,
+        "no new items": 12,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "United Kingdom": {
-        "updated": 5,
-        "no new items": 5,
+        "updated": 4,
+        "no new items": 6,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -78,15 +78,15 @@
         "validation failure": 0
       },
       "Asia-Pacific": {
-        "updated": 4,
-        "no new items": 5,
+        "updated": 3,
+        "no new items": 6,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
       "Americas (other)": {
-        "updated": 1,
-        "no new items": 3,
+        "updated": 2,
+        "no new items": 2,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -121,16 +121,16 @@
       }
     }
   },
-  "geography_placed": 39,
-  "geography_completeness_pct": 27.7,
-  "native_url_pct": 78.0,
-  "gnews_redirect_items": 31,
+  "geography_placed": 38,
+  "geography_completeness_pct": 26.8,
+  "native_url_pct": 78.9,
+  "gnews_redirect_items": 30,
   "retrieval": {
     "sources": 108,
-    "retried": 2,
-    "recovered": 2,
+    "retried": 3,
+    "recovered": 3,
     "failed": 0,
-    "added_seconds": 80,
+    "added_seconds": 61,
     "per_source": [
       {
         "type": "Database or API",
@@ -296,9 +296,9 @@
       },
       {
         "type": "News search",
-        "attempts": 1,
+        "attempts": 2,
         "status": "ok",
-        "recovered": false
+        "recovered": true
       },
       {
         "type": "News search",
@@ -566,9 +566,9 @@
       },
       {
         "type": "Official feed or page",
-        "attempts": 2,
+        "attempts": 1,
         "status": "ok",
-        "recovered": true
+        "recovered": false
       },
       {
         "type": "Official feed or page",
@@ -680,9 +680,9 @@
       },
       {
         "type": "Other feed or page",
-        "attempts": 1,
+        "attempts": 2,
         "status": "ok",
-        "recovered": false
+        "recovered": true
       },
       {
         "type": "Other feed or page",
@@ -783,17 +783,17 @@
     ]
   },
   "qa": {
-    "input": 155,
-    "published": 155,
+    "input": 156,
+    "published": 156,
     "dropped": 0,
-    "future_dates_blanked": 1
+    "future_dates_blanked": 5
   },
   "qa_passed": true,
   "feed_log": {
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 6,
-    "new_backfill": 0
+    "new": 35,
+    "new_backfill": 9
   }
 }
