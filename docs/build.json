@@ -1,13 +1,13 @@
 {
-  "build_id": "52123471505",
-  "generated_at": "2026-12-27T14:37:03Z",
+  "build_id": "52350870441",
+  "generated_at": "2026-12-28T17:49:43Z",
   "taxonomy_version": "2.87",
-  "git_commit": "dddc98593d7ba5ede1019035c5fd34d3c4ba9c5f",
-  "items_published": 137,
+  "git_commit": "ce803f5dfcde97f05d5c6098d6696947b3bfd6d9",
+  "items_published": 136,
   "sources_contributing": 42,
   "sources_expected": 108,
   "silent_sources": 1,
-  "errored_sources": 3,
+  "errored_sources": 2,
   "fallback_sources": 0,
   "daily_sources_updated": 3,
   "daily_sources_expected": 6,
@@ -15,13 +15,13 @@
   "weekly_monthly_search_sources_updated": 39,
   "weekly_monthly_sources": 102,
   "weekly_monthly_sources_updated": 39,
-  "failed_sources": 3,
+  "failed_sources": 2,
   "undated_items": 6,
   "source_status": {
     "totals": {
       "updated": 42,
-      "no new items": 63,
-      "failed": 3,
+      "no new items": 64,
+      "failed": 2,
       "fallback": 0,
       "validation failure": 0
     },
@@ -35,8 +35,8 @@
       },
       "Official feed or page": {
         "updated": 5,
-        "no new items": 13,
-        "failed": 1,
+        "no new items": 14,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
@@ -100,8 +100,8 @@
       },
       "Global bodies (WHO, OECD, IMDRF, HTA networks)": {
         "updated": 2,
-        "no new items": 1,
-        "failed": 1,
+        "no new items": 2,
+        "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
@@ -121,16 +121,16 @@
       }
     }
   },
-  "geography_placed": 36,
-  "geography_completeness_pct": 26.3,
-  "native_url_pct": 78.1,
-  "gnews_redirect_items": 30,
+  "geography_placed": 39,
+  "geography_completeness_pct": 28.7,
+  "native_url_pct": 77.2,
+  "gnews_redirect_items": 31,
   "retrieval": {
     "sources": 108,
-    "retried": 3,
+    "retried": 2,
     "recovered": 0,
-    "failed": 3,
-    "added_seconds": 4,
+    "failed": 2,
+    "added_seconds": 0,
     "per_source": [
       {
         "type": "Database or API",
@@ -566,8 +566,8 @@
       },
       {
         "type": "Official feed or page",
-        "attempts": 2,
-        "status": "HTTP 500",
+        "attempts": 1,
+        "status": "ok",
         "recovered": false
       },
       {
@@ -793,7 +793,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 10,
-    "new_backfill": 1
+    "new": 26,
+    "new_backfill": 2
   }
 }
