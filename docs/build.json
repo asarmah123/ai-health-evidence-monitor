@@ -1,10 +1,10 @@
 {
-  "build_id": "53061075462",
-  "generated_at": "2027-01-01T00:22:09Z",
+  "build_id": "53223852854",
+  "generated_at": "2027-01-02T00:39:19Z",
   "taxonomy_version": "2.87",
-  "git_commit": "ba3862ee048d4b1b2effa90adb7fb4a52ea0a3f7",
-  "items_published": 135,
-  "sources_contributing": 41,
+  "git_commit": "eb74c91518baebeca7d3b9a054fe11f99509dc9b",
+  "items_published": 131,
+  "sources_contributing": 39,
   "sources_expected": 108,
   "silent_sources": 1,
   "errored_sources": 0,
@@ -12,44 +12,44 @@
   "daily_sources_updated": 3,
   "daily_sources_expected": 6,
   "weekly_monthly_search_sources": 102,
-  "weekly_monthly_search_sources_updated": 38,
+  "weekly_monthly_search_sources_updated": 36,
   "weekly_monthly_sources": 102,
-  "weekly_monthly_sources_updated": 38,
+  "weekly_monthly_sources_updated": 36,
   "failed_sources": 0,
   "undated_items": 2,
   "source_status": {
     "totals": {
-      "updated": 41,
-      "no new items": 67,
+      "updated": 39,
+      "no new items": 69,
       "failed": 0,
       "fallback": 0,
       "validation failure": 0
     },
     "by_type": {
       "Database or API": {
-        "updated": 16,
-        "no new items": 10,
-        "failed": 0,
-        "fallback": 0,
-        "validation failure": 0
-      },
-      "Official feed or page": {
-        "updated": 4,
-        "no new items": 15,
-        "failed": 0,
-        "fallback": 0,
-        "validation failure": 0
-      },
-      "Other feed or page": {
-        "updated": 8,
+        "updated": 17,
         "no new items": 9,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
       },
+      "Official feed or page": {
+        "updated": 3,
+        "no new items": 16,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
+      "Other feed or page": {
+        "updated": 7,
+        "no new items": 10,
+        "failed": 0,
+        "fallback": 0,
+        "validation failure": 0
+      },
       "News search": {
-        "updated": 13,
-        "no new items": 33,
+        "updated": 12,
+        "no new items": 34,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -64,8 +64,8 @@
         "validation failure": 0
       },
       "United Kingdom": {
-        "updated": 3,
-        "no new items": 7,
+        "updated": 2,
+        "no new items": 8,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
@@ -113,17 +113,17 @@
         "validation failure": 0
       },
       "Not jurisdiction-specific (journals, preprints, research, news)": {
-        "updated": 27,
-        "no new items": 21,
+        "updated": 26,
+        "no new items": 22,
         "failed": 0,
         "fallback": 0,
         "validation failure": 0
       }
     }
   },
-  "geography_placed": 38,
-  "geography_completeness_pct": 28.1,
-  "native_url_pct": 79.3,
+  "geography_placed": 39,
+  "geography_completeness_pct": 29.8,
+  "native_url_pct": 78.6,
   "gnews_redirect_items": 28,
   "retrieval": {
     "sources": 108,
@@ -783,8 +783,8 @@
     ]
   },
   "qa": {
-    "input": 146,
-    "published": 146,
+    "input": 141,
+    "published": 141,
     "dropped": 0,
     "future_dates_blanked": 0
   },
@@ -793,7 +793,7 @@
     "write_ok": true,
     "write_error": null,
     "write_attempts": 1,
-    "new": 26,
-    "new_backfill": 6
+    "new": 12,
+    "new_backfill": 9
   }
 }
